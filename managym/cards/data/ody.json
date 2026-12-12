@@ -111,6 +111,30 @@
     "text_box": "Target sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (Mana cost includes color.)\nFlashback {3}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
+    "key": "ody.seize_the_day",
+    "scryfall_id": "98d03ec3-2279-4266-a3bd-4cebdcb04d70",
+    "name": "Seize the Day",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Untap",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {"effect": "AdditionalCombatPhase", "followed_by_main": true}
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Untap target creature. After this main phase, there is an additional combat phase followed by an additional main phase.\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "ody.standstill",
     "scryfall_id": "3ede3f6f-e642-4fe4-aa37-0f01cdf4d149",
     "name": "Standstill",

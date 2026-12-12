@@ -20,6 +20,24 @@
     "text_box": "Replicate {1} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target triggered ability or colorless spell."
   },
   {
+    "key": "mh3.harbinger_of_the_seas",
+    "scryfall_id": "00212714-a410-4cbc-bf1c-f90d7d77378c",
+    "name": "Harbinger of the Seas",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "SetsLandType",
+        "predicate": {"none_of": [{"supertype": "basic"}], "card_type": "Land"},
+        "subtype": "Island"
+      }
+    ],
+    "text_box": "Nonbasic lands are Islands."
+  },
+  {
     "key": "mh3.necrodominance",
     "scryfall_id": "ffc0109c-f939-4424-820e-d6e60cacd794",
     "name": "Necrodominance",

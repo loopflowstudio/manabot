@@ -747,3 +747,20 @@ fn deserted_temple_untaps_a_land() {
     settle(&mut s);
     assert!(!tapped(&s, forest));
 }
+
+/// Seize the Day: untaps the creature and adds one combat phase followed by
+/// a main phase; flashback from the graveyard exiles it.
+#[test]
+fn seize_the_day_untaps_and_adds_a_combat_phase() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Seize the Day", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    cast(&mut s, "Seize the Day");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+    let turn = &s.game().state.turn;
+    assert_eq!(turn.additional_combats.len(), 1);
+    assert!(turn.additional_combats[0].followed_by_main);
+}

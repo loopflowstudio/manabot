@@ -97,3 +97,23 @@ fn release_to_memory_spirits_block_and_are_blocked_by_nonspirits() {
             Action::DeclareBlocker { blocker: b, attacker: Some(a), .. } if *b == blocker && *a == attacker)));
     }
 }
+
+/// Cyberdrive Awakener: noncreature artifacts become 4/4 artifact creatures
+/// and, as artifact creatures, gain flying from the Awakener.
+#[test]
+fn cyberdrive_awakener_animates_noncreature_artifacts() {
+    use crate::support::play::{cast, settle, spend_colorless};
+    let mut s = five_color_setup(&["Cyberdrive Awakener", "Sol Ring"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.set_player_mana_pool(0, "5U");
+    cast(&mut s, "Cyberdrive Awakener");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(ring);
+    assert!(view
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Creature));
+    assert_eq!((view.power, view.toughness), (4, 4));
+    assert!(view.keywords.has(managym::state::card::Keyword::Flying));
+}

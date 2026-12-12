@@ -165,6 +165,65 @@
     "text_box": "Throw ... — {3}, Unattach an Equipment from Captain America: He deals damage equal to that Equipment's mana value divided as you choose among one, two, or three targets.\n... Catch — At the beginning of combat on your turn, attach up to one target Equipment you control to Captain America."
   },
   {
+    "key": "sld.iron_man_titan_of_innovation",
+    "scryfall_id": "7542b1d1-e34d-46dc-af24-1b718034c0e4",
+    "name": "Iron Man, Titan of Innovation",
+    "mana_cost": "{3}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Hero"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1},
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"card_type": "Creature"}],
+                  "card_type": "Artifact"
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact"},
+                  "exact_mana_value": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": {"value": "Property", "of": "Moved", "property": "ManaValue"},
+                    "right": 1
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, haste\nGenius Industrialist — Whenever Iron Man attacks, create a Treasure token, then you may sacrifice a noncreature artifact. If you do, search your library for an artifact card with mana value equal to 1 plus the sacrificed artifact's mana value, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "sld.storm_force_of_nature",
     "scryfall_id": "6af7766e-7438-4128-a1f2-8b3b3ba3c650",
     "name": "Storm, Force of Nature",

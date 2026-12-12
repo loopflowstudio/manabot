@@ -1,5 +1,57 @@
 [
   {
+    "key": "otj.final_showdown",
+    "scryfall_id": "358968f9-45bd-4022-b6bc-f1f7e0adf0e7",
+    "name": "Final Showdown",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "modification": "LoseAllAbilities",
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "costs": ["{1}", "{1}", "{3}{W}{W}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — All creatures lose all abilities until end of turn.\n+ {1} — Choose a creature you control. It gains indestructible until end of turn.\n+ {3}{W}{W} — Destroy all creatures."
+  },
+  {
     "key": "otj.requisition_raid",
     "scryfall_id": "154e9ba9-0d0e-4b0e-acf2-f66a993cf3a2",
     "name": "Requisition Raid",
@@ -98,5 +150,45 @@
       }
     },
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Copy target instant spell, sorcery spell, activated ability, or triggered ability. You may choose new targets for the copy.\n+ {1} — Change the target of target spell or ability with a single target."
+  },
+  {
+    "key": "otj.three_steps_ahead",
+    "scryfall_id": "8fffd839-2337-4a14-9312-cee085a17f4b",
+    "name": "Three Steps Ahead",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ],
+          [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
+        ],
+        "min": 1,
+        "up_to": 3,
+        "costs": ["{1}{U}", "{3}", "{2}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {1}{U} — Counter target spell.\n+ {3} — Create a token that's a copy of target artifact or creature you control.\n+ {2} — Draw two cards, then discard a card."
   }
 ]

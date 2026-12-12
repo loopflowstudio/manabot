@@ -559,3 +559,37 @@ fn disdainful_stroke_counters_a_spell_with_mana_value_four() {
         Some(managym::state::zone::ZoneType::Graveyard)
     );
 }
+
+/// Dig Through Time: two of the top seven cards go to hand, the other five
+/// to the bottom of the library.
+#[test]
+fn dig_through_time_takes_two_of_the_top_seven() {
+    use crate::support::game::{five_color_unfunded_setup, pin_library_top};
+    use crate::support::inspect::zone_of;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&[
+        "Dig Through Time",
+        "Forest",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Plains",
+    ]);
+    let top = pin_library_top(
+        &mut s,
+        0,
+        &[
+            "Forest", "Island", "Swamp", "Mountain", "Plains", "Forest", "Island",
+        ],
+    );
+    s.set_player_mana_pool(0, "6UU");
+    cast(&mut s, "Dig Through Time");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    select_card(&mut s, top[5]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[5]), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+}

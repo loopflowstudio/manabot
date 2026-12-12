@@ -100,6 +100,27 @@
     "text_box": "The next time a source of your choice would deal damage to you this turn, prevent that damage. If damage is prevented this way, Deflecting Palm deals that much damage to that source's controller."
   },
   {
+    "key": "ktk.dig_through_time",
+    "scryfall_id": "5c18c2d8-995c-4736-bdef-464abcd1d31a",
+    "name": "Dig Through Time",
+    "mana_cost": "{6}{U}{U}",
+    "types": ["Instant"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 7},
+        "min": 2,
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nLook at the top seven cards of your library. Put two of them into your hand and the rest on the bottom of your library in any order."
+  },
+  {
     "key": "ktk.disdainful_stroke",
     "scryfall_id": "180425c9-1898-48d4-9932-ddfb1a28e6b0",
     "name": "Disdainful Stroke",

@@ -393,3 +393,31 @@ fn return_the_favor_copies_an_ability_without_paying_its_costs() {
     s.assert_life(0, 20);
     s.assert_life(1, 18);
 }
+
+/// Final Showdown: the {3}{W}{W} mode destroys every creature.
+#[test]
+fn final_showdown_destroy_mode_wipes_every_creature() {
+    let mut s = five_color_unfunded_setup(&["Final Showdown", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "3WWW");
+    cast(&mut s, "Final Showdown");
+    choose_modes(&mut s, &[2]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+    assert!(s.game().state.permanents[theirs].is_none());
+}
+
+/// Three Steps Ahead: the {2} mode draws two and discards one.
+#[test]
+fn three_steps_ahead_draw_mode_loots_two() {
+    let mut s = five_color_unfunded_setup(&["Three Steps Ahead", "Forest"]);
+    s.set_player_mana_pool(0, "U2");
+    cast(&mut s, "Three Steps Ahead");
+    let before = s.zone_size(0, ZoneType::Hand);
+    choose_modes(&mut s, &[2]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2 - 1);
+}

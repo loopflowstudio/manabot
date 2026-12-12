@@ -467,3 +467,28 @@ fn bedlam_stops_every_creature_from_blocking() {
     let blocks = crate::walk_block_declaration(&mut s);
     assert!(blocks.is_empty(), "{blocks:?}");
 }
+
+/// Show and Tell: each player may put a permanent card from hand onto the battlefield.
+#[test]
+fn show_and_tell_lets_each_player_put_a_card_onto_the_battlefield() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::play::{cast, select_card, settle, spend_colorless};
+    let mut s = five_color_setup(&["Show and Tell", "Gray Ogre"]);
+    let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Show and Tell");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    select_card(&mut s, mine);
+    select_card(&mut s, theirs);
+    settle(&mut s);
+    use managym::state::zone::ZoneType;
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, mine),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, theirs),
+        Some(ZoneType::Battlefield)
+    );
+}

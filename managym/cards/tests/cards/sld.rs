@@ -455,3 +455,34 @@ fn black_panther_survey_the_realm_counts_another_creature_entering() {
     settle(&mut s);
     assert_eq!(counters_of(&s, forest, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Iron Man, Titan of Innovation: attacking makes a Treasure, and sacrificing
+/// it fetches an artifact of mana value one higher (Treasure is mana value 0).
+#[test]
+fn iron_man_titan_of_innovation_trades_the_treasure_up_one() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Iron Man, Titan of Innovation", "Sol Ring"]);
+    let iron = s.force_permanent_on_battlefield(0, "Iron Man, Titan of Innovation");
+    clear_summoning_sickness(&mut s, iron);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, iron);
+    crate::support::play::resolve_top(&mut s);
+    // First prompt: sacrifice the Treasure; second: pick the mana value 1 artifact.
+    for _ in 0..2 {
+        let pick = crate::support::inspect::offered_cards(&s)[0];
+        crate::support::play::select_card(&mut s, pick);
+    }
+    crate::support::play::settle(&mut s);
+    let names: Vec<String> = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .map(|p| s.game().state[p.object].name.to_string())
+        .collect();
+    assert!(!names.iter().any(|n| n == "Treasure Token"), "{names:?}");
+    assert!(names.iter().any(|n| n == "Sol Ring"), "{names:?}");
+}

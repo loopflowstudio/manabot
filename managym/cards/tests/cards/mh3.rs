@@ -529,3 +529,22 @@ fn countering_a_replicated_spell_or_its_copy_leaves_the_other_on_the_stack() {
         assert_eq!(zone_of(&branch, ring), Some(ZoneType::Graveyard));
     }
 }
+
+/// Harbinger of the Seas: nonbasic lands become Islands; basics keep their type.
+#[test]
+fn harbinger_of_the_seas_makes_nonbasic_lands_islands() {
+    let mut s = five_color_setup(&["Harbinger of the Seas", "Dark Depths", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let subtypes = |s: &Scenario, id| -> Vec<String> {
+        s.game()
+            .characteristics(id)
+            .subtypes
+            .iter()
+            .cloned()
+            .collect()
+    };
+    assert_eq!(subtypes(&s, depths), ["Island"]);
+    assert_eq!(subtypes(&s, forest), ["Forest"]);
+}
