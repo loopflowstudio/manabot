@@ -87,3 +87,30 @@ fn pass_to_choice(s: &mut crate::support::game::Scenario) {
         s.pass_priority();
     }
 }
+
+/// Chaos Warp: the owner shuffles the permanent away and puts the revealed
+/// top card onto the battlefield when it is a permanent card.
+#[test]
+fn chaos_warp_replaces_the_target_with_the_owners_top_permanent() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Chaos Warp", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    let library_before = s.zone_size(1, ZoneType::Library);
+    let warp = cast(&mut s, "Chaos Warp");
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_ne!(
+        s.game().state.permanents[ogre].as_ref().map(|p| p.object),
+        Some(ogre_card),
+        "the targeted permanent left the battlefield"
+    );
+    assert_eq!(zone_of(&s, warp), Some(ZoneType::Graveyard));
+    let entered = s.zone_size(1, ZoneType::Battlefield);
+    assert!(entered <= 1, "at most the revealed permanent card entered");
+    assert_eq!(
+        s.zone_size(1, ZoneType::Library),
+        library_before + 1 - entered,
+        "the Ogre joined the library and the revealed card left only if it entered"
+    );
+}

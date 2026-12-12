@@ -18,6 +18,21 @@
     "text_box": "Counter target artifact or enchantment spell."
   },
   {
+    "key": "usg.bedlam",
+    "scryfall_id": "a3e97dc9-8df3-4912-8564-7bdb2ac6564b",
+    "name": "Bedlam",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "kind": "CantBlock"
+      }
+    ],
+    "text_box": "Creatures can't block."
+  },
+  {
     "key": "usg.blanchwood_armor",
     "scryfall_id": "9b5f3776-74f4-4626-833b-e1b0921d3cbc",
     "name": "Blanchwood Armor",

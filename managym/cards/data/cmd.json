@@ -1,5 +1,48 @@
 [
   {
+    "key": "cmd.chaos_warp",
+    "scryfall_id": "042431bc-0b21-4920-802f-6dd02e4c8721",
+    "name": "Chaos Warp",
+    "mana_cost": "{2}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "ShuffleIntoLibrary", "player": "TargetOwner", "what": {"ClauseTarget": 0}},
+          {
+            "effect": "Reveal",
+            "what": {"select": "LibraryTopOf", "player": "TargetOwner", "count": 1}
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "CardsThisWayMatch",
+              "card_types_any": [
+                "Artifact",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker",
+                "Battle"
+              ]
+            },
+            "then": [
+              {
+                "effect": "Move",
+                "what": {"select": "LibraryTopOf", "player": "TargetOwner", "count": 1},
+                "to": "Battlefield",
+                "under": "Owner"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "The owner of target permanent shuffles it into their library, then reveals the top card of their library. If it's a permanent card, they put it onto the battlefield."
+  },
+  {
     "key": "cmd.flusterstorm",
     "scryfall_id": "1e2e09bf-e7c8-4f13-bcee-f9c8cbc57993",
     "name": "Flusterstorm",

@@ -451,3 +451,19 @@ fn annul_copy_can_change_to_an_artifact_but_not_to_the_original() {
     assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, dual), Some(ZoneType::Graveyard));
 }
+
+/// Bedlam: no creature may block, so the walk through the block declaration
+/// offers nothing.
+#[test]
+fn bedlam_stops_every_creature_from_blocking() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_setup(&["Bedlam", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Bedlam");
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    let blocks = crate::walk_block_declaration(&mut s);
+    assert!(blocks.is_empty(), "{blocks:?}");
+}

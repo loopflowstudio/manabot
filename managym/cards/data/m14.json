@@ -1,5 +1,39 @@
 [
   {
+    "key": "m14.archangel_of_thune",
+    "scryfall_id": "531cba81-afd7-4be4-adec-87edb77ba2a9",
+    "name": "Archangel of Thune",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": 1
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhenever you gain life, put a +1/+1 counter on each creature you control."
+  },
+  {
     "key": "m14.banisher_priest",
     "scryfall_id": "06823bf8-2fca-49e1-ba40-9b61c9ae55b3",
     "name": "Banisher Priest",

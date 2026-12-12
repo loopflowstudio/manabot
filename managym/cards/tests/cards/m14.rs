@@ -295,3 +295,20 @@ fn banisher_priest_token_returns_its_card_when_the_token_is_exiled() {
     );
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
 }
+
+/// Archangel of Thune: lifelink damage is life gain, which puts a +1/+1
+/// counter on each creature its controller has.
+#[test]
+fn archangel_of_thune_grows_the_team_on_life_gain() {
+    use crate::support::{game::clear_summoning_sickness, inspect::counters, play::attack_with};
+    let mut s = five_color_setup(&["Archangel of Thune", "Gray Ogre"]);
+    let angel = s.force_permanent_on_battlefield(0, "Archangel of Thune");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(0, 23);
+    assert_eq!(counters(&s, angel), 1);
+    assert_eq!(counters(&s, ogre), 1);
+}
