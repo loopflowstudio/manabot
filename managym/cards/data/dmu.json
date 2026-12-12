@@ -133,6 +133,97 @@
     "text_box": "Whenever another creature you control dies, draw a card if it was attacking. Otherwise, Garna deals 1 damage to each opponent."
   },
   {
+    "key": "dmu.jodah_the_unifier",
+    "scryfall_id": "e4b1aa1e-b4e3-4346-8937-76b312501c70",
+    "name": "Jodah, the Unifier",
+    "mana_cost": "{W}{U}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"supertype": "legendary"},
+            "cast_from": "Hand"
+          },
+          "program": [
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"supertype": "legendary"}},
+              "max_mana_value": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                "right": 1
+              },
+              "effects": [
+                {
+                  "effect": "MayCast",
+                  "from": {"Objects": "Selected"},
+                  "cost": "WithoutPayingManaCost"
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"supertype": "legendary", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "supertype": "legendary",
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "supertype": "legendary",
+                    "card_type": "Creature"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Legendary creatures you control get +X/+X, where X is the number of legendary creatures you control.\nWhenever you cast a legendary spell from your hand, exile cards from the top of your library until you exile a legendary card with lesser mana value. You may cast that card without paying its mana cost. Put the exiled cards not cast this way on the bottom of your library in a random order."
+  },
+  {
     "key": "dmu.leaf_crowned_visionary",
     "scryfall_id": "aa7bd814-9f88-4e01-932d-07ac1abc060e",
     "name": "Leaf-Crowned Visionary",
