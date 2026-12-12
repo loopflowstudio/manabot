@@ -33,6 +33,7 @@ pub(in crate::flow) enum BoardFeature {
     SuppressEnters = 64,
     Restriction = 128,
     GlobalColors = 256,
+    MayNotUntap = 512,
 }
 
 impl BoardFeature {
@@ -42,6 +43,7 @@ impl BoardFeature {
             Self::DayNight => !board.day_night_bound.is_empty(),
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
+            Self::MayNotUntap => board.static_kinds.may_not_untap,
             Self::AttackTax => board.static_kinds.attack_tax,
             Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
@@ -134,6 +136,7 @@ impl BoardFeatures {
                 self.include_modification(modification)
             }
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
+            StaticAbility::MayNotUntap => self.mechanics |= BoardFeature::MayNotUntap as u16,
             StaticAbility::AttackTax { .. } => self.mechanics |= BoardFeature::AttackTax as u16,
             StaticAbility::SuppressEntersTriggers(_) => {
                 self.mechanics |= BoardFeature::SuppressEnters as u16

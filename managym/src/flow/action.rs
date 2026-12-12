@@ -1241,7 +1241,7 @@ impl Game {
         // Collect card activations during the same visit as casts. Their
         // public action indices follow every cast and battlefield activation.
         let mut card_activations = Vec::new();
-        for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
+        for zone in [ZoneType::Hand, ZoneType::Graveyard] {
             for holder in [player, self.next_player(player)] {
                 let zone_permission = rules.play_permissions.iter().any(|entry| {
                     entry.ability.from.places().iter().any(|place| {
@@ -1255,14 +1255,12 @@ impl Game {
                 for card in self.state.zone_cards(zone, holder) {
                     let object = self.state.object_of(card);
                     let definition = &self.state[object];
-                    // Exile casts come from `exile_and_library_plays`.
-                    if zone != ZoneType::Exile
-                        && (zone == ZoneType::Hand
-                            || zone_permission
-                            || self.issued_grants(object).next().is_some()
-                            || definition
-                                .play_permissions()
-                                .any(|play| play.from == PlayScope::ThisCard(zone)))
+                    if zone == ZoneType::Hand
+                        || zone_permission
+                        || self.issued_grants(object).next().is_some()
+                        || definition
+                            .play_permissions()
+                            .any(|play| play.from == PlayScope::ThisCard(zone))
                     {
                         self.priority_actions_for_object(player, object, locked, rules, &mut offer);
                     }
@@ -1286,13 +1284,30 @@ impl Game {
                 }
             }
         }
-        if rules.play_permissions.iter().any(|entry| {
-            entry
-                .ability
-                .from
-                .places()
-                .contains(&PlayScope::OutsideGame)
-        }) {
+        for card in self.state.zone_cards(ZoneType::Exile, player) {
+            let object = self.state.object_of(card);
+            if self
+                .card_abilities(object)
+                .any(|ability| ability.zone == ActivationZone::Exile)
+            {
+                self.append_priority_card_abilities(
+                    player,
+                    card,
+                    ZoneType::Exile,
+                    locked,
+                    &mut card_activations,
+                );
+            }
+        }
+        if !rules.play_permissions.is_empty()
+            && rules.play_permissions.iter().any(|entry| {
+                entry
+                    .ability
+                    .from
+                    .places()
+                    .contains(&PlayScope::OutsideGame)
+            })
+        {
             for object in self.outside_game_candidates(
                 player,
                 &crate::state::predicate::CardPredicate::default(),

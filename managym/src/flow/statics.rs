@@ -3613,6 +3613,25 @@ mod cache_tests {
     }
 
     #[test]
+    fn granting_may_not_untap_enables_the_untap_choice() {
+        let mut game = scan_fixture();
+        let player = PlayerId(0);
+        let soldier = game.create_token("token.soldier", player).unwrap();
+        game.tap_permanent(soldier, false);
+        assert!(game.ask_next_may_not_untap(player).is_none());
+
+        let affected = game.affected_permanent(soldier).unwrap();
+        game.apply_continuous(
+            None,
+            player,
+            [affected],
+            Modification::GrantStatic(Box::new(StaticAbility::MayNotUntap)),
+            EffectDuration::Indefinite,
+        );
+        assert!(game.ask_next_may_not_untap(player).is_some());
+    }
+
+    #[test]
     fn only_a_functioning_all_objects_static_adds_global_colors() {
         let mut game = scan_fixture();
         let holder = game.create_token("token.soldier", PlayerId(0)).unwrap();

@@ -705,6 +705,9 @@ impl Game {
     /// CR 702.26, 101.2: a phased-in permanent says permanents can't phase in.
     /// Only asked while something is phased out.
     fn phasing_in_is_prevented(&self) -> bool {
+        if !self.may_have_restriction(Restriction::CantPhaseIn) {
+            return false;
+        }
         self.state
             .permanents
             .iter()

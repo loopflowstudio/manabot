@@ -481,7 +481,7 @@ impl Game {
         use crate::state::ability::{Effect, ObjectSelector};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
-        if !self.layer_board().static_kinds.may_not_untap {
+        if !self.may_have_board_feature(super::statics::BoardFeature::MayNotUntap) {
             return None;
         }
         let asked = self
