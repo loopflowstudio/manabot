@@ -9,7 +9,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import partial
 from itertools import batched
-from typing import Literal, TypedDict
+from typing import Literal, Protocol, TypedDict
 
 import numpy as np
 
@@ -26,7 +26,8 @@ from manabot.policy.cast_timing import (
     cast_opportunities,
 )
 from manabot.policy.credit_clock import Clock, clock_counter, trace_name
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.game_input import PolicyRows, PolicySpace
+from manabot.policy.prepare import Prepared
 from manabot.policy.returns import TrajectoryBoundaries, selection_mask, transition_gae
 import managym
 from managym.enums import ActionEnum
@@ -94,8 +95,22 @@ class TimingRoot:
         return seat
 
 
+class ProbePolicy(Protocol):
+    """Minimal backend-free policy surface shared by v11 and Scene probes."""
+
+    observation_space: PolicySpace
+
+    def prepare(
+        self, obs: PolicyRows, *, inference: bool = False
+    ) -> Prepared[np.ndarray]: ...
+
+    def evaluate(
+        self, batch: Prepared[np.ndarray]
+    ) -> tuple[np.ndarray, np.ndarray]: ...
+
+
 def sample_roots(
-    policy: BackendPolicy,
+    policy: ProbePolicy,
     games: Iterable[Sequence[PolicyGame]],
     *,
     count: int,
@@ -186,7 +201,7 @@ type Reading = tuple[float, tuple[int, ...], int]
 
 
 def branch_credit(
-    policy: BackendPolicy,
+    policy: ProbePolicy,
     root: TimingRoot,
     seeds: list[int],
     sampling_seeds: list[int],

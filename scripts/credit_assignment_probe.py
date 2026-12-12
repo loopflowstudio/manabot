@@ -4,14 +4,17 @@
 import argparse
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from itertools import batched
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
+from manabot.backends.torch.arrays import on_device, to_numpy
 from manabot.backends.torch.checkpoint import BACKEND
 from manabot.backends.torch.placement import torch_forward_context
+from manabot.backends.torch.scene_policy import ScenePolicy
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ACTION_TYPE_DIM
 from manabot.eval.agent_loader import validate_eval_precision
@@ -20,6 +23,7 @@ from manabot.eval.credit_assignment_probe import (
     CreditRows,
     FilterReplay,
     PairedCredit,
+    ProbePolicy,
     branch_credit,
     branch_summary,
     filter_replay,
@@ -32,9 +36,12 @@ from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.model.world import validate_agent_decks
 from manabot.policy.cast_timing import sampled_pass_timing
-from manabot.policy.protocol import BackendPolicy
+from manabot.policy.game_input import PolicyRows, PolicySpace, decision_settings
+from manabot.policy.prepare import Prepared
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.decks import UniformDecks
 from manabot.training.rollout.collection import (
+    BatchClosure,
     close_collector,
     collect,
     open_collector,
@@ -42,6 +49,31 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.rollout.numerics import CollectionSession
 import managym
+
+
+class _SceneProbeAdapter:
+    """Expose ScenePolicy through ProbePolicy with cached card-rule vectors."""
+
+    def __init__(self, agent: ScenePolicy, space: SceneSpace) -> None:
+        self._agent = agent
+        self.observation_space: PolicySpace = space
+        self._inference = agent.scene_inference()
+
+    def prepare(
+        self, obs: PolicyRows, *, inference: bool = False
+    ) -> Prepared[np.ndarray]:
+        assert isinstance(obs, SceneRows)
+        return self._agent.prepare(obs, inference=inference)
+
+    def evaluate(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
+        device = self._agent.words.weight.device
+        inputs = on_device(batch, device)
+        logits, values = self._inference.forward_distribution(inputs)
+        logits = logits.float().masked_fill(~inputs.legal, -1e8)
+        return to_numpy(logits), to_numpy(values[:, 0].float())
+
+    def inference_scope(self) -> AbstractContextManager[None]:
+        return nullcontext()
 
 
 def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -84,6 +116,12 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     replay.add_argument(
         "--transitions", type=int, default=64, help="target rows per stream"
     )
+    replay.add_argument(
+        "--batch-closure",
+        choices=("auto", "complete-games", "exact-quota"),
+        default="auto",
+        help="batch closure mode (auto: complete-games for Scene/history v1, else exact-quota)",
+    )
     branch.add_argument(
         "--roots", type=int, default=12, help="cast-or-pass positions to branch"
     )
@@ -106,11 +144,11 @@ def arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 def probe_games(
     groups: list[tuple[managym.Deck, ...]],
-    policy: BackendPolicy,
+    policy: ProbePolicy,
     rng: np.random.Generator,
     count: int,
 ) -> Iterator[PolicyGame]:
-    config = policy.observation_space.config
+    settings = decision_settings(policy.observation_space)
     for index in range(count):
         group = groups[index % len(groups)]
         a, b = rng.choice(len(group), size=2, replace=False)
@@ -118,14 +156,15 @@ def probe_games(
             group[a].player(),
             group[b].player(),
             decklists="closed",
-            mana_floats=(config.mana_floats,) * 2,
-            mana_payment=(config.mana_payment,) * 2,
+            mana_floats=(settings.mana_floats,) * 2,
+            mana_payment=(settings.mana_payment,) * 2,
         )
         yield PolicyGame(Match(match).to_rust(), int(rng.bit_generator.random_raw()))
 
 
 def replay_batch(
-    agent: BackendPolicy,
+    agent: Any,
+    probe: ProbePolicy,
     source: UniformDecks,
     numerics: CollectionSession,
     precision_scope: AbstractContextManager[None],
@@ -133,20 +172,17 @@ def replay_batch(
     streams: int,
     transitions: int,
     seed: int,
+    batch_closure: BatchClosure,
 ) -> FilterReplay:
     collector = open_collector(
-        agent.observation_space,
+        probe.observation_space,
         Match(source.match_config()),
         Reward(RewardConfig()),
         deck_source=source,
         num_envs=streams,
         seed=seed,
         opponent_mode="self",
-        batch_closure=(
-            "complete-games"
-            if agent.observation_space.config.policy_history_version == 1
-            else "exact-quota"
-        ),
+        batch_closure=batch_closure,
         numerics=numerics,
     )
     try:
@@ -159,10 +195,10 @@ def replay_batch(
     with precision_scope:
         for start in range(0, len(bootstrap), streams):
             stop = min(start + streams, len(bootstrap))
-            inputs = agent.prepare(
+            inputs = probe.prepare(
                 batch.next_obs.select(slice(start, stop)), inference=True
             )
-            _, bootstrap[start:stop] = agent.evaluate(inputs)
+            _, bootstrap[start:stop] = probe.evaluate(inputs)
     action_types = batch.selected_action_types(ACTION_TYPE_DIM)
     return filter_replay(
         CreditRows(
@@ -178,7 +214,7 @@ def replay_batch(
 
 
 def measure_branches(
-    policy: BackendPolicy,
+    policy: ProbePolicy,
     groups: list[tuple[managym.Deck, ...]],
     args: argparse.Namespace,
 ) -> tuple[dict[str, BranchSummary], dict[str, object]]:
@@ -245,10 +281,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     BACKEND.configure_cpu_inference()
     validate_eval_precision(args.device, args.precision)
     precision_scope = torch_forward_context(args.precision, torch.device(args.device))
-    agent, _ = BACKEND.load_policy(args.checkpoint)
+    agent, space = BACKEND.load_policy(args.checkpoint)
     if agent.value_semantic == "win_logit":
         raise ValueError("credit assignment requires a signed-outcome critic")
     agent.to(args.device).eval()
+    probe: ProbePolicy = (
+        _SceneProbeAdapter(agent, space)
+        if isinstance(agent, ScenePolicy) and isinstance(space, SceneSpace)
+        else agent
+    )
 
     groups = deck_populations(args.population)
     source = UniformDecks(
@@ -272,8 +313,18 @@ def main(argv: Sequence[str] | None = None) -> None:
         "streams": args.streams,
     }
     if args.verb == "filter-replay":
+        if args.batch_closure == "auto":
+            closure: BatchClosure = (
+                "complete-games"
+                if isinstance(space, SceneSpace)
+                or space.config.policy_history_version == 1
+                else "exact-quota"
+            )
+        else:
+            closure = args.batch_closure
         replay = replay_batch(
             agent,
+            probe,
             source,
             BACKEND.collection.CollectionSession(
                 device=args.device, seed=args.seed, precision=args.precision
@@ -282,6 +333,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             streams=args.streams,
             transitions=args.transitions,
             seed=args.seed,
+            batch_closure=closure,
         )
         filters = ("global", "decoupled", "action_type", "within_round")
         table(
@@ -306,13 +358,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
         summary = {
             **metadata,
+            "batch_closure": closure,
             "transitions": args.transitions,
             "deck_group_sizes": list(source.group_sizes),
             **replay,
         }
     else:
-        with precision_scope, agent.inference_scope():
-            results, counts = measure_branches(agent, groups, args)
+        with precision_scope, probe.inference_scope():
+            results, counts = measure_branches(probe, groups, args)
         table(
             [
                 "phase",

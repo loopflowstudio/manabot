@@ -10,14 +10,16 @@ from typing import Literal
 
 import numpy as np
 
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import step_buffers
 from manabot.eval.agents import checked_logits, sample_action
+from manabot.policy.game_input import PolicyRows, PolicySpace
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneSpace
 import managym
 
 type Failure = Literal["capacity", "truncated", "step_limit", "game_error"]
-type Prepare = Callable[[ObservationSelection], Prepared[np.ndarray]]
+type Prepare = Callable[[PolicyRows], Prepared[np.ndarray]]
 type Sample = Callable[[np.ndarray, np.ndarray, int], int]
 type Evaluate = Callable[[Prepared[np.ndarray]], tuple[np.ndarray, np.ndarray | None]]
 
@@ -32,7 +34,7 @@ class GameOutcome:
 class DecisionWave:
     slots: np.ndarray
     actors: np.ndarray
-    rows: ObservationSelection
+    rows: PolicyRows
     legal: np.ndarray
     logits: np.ndarray
     actions: np.ndarray
@@ -49,7 +51,7 @@ class PolicyGame:
 
 
 def play_policy_games(
-    space: ObservationSpace,
+    space: PolicySpace,
     games: Sequence[PolicyGame],
     seeds: Sequence[int],
     prepare: Prepare,
@@ -63,16 +65,23 @@ def play_policy_games(
 ) -> list[GameOutcome]:
     """Return outcomes in slot order after visiting every playable decision wave."""
     n = len(games)
-    vector = managym.VectorEnv(
-        n,
-        decision_memory=space.config.max_decision_records > 0,
-        decision_memory_include_own=space.config.decision_memory_include_own,
-        decision_events=space.config.policy_history_version == 1,
-    )
+    is_scene = isinstance(space, SceneSpace)
+    if is_scene:
+        vector = managym.VectorEnv(n)
+    else:
+        vector = managym.VectorEnv(
+            n,
+            decision_memory=space.config.max_decision_records > 0,
+            decision_memory_include_own=space.config.decision_memory_include_own,
+            decision_events=space.config.policy_history_version == 1,
+        )
     buffers = step_buffers(n)
-    vector.set_observation_layout(
-        buffers, space.layout, action_overflow=space.config.action_overflow
-    )
+    if is_scene:
+        space.register(vector, buffers)
+    else:
+        vector.set_observation_layout(
+            buffers, space.layout, action_overflow=space.config.action_overflow
+        )
     outcomes: dict[int, GameOutcome] = {}
 
     def load(requests: Sequence[managym.SlotLoad]) -> None:
@@ -126,8 +135,32 @@ def play_policy_games(
         if not len(slots):
             break
         actors = np.asarray(vector.current_agent_indices())[slots]
-        coordinates = vector.observation_rows()
-        rows = ObservationSelection(space, tuple(coordinates[slot] for slot in slots))
+        rows: PolicyRows
+        if is_scene:
+            live = np.zeros(n, dtype=bool)
+            live[slots] = True
+            rows, read_failures = space.read_slots(
+                vector, live.tolist(), space.settings.action_overflow
+            )
+            if read_failures:
+                if not censor_game_errors:
+                    first_slot, first = next(iter(read_failures.items()))
+                    raise RuntimeError(
+                        f"Scene read failed in slot {first_slot} ({first.site}): "
+                        f"{first.message}"
+                    )
+                for failed_slot in read_failures:
+                    outcomes[failed_slot] = GameOutcome(failure="game_error")
+                keep = np.array([slot not in read_failures for slot in slots], bool)
+                slots = slots[keep]
+                actors = actors[keep]
+                if not len(slots):
+                    break
+        else:
+            coordinates = vector.observation_rows()
+            rows = ObservationSelection(
+                space, tuple(coordinates[slot] for slot in slots)
+            )
         prepared = prepare(rows)
         legal = prepared.legal
         raw, values = forward(prepared)

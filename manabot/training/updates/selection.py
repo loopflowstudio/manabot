@@ -24,8 +24,8 @@ from manabot.policy.cast_timing import (
     CastTimingBucket,
     sampled_pass_timing,
 )
+from manabot.policy.game_input import PolicyRows
 from manabot.policy.returns import TrajectoryBoundaries, magnitude_quantile, quantile
-from manabot.policy.spans import ObservationSelection
 from manabot.training.rollout.adaptive import AdaptiveDiagnostics
 from manabot.training.updates.health import NumericalHealth
 
@@ -263,7 +263,7 @@ class CastTimingDiagnostics(TypedDict):
 
 
 def cast_timing_diagnostics(
-    observations: ObservationSelection,
+    observations: PolicyRows,
     advantages: np.ndarray,
     selected: np.ndarray,
     action_types: np.ndarray,
