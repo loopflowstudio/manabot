@@ -479,6 +479,77 @@
     "text_box": "When this creature enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.strixhaven_stadium",
+    "scryfall_id": "2ed0c6fc-b8b4-47da-a04b-1d995bdeecb0",
+    "notes": [
+      "The mana ability puts a point counter without using the stack and never ends the game on its own; only a combat damage trigger checks for ten (ruling 2021-04-16).",
+      "Each creature dealing combat damage triggers separately, so two creatures add or remove two counters."
+    ],
+    "name": "Strixhaven Stadium",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
+            "to": "You",
+            "per": "Object"
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "point"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "Opponent",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "point", "amount": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "point"}},
+                "op": "Ge",
+                "right": 10
+              },
+              "then": [
+                {
+                  "effect": "RemoveCounters",
+                  "from": "This",
+                  "count": {"value": "Property", "of": "This", "property": {"Counters": "point"}},
+                  "chosen": "point"
+                },
+                {"effect": "ForPlayer", "player": "TriggeringPlayer", "effects": ["LoseGame"]}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{C}"},
+          {"effect": "PutCounters", "on": "This", "kind": "point", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}. Put a point counter on Strixhaven Stadium.\nWhenever a creature deals combat damage to you, remove a point counter from Strixhaven Stadium.\nWhenever a creature you control deals combat damage to an opponent, put a point counter on Strixhaven Stadium. Then if it has ten or more point counters on it, remove all of them and that player loses the game."
+  },
+  {
     "key": "stx.teach_by_example",
     "scryfall_id": "aa7fbb9b-50a8-4d18-a667-fe965468ca16",
     "name": "Teach by Example",
@@ -513,73 +584,5 @@
     "keywords": ["flying"],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)"
-  },
-  {
-    "key": "stx.strixhaven_stadium",
-    "scryfall_id": "2ed0c6fc-b8b4-47da-a04b-1d995bdeecb0",
-    "notes": [
-      "The mana ability puts a point counter without using the stack and never ends the game on its own; only a combat damage trigger checks for ten (ruling 2021-04-16).",
-      "Each creature dealing combat damage triggers separately, so two creatures add or remove two counters."
-    ],
-    "name": "Strixhaven Stadium",
-    "mana_cost": "{3}",
-    "types": ["Artifact"],
-    "activated_abilities": [
-      {
-        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
-        "mana_cost": "{0}",
-        "effects": [
-          {"effect": "AddMana", "mana": "{C}"},
-          {"effect": "PutCounters", "on": "This", "kind": "point", "amount": 1}
-        ]
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {
-            "when": "DealsCombatDamage",
-            "subject": {"Matching": {"predicate": {"card_type": "Creature"}}},
-            "to": "You",
-            "per": "Object"
-          },
-          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "point"}]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "DealsCombatDamage",
-            "subject": {
-              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
-            },
-            "to": "Opponent",
-            "per": "Object"
-          },
-          "program": [
-            {"effect": "PutCounters", "on": "This", "kind": "point", "amount": 1},
-            {
-              "effect": "If",
-              "condition": {
-                "if": "Compare",
-                "left": {"value": "Property", "of": "This", "property": {"Counters": "point"}},
-                "op": "Ge",
-                "right": 10
-              },
-              "then": [
-                {
-                  "effect": "RemoveCounters",
-                  "from": "This",
-                  "count": {"value": "Property", "of": "This", "property": {"Counters": "point"}},
-                  "chosen": "point"
-                },
-                {"effect": "ForPlayer", "player": "TriggeringPlayer", "effects": ["LoseGame"]}
-              ]
-            }
-          ]
-        }
-      }
-    ],
-    "text_box": "{T}: Add {C}. Put a point counter on Strixhaven Stadium.\nWhenever a creature deals combat damage to you, remove a point counter from Strixhaven Stadium.\nWhenever a creature you control deals combat damage to an opponent, put a point counter on Strixhaven Stadium. Then if it has ten or more point counters on it, remove all of them and that player loses the game."
   }
 ]

@@ -204,8 +204,7 @@
                   {
                     "effect": "DealDamage",
                     "amount": {"value": "Property", "of": "Triggering", "property": "ManaValue"},
-                    "what": {"Players": "EachOpponent"},
-                    "by": "This"
+                    "what": {"Players": "EachOpponent"}
                   }
                 ],
                 [
@@ -219,8 +218,7 @@
                         "whose": {"controlled_by": "Opponent"},
                         "card_type": "Planeswalker"
                       }
-                    },
-                    "by": "This"
+                    }
                   }
                 ]
               ]

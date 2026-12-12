@@ -1,5 +1,25 @@
 [
   {
+    "key": "c15.command_beacon",
+    "scryfall_id": "166fa02f-e456-48ca-8ac3-d217afceff4d",
+    "notes": [
+      "Only the two-player battlefield rules are modelled: with no commander in the command zone the second ability resolves with no effect (CR 903.8); returning a commander waits on Commander format authority."
+    ],
+    "name": "Command Beacon",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}"
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Put your commander into your hand from the command zone."
+  },
+  {
     "key": "c15.dread_summons",
     "scryfall_id": "b2c20cb1-3e3d-4fea-b617-bd6d796c8d10",
     "notes": ["A milled card a replacement exiled was not put into a graveyard this way."],

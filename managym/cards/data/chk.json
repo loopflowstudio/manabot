@@ -1,5 +1,21 @@
 [
   {
+    "key": "chk.azusa_lost_but_seeking",
+    "scryfall_id": "9ed862a2-d3e2-4543-81a6-453a96399d14",
+    "name": "Azusa, Lost but Seeking",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Monk"],
+    "power": 1,
+    "toughness": 2,
+    "statics": [
+      {"static": "PlayerHas", "modification": "AdditionalLandPlay"},
+      {"static": "PlayerHas", "modification": "AdditionalLandPlay"}
+    ],
+    "text_box": "You may play two additional lands on each of your turns."
+  },
+  {
     "key": "chk.glimpse_of_nature",
     "scryfall_id": "1ddcd76b-a7a1-4ae6-bf4a-f929c6574bdc",
     "name": "Glimpse of Nature",

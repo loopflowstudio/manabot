@@ -72,3 +72,16 @@ fn dread_summons_counts_a_graveyard_trigger_but_not_a_replaced_mill() {
     settle(&mut s);
     assert_eq!(zone_of(&s, goyf), Some(ZoneType::Battlefield));
 }
+
+#[test]
+fn command_beacon_sacrifice_ability_does_nothing_without_a_commander() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&["Command Beacon"]);
+    let beacon = s.force_permanent_on_battlefield(0, "Command Beacon");
+    activate(&mut s, beacon, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Battlefield, 0);
+}

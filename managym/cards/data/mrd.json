@@ -19,7 +19,9 @@
               "from": {"Zone": "Hand"},
               "predicate": {"none_of": [{"card_type": "Artifact"}, {"card_type": "Land"}]},
               "max": 1,
-              "effects": [{"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}]
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
             }
           ]
         }
@@ -33,7 +35,8 @@
       }
     ],
     "text_box": "Imprint — When Chrome Mox enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors."
-  }, {
+  },
+  {
     "key": "mrd.fireshrieker",
     "scryfall_id": "8da0fcc6-6209-4b8e-997d-ad3cc4ff0856",
     "name": "Fireshrieker",
