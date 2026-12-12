@@ -332,6 +332,92 @@ fn smart_tap_prunes_surplus_and_preserves_mana_options() {
     assert_eq!(tapped(&game, &lands, "1"), [1]);
 }
 
+#[test]
+fn plain_intrinsic_mana_is_excluded_from_utility_land_reluctance() {
+    use super::autotapper::Reluctance::{BasicLand, Creature, Land, Permanent, UtilityLand};
+    use crate::{
+        flow::game::Game,
+        state::{
+            ability::{Effect, EffectValue},
+            card::ActivatedAbilityDefinition,
+            effect::{EffectDuration, Modification},
+            game_object::PlayerId,
+            player::PlayerConfig,
+        },
+    };
+
+    let player = PlayerId(0);
+    let board = || {
+        let deck = [
+            ("Mountain", 33),
+            ("Dark Depths", 1),
+            ("Magus of the Moon", 1),
+            ("Gray Ogre", 1),
+            ("Imprisoned in the Moon", 1),
+            ("Forest", 1),
+            ("Secret Tunnel", 1),
+            ("Blood Crypt", 1),
+        ]
+        .map(|(name, count)| (name.into(), count))
+        .into();
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck),
+                PlayerConfig::new("p1", [("Forest".into(), 40)].into()),
+            ],
+            347,
+            true,
+        );
+        game.scenario_clear_hand(player);
+        game
+    };
+    let place =
+        |game: &mut Game, name| game.scenario_force_battlefield(player, name, true).unwrap();
+    let tiers = |game: &Game| game.source_reluctance(&game.payment_model(player, None));
+
+    let mut game = board();
+    let depths = place(&mut game, "Dark Depths");
+    place(&mut game, "Mountain");
+    place(&mut game, "Magus of the Moon");
+    assert_eq!(tiers(&game), [Land, BasicLand, Creature]);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(depths).unwrap()],
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            mana_cost: ManaCost::parse("1"),
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
+            ..Default::default()
+        })),
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(tiers(&game), [UtilityLand, BasicLand, Creature]);
+
+    for (name, tier) in [("Gray Ogre", Land), ("Mountain", BasicLand)] {
+        let mut game = board();
+        let source = place(&mut game, name);
+        let aura = place(&mut game, "Imprisoned in the Moon");
+        assert!(game.attach_permanent_to(aura, source));
+        assert_eq!(tiers(&game), [tier, Permanent]);
+        game.produce_mana(player, &ManaCost::parse("1")).unwrap();
+        assert!(game.state.permanents[source].as_ref().unwrap().tapped);
+    }
+
+    let mut game = board();
+    let forest = place(&mut game, "Forest");
+    place(&mut game, "Secret Tunnel");
+    place(&mut game, "Blood Crypt");
+    assert_eq!(tiers(&game), [BasicLand, UtilityLand, UtilityLand]);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(forest).unwrap()],
+        Modification::AddSubtypes(vec!["Swamp".into()]),
+        EffectDuration::Indefinite,
+    );
+    assert_eq!(tiers(&game), [UtilityLand, UtilityLand, UtilityLand]);
+}
+
 /// The kind of a source breaks ties among payments that keep the same
 /// follow-ups: a basic land pays before Treetop Village or Llanowar
 /// Elves, which pay when that keeps a card in hand castable.

@@ -890,9 +890,12 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   combine their clause scores. Mixed or unknown effects favor opposing
   permanents within the legal target pool. Scry, Surveil and library ordering
   value the next draw and upcoming land drops. Fixed-source mana payments share
-  the engine's pure-arithmetic autotapper chooser (preserving follow-up costs
-  and source reluctance); direct taps and choice-output payments tap the
-  cheapest eligible object. Untap and Prepare favor useful friendly permanents.
+  the engine's pure-arithmetic autotapper chooser, preserving follow-up costs
+  and applying [source reluctance](../managym/README.md#automatic-source-preference).
+  With equal follow-up scores, the heuristic taps an Imprisoned in the Moon
+  land ahead of Secret Tunnel for `{1}`. Direct taps and choice-output payments
+  tap the cheapest eligible object. Untap and Prepare favor useful friendly
+  permanents.
 - Card and permanent values use effective power and toughness, keywords,
   printed roles and attachments. These estimates also guide X, damage division,
   Learn, Discard, sacrifice, exile, optional payments, trigger order and legend
