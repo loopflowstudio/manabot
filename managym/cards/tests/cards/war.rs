@@ -3,7 +3,7 @@
 use crate::support::{
     game::{five_color_setup, until_end_of_turn},
     inspect::permanent_named,
-    play::{
+    play::{settle,
         activate_first, play_and_settle, select_card, settle_targeting_opponent, spend_colorless,
         target_opponent,
     },
@@ -749,4 +749,59 @@ fn massacre_girl_chain_kills_staggered_creatures_but_spares_herself() {
         .is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Massacre Girl").len(), 1);
+}
+
+/// Massacre Girl's entry shrink and delayed trigger affect only creatures on
+/// the battlefield when each resolves; a later arrival keeps its size.
+#[test]
+fn massacre_girl_shrinks_only_creatures_present_when_it_resolves() {
+    let mut s = five_color_setup(&["Massacre Girl", "Hill Giant"]);
+    let early = s.force_permanent_on_battlefield(1, "Hill Giant");
+    play_and_settle(&mut s, "Massacre Girl");
+    let late = s.force_permanent_on_battlefield(1, "Hill Giant");
+    assert_eq!(s.game().characteristics(early).pt(), (2, 2));
+    assert_eq!(s.game().characteristics(late).pt(), (3, 3));
+}
+
+/// Two creatures dying at once trigger the delayed ability twice.
+#[test]
+fn massacre_girl_triggers_once_per_simultaneous_death() {
+    let mut s = five_color_setup(&["Massacre Girl", "Llanowar Elves", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let _ = elves;
+    play_and_settle(&mut s, "Massacre Girl");
+    assert!(s.battlefield_permanents_named(1, "Llanowar Elves").is_empty());
+    assert!(s.game().state.permanents[giant].is_none());
+}
+
+/// Once the entry trigger is on the stack, removing Massacre Girl does not stop
+/// the delayed trigger it creates; deaths while it is still on the stack are
+/// not seen by that delayed trigger.
+#[test]
+fn massacre_girl_delayed_trigger_outlives_her_and_ignores_deaths_before_it_exists() {
+    use crate::support::{game::enters_battlefield_with_triggers, play::stack_departures};
+    use managym::state::zone::ZoneType;
+    // Girl leaves in response: the 1/1 still dies to the shrink and the delayed trigger shrinks the Giant again.
+    let mut s = five_color_setup(&["Massacre Girl", "Llanowar Elves", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let girl = enters_battlefield_with_triggers(&mut s, 0, "Massacre Girl");
+    stack_departures(&mut s);
+    let object = s.game().state.permanents[girl].as_ref().unwrap().object;
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+
+    // A creature dying while the entry trigger is on the stack triggers nothing.
+    let mut s = five_color_setup(&["Massacre Girl", "Llanowar Elves", "Hill Giant"]);
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    enters_battlefield_with_triggers(&mut s, 0, "Massacre Girl");
+    stack_departures(&mut s);
+    let object = s.game().state.permanents[elves].as_ref().unwrap().object;
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(giant).pt(), (2, 2));
 }
