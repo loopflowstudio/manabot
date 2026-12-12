@@ -2757,7 +2757,7 @@ fn life_and_counter_triggers_read_no_x() {
 }
 
 const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
-    (3, &["Ruinous Waterbending"]),
+    (3, &["Massacre Girl", "Ruinous Waterbending"]),
     (
         4,
         &[

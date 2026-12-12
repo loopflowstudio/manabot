@@ -280,3 +280,82 @@ fn cyclonic_rift_overload_is_castable_with_no_legal_target() {
         [SpellProfile::Swapped(TextSwap::Overload)]
     );
 }
+
+/// Sundering Growth: destroy target artifact or enchantment, then populate
+/// (CR 701.36). Returns the scenario after the spell has been cast at `target`
+/// and resolved, with `tokens` Goblin tokens already controlled.
+fn sundering_growth_against(artifact: &str, tokens: bool) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Sundering Growth", "Dragon Fodder", "Bear Cub", artifact]);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let target = s.force_permanent_on_battlefield(1, artifact);
+    if tokens {
+        let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+        s.set_player_mana_pool(0, "1R");
+        cast_card(&mut s, fodder);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    }
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    s.set_player_mana_pool(0, "GW");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(&mut s);
+    s
+}
+
+/// A legal but indestructible target is not destroyed, and the spell still
+/// populates: the copy is another Goblin token, not the Bear Cub.
+#[test]
+fn sundering_growth_populates_when_the_target_survives_destruction() {
+    let s = sundering_growth_against("Nutrient Block", true);
+    assert_eq!(s.battlefield_permanents_named(1, "Nutrient Block").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 1);
+}
+
+#[test]
+fn sundering_growth_destroys_target_then_populates() {
+    let s = sundering_growth_against("Sol Ring", true);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 3);
+}
+
+/// With no creature token (a nontoken creature is not one), populate does
+/// nothing after the destruction.
+#[test]
+fn sundering_growth_without_a_creature_token_only_destroys() {
+    let s = sundering_growth_against("Sol Ring", false);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Bear Cub").len(), 1);
+    assert_eq!(s.game().state.permanents.iter().flatten().count(), 1);
+}
+
+/// CR 608.2b: with its only target gone, the spell fizzles without populating.
+#[test]
+fn sundering_growth_fizzles_without_populating_when_its_target_is_illegal() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Sundering Growth", "Dragon Fodder", "Sol Ring"]);
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    s.set_player_mana_pool(0, "1R");
+    cast_card(&mut s, fodder);
+    settle(&mut s);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let growth = force_new_card_in_hand(&mut s, 0, "Sundering Growth");
+    s.set_player_mana_pool(0, "GW");
+    cast_card(&mut s, growth);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    let ring_card = card_of(&s, ring);
+    move_card(&mut s, ring_card, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+}

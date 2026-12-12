@@ -293,5 +293,39 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "rtr.sundering_growth",
+    "scryfall_id": "14d5048e-cb76-48c4-8a95-70dcc14775f6",
+    "name": "Sundering Growth",
+    "mana_cost": "{G/W}{G/W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Enchantment"]
+        }
+      },
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "token": true,
+            "card_type": "Creature"
+          }
+        },
+        "predicate": {"card_type": "Creature"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "CreateTokenCopy", "of": "Selected"}]
+      }
+    ],
+    "text_box": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)"
   }
 ]

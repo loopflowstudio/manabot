@@ -744,7 +744,9 @@ fn massacre_girl_chain_kills_staggered_creatures_but_spares_herself() {
     s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.force_permanent_on_battlefield(1, "Hill Giant");
     play_and_settle(&mut s, "Massacre Girl");
-    assert!(s.battlefield_permanents_named(1, "Llanowar Elves").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Llanowar Elves")
+        .is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Massacre Girl").len(), 1);
 }
