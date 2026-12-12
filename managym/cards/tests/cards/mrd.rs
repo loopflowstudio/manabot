@@ -221,3 +221,75 @@ fn thirst_for_knowledge_discards_one_artifact_or_two_cards_including_two_artifac
         .count();
     assert_eq!(gone, 2);
 }
+
+/// Imprint: Chrome Mox exiles a nonartifact, nonland card from hand, and `{T}`
+/// adds a color of the exiled card (CR 607.2a). A multicolor card offers each
+/// of its colors.
+#[test]
+fn chrome_mox_adds_a_color_of_the_imprinted_card() {
+    use crate::support::{
+        game::{
+            clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup,
+            force_new_card_in_hand,
+        },
+        inspect::{tapped, zone_of},
+        play::{select_card, settle, tap_for_mana},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Chrome Mox", "Gray Ogre", "Plains", "Serra Angel"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Chrome Mox");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Plains");
+    force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    let mox = enters_battlefield_with_triggers(&mut s, 0, "Chrome Mox");
+    for _ in 0..4 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let ogre = crate::support::inspect::find_owned_card_off_battlefield(&s, 0, "Gray Ogre");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, ogre)),
+        Some(ZoneType::Exile)
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, mox);
+    assert!(tapped(&s, mox));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &managym::state::mana::Mana::parse("R")
+    );
+}
+
+/// Declining the imprint leaves Chrome Mox with nothing to add, and it never
+/// adds `{C}` (rulings 2025-02-07).
+#[test]
+fn chrome_mox_without_an_imprint_adds_no_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        play::settle,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_unfunded_setup(&["Chrome Mox", "Gray Ogre"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let mox = enters_battlefield_with_triggers(&mut s, 0, "Chrome Mox");
+    settle(&mut s);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::TapForMana { permanent, .. } | Action::ActivateAbility { permanent, .. } if *permanent == mox)));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}

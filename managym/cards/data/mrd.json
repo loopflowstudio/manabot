@@ -1,5 +1,39 @@
 [
   {
+    "key": "mrd.chrome_mox",
+    "scryfall_id": "ec3d4466-547c-4e02-b1b5-a156ec4637e9",
+    "notes": [
+      "Imprint is optional. With nothing exiled, or only a colorless card, the mana ability adds nothing; it never adds {C} (rulings 2025-02-07).",
+      "A multicolored exiled card lets each activation add any one of its colors."
+    ],
+    "name": "Chrome Mox",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Artifact"}, {"card_type": "Land"}]},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": "ColorsOfExiledWithSource"}]
+      }
+    ],
+    "text_box": "Imprint — When Chrome Mox enters, you may exile a nonartifact, nonland card from your hand.\n{T}: Add one mana of any of the exiled card's colors."
+  }, {
     "key": "mrd.fireshrieker",
     "scryfall_id": "8da0fcc6-6209-4b8e-997d-ad3cc4ff0856",
     "name": "Fireshrieker",

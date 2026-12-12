@@ -1439,6 +1439,12 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                 reads.predicate(predicate);
             }
             Effect::AddManaOfType {
+                of: ManaTypeSource::ColorsOfExiledWithSource,
+            } => {
+                // The link rides the graveyard-and-exile revision.
+                reads.zone(ZoneType::Exile);
+            }
+            Effect::AddManaOfType {
                 of: ManaTypeSource::CouldProduce(predicate),
             } => {
                 // The other permanents' own mana abilities report the state
@@ -1878,9 +1884,9 @@ impl<N> Operation<N> {
                 | Modification::AddChosenCreatureType
                 | Modification::LoseLandTypes
                 | Modification::AllCreatureTypes => SUBTYPES,
-                Modification::AddTypes(_) | Modification::RemoveTypes(_) | Modification::BecomeCreature => {
-                    CARD_TYPES | SUBTYPES
-                }
+                Modification::AddTypes(_)
+                | Modification::RemoveTypes(_)
+                | Modification::BecomeCreature => CARD_TYPES | SUBTYPES,
                 Modification::SetTypes { .. } => CARD_TYPES | SUBTYPES,
                 Modification::Nonlegendary | Modification::Legendary => SUPERTYPES,
                 Modification::SetColors(_)

@@ -1553,7 +1553,10 @@ fn stadium_attack(counters: i32) -> (Scenario, PermanentId) {
 #[test]
 fn strixhaven_stadium_counts_combat_damage_to_an_opponent() {
     let (s, stadium) = stadium_attack(2);
-    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 3);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, stadium, CounterKind::Point),
+        3
+    );
 }
 
 /// Ruling 2021-04-16: the tenth counter from combat damage removes them all and
@@ -1561,7 +1564,10 @@ fn strixhaven_stadium_counts_combat_damage_to_an_opponent() {
 #[test]
 fn strixhaven_stadium_tenth_counter_from_combat_damage_wins() {
     let (s, stadium) = stadium_attack(9);
-    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 0);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, stadium, CounterKind::Point),
+        0
+    );
     s.assert_winner(0);
 }
 
@@ -1577,7 +1583,10 @@ fn strixhaven_stadium_mana_ability_never_wins() {
         |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == stadium),
     );
     settle(&mut s);
-    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 10);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, stadium, CounterKind::Point),
+        10
+    );
     assert!(!s.game().is_game_over());
 }
 
@@ -1593,5 +1602,8 @@ fn strixhaven_stadium_loses_a_counter_per_creature_that_hits_you() {
     crate::support::play::attack_with(&mut s, angel);
     s.advance_to_active_step(1, StepKind::CombatDamage);
     settle(&mut s);
-    assert_eq!(crate::support::inspect::counters_of(&s, stadium, CounterKind::Point), 3);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, stadium, CounterKind::Point),
+        3
+    );
 }
