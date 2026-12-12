@@ -741,7 +741,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 95] = [
+pub const MODIFICATION_NAMES: [&str; 96] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -815,6 +815,7 @@ pub const MODIFICATION_NAMES: [&str; 95] = [
     Restriction::CantBlockYourCreatures.name(),
     "CantGainLife",
     "CastOnlyFromHand",
+    "CastOnlyAsSorcery",
     "CantCastOrActivateNonmana",
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
@@ -1057,6 +1058,7 @@ impl ContinuousEffectData {
             | Modification::CantGainLife
             | Modification::CantDraw
             | Modification::CastOnlyFromHand
+            | Modification::CastOnlyAsSorcery
             | Modification::CantCastOrActivateNonmana
             | Modification::FirstCoinFlipWins
             | Modification::ReuseExhaustOnceEachTurn

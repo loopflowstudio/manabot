@@ -238,6 +238,9 @@ pub enum Modification<N = i32> {
     CantGainLife,
     /// The affected player can cast spells only from their hand.
     CastOnlyFromHand,
+    /// The affected player can cast spells only any time they could cast a
+    /// sorcery (CR 307.5, 101.2): this beats flash and resolution-time casts.
+    CastOnlyAsSorcery,
     /// The affected player can't cast spells or activate nonmana abilities.
     CantCastOrActivateNonmana,
     /// The affected player can't lose the game and their opponents can't win it.
@@ -334,6 +337,7 @@ impl<N> Modification<N> {
             | Self::CantGainLife
             | Self::CantDraw
             | Self::CastOnlyFromHand
+            | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
@@ -460,6 +464,7 @@ impl<N> Modification<N> {
             Self::CantGainLife => Modification::CantGainLife,
             Self::CantDraw => Modification::CantDraw,
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
+            Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
             Self::DamageLifeFloor => Modification::DamageLifeFloor,

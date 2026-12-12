@@ -4870,6 +4870,9 @@ fn modification_sentence(
         Modification::CastOnlyFromHand => {
             format!("{subject} can cast spells only from their hand{until}")
         }
+        Modification::CastOnlyAsSorcery => {
+            format!("{subject} can cast spells only any time they could cast a sorcery{until}")
+        }
         Modification::CantCastOrActivateNonmana => {
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }

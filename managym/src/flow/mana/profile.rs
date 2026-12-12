@@ -336,6 +336,7 @@ impl BoardArithmeticProfile {
             | CantCast(_)
             | CantCastMoreThan { .. }
             | CastOnlyFromHand
+            | CastOnlyAsSorcery
             | CantCastOrActivateNonmana
             | SeesOpponentsHands
             | SpendAnyManaToCast(_)

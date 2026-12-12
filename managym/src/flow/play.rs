@@ -640,6 +640,11 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
+    /// Whether `player` can cast spells only at sorcery timing (CR 307.5).
+    pub(crate) fn casts_only_as_sorcery(&self, player: PlayerId) -> bool {
+        self.player_has(player, &Modification::CastOnlyAsSorcery)
+    }
+
     /// Routes opened by the object's zone, in offer order, before testing faces.
     fn play_routes(
         &self,

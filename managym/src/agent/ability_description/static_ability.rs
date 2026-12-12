@@ -102,11 +102,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::PlayPermission(play) => play_permission_description(play),
         StaticAbility::CastSpellsAsThoughFlash {
             predicate,
+            owned,
             condition,
         } => while_condition(
             condition.as_ref(),
             format!(
-                "You may cast {} as though they had flash",
+                "You may cast {}{} as though they had flash",
+                if *owned { "cards you own: " } else { "" },
                 predicate_description(predicate, "spells")
             ),
         ),

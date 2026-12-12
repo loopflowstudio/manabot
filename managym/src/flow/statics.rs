@@ -486,6 +486,8 @@ pub(crate) struct FlashPermission {
     pub source: ObjectId,
     pub predicate: CardPredicate,
     pub condition: Option<Condition>,
+    /// Only cards the permission's controller owns.
+    pub owned: bool,
 }
 
 /// A player rule a functioning static gives the player it affects ("You
@@ -1025,9 +1027,11 @@ impl Game {
                     }
                     StaticAbility::CastSpellsAsThoughFlash {
                         predicate,
+                        owned,
                         condition,
                     } => permissions.flash_spells.push(FlashPermission {
                         source: object_id,
+                        owned: *owned,
                         predicate: predicate.clone(),
                         condition: condition.clone(),
                     }),
@@ -2659,6 +2663,10 @@ impl Game {
         granted_flash: bool,
     ) -> bool {
         let spell = cast.spell(&self.state[object]);
+        // "Can't" beats "can" (CR 101.2): sorcery-only casters get no flash.
+        if !spell.types.is_land() && self.casts_only_as_sorcery(player) {
+            return false;
+        }
         cast.flash_surcharge
             || granted_flash
             || self.cast_sneaks(object, cast)
@@ -2670,7 +2678,8 @@ impl Game {
                     .flash_spells
                     .iter()
                     .any(|flash| {
-                        cast.matches_spell(
+                        (!flash.owned || self.state[object].owner == player)
+                            && cast.matches_spell(
                             self,
                             object,
                             &flash.predicate,

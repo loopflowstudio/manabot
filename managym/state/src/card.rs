@@ -3509,6 +3509,9 @@ pub enum StaticAbility {
     /// while `condition` holds as the spell is announced (CR 601.3b).
     CastSpellsAsThoughFlash {
         predicate: CardPredicate,
+        /// "Creature cards you own have flash": only cards the controller owns.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        owned: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
@@ -3768,6 +3771,7 @@ impl StaticAbility {
     pub fn cast_as_though_flash(predicate: CardPredicate) -> Self {
         Self::CastSpellsAsThoughFlash {
             predicate,
+            owned: false,
             condition: None,
         }
     }
