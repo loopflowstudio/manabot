@@ -130,6 +130,26 @@ fn yuriko_ninjutsu_attacks_the_same_planeswalker() {
     );
 }
 
+/// CR 702.49a: the stacked ninjutsu ability names the defender Yuriko will
+/// attack, and the revealed card is visible to the opponent.
+#[test]
+fn yuriko_ninjutsu_on_the_stack_names_its_defender() {
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+    let (mut s, _angel) = unblocked_angel();
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    let yuriko = ninjutsu(&mut s);
+    activate_card(&mut s, yuriko, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    for viewer in [0, 1] {
+        let observation = Observation::for_player(s.game(), PlayerId(viewer));
+        assert_eq!(
+            observation.stack_objects[0].sneak_defender,
+            Some(s.game().state.players[1].id.0 as i32),
+            "viewer {viewer}"
+        );
+    }
+}
+
 /// CR 508.4a: if the defender is gone by resolution, Yuriko enters tapped but
 /// not attacking.
 #[test]

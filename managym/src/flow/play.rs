@@ -4663,6 +4663,11 @@ impl Game {
             .live(self.state.object_of(card))
             .ok_or_else(|| AgentError("missing activation source identity".into()))?;
         let source_definition_id = self.state[self.state.object_of(card)].definition_id;
+        if ability.ninjutsu {
+            // CR 702.49a: the ninja is revealed from hand as the ability is put on the stack.
+            let object = self.state.object_of(card);
+            self.reveal_cards(&[object]);
+        }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);
         Ok(ActivatedAbilityOnStack {

@@ -2613,6 +2613,20 @@ impl Observation {
                         .map(|permanent| permanent.id.0 as i32),
                     None => None,
                 },
+                StackObject::ActivatedAbility(a) => {
+                    // CR 702.49a: the ninja enters attacking this returned creature's target.
+                    match a.paid.returned_attack_target() {
+                        Some(crate::flow::combat::AttackTarget::Player(player)) => {
+                            Some(game.state.players[player.0].id.0 as i32)
+                        }
+                        Some(crate::flow::combat::AttackTarget::Permanent(object)) => game
+                            .state
+                            .permanent_of(object)
+                            .and_then(|id| game.state.permanents[id].as_ref())
+                            .map(|permanent| permanent.id.0 as i32),
+                        None => None,
+                    }
+                }
                 _ => None,
             },
             from_prepared: matches!(stack_object, StackObject::Spell(spell) if spell.from_prepared),
