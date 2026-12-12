@@ -2745,6 +2745,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
         )
         .into(),
         StaticAbility::HexproofFrom(managym::state::card::SourceQuality::Color(Color::Black)),
+        StaticAbility::AbilitiesCantTarget(managym::state::card::SourceQuality::CardType(
+            CardType::Artifact,
+        )),
         StaticAbility::Protection(managym::state::card::SourceQuality::Everything),
         StaticAbility::Landwalk(CardPredicate::subtype("Island")),
         StaticAbility::controller_has(Modification::Hexproof),
