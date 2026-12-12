@@ -248,3 +248,73 @@ fn defense_of_the_heart_fetches_two_creatures_when_the_opponent_has_three() {
         + s.battlefield_permanents_named(0, "Hill Giant").len();
     assert_eq!(fetched, 2);
 }
+
+/// Defense of the Heart ruling: the trigger rechecks "an opponent controls three
+/// or more creatures" as it resolves, and does nothing if that no longer holds.
+#[test]
+fn defense_of_the_heart_trigger_does_nothing_if_the_opponent_drops_below_three() {
+    let mut s = five_color_setup(&["Defense of the Heart", "Gray Ogre", "Hill Giant"]);
+    let heart = s.force_permanent_on_battlefield(0, "Defense of the Heart");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(1, "Gray Ogre"))
+        .collect();
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.game().state.stack_objects.is_empty() || !s.game().state.pending_triggers.is_empty(),
+        "the trigger fires with three opposing creatures"
+    );
+    let ogre_card = crate::support::inspect::card_of(&s, ogres[0]);
+    crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    for _ in 0..10 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+        if s.current_step() != StepKind::Upkeep {
+            break;
+        }
+    }
+    assert!(
+        s.game().state.permanents[heart].is_some(),
+        "the intervening if fails on resolution, so it is not sacrificed"
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 0);
+}
+
+/// Defense of the Heart ruling: once triggered, the ability resolves even if the
+/// enchantment has already left the battlefield.
+#[test]
+fn defense_of_the_heart_trigger_resolves_after_the_enchantment_leaves() {
+    let mut s = five_color_setup(&["Defense of the Heart", "Gray Ogre", "Hill Giant"]);
+    let heart = s.force_permanent_on_battlefield(0, "Defense of the Heart");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let heart_card = crate::support::inspect::card_of(&s, heart);
+    crate::support::game::move_card(&mut s, heart_card, ZoneType::Graveyard);
+    let mut picked = 0;
+    for _ in 0..30 {
+        let offered = crate::support::inspect::offered_cards(&s);
+        if picked < 2 && !offered.is_empty() {
+            crate::support::play::select_card(&mut s, offered[0]);
+            picked += 1;
+        } else if picked > 0 && s.action_space().kind != ActionSpaceKind::Priority {
+            crate::support::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        } else if picked > 0 {
+            break;
+        } else {
+            s.step_action(0);
+        }
+    }
+    let fetched = s.battlefield_permanents_named(0, "Gray Ogre").len()
+        + s.battlefield_permanents_named(0, "Hill Giant").len();
+    assert_eq!(fetched, 2, "the trigger still fetches two creatures");
+}

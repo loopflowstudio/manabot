@@ -421,3 +421,33 @@ fn three_steps_ahead_draw_mode_loots_two() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2 - 1);
 }
+
+/// Final Showdown rulings: the indestructible creature is chosen on
+/// resolution (the spell has no targets), and the ability it gains after
+/// "lose all abilities" is not lost.
+#[test]
+fn final_showdown_chooses_the_creature_on_resolution_and_keeps_the_later_ability() {
+    use crate::support::inspect::keywords;
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Final Showdown", "Serra Angel", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flier = s.force_permanent_on_battlefield(1, "Serra Angel");
+    s.set_player_mana_pool(0, "WWW");
+    cast(&mut s, "Final Showdown");
+    choose_modes(&mut s, &[0, 1]);
+    spend_colorless(&mut s);
+    spend_colorless(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "no creature is targeted on cast"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let ogre_card = crate::support::inspect::card_of(&s, mine);
+    crate::support::play::select_card(&mut s, ogre_card);
+    settle(&mut s);
+    assert!(keywords(&s, mine).has(Keyword::Indestructible));
+    assert!(!keywords(&s, flier).has(Keyword::Flying));
+}
