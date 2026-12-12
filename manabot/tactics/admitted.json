@@ -130,7 +130,7 @@
     },
     "alpha_strike/wide_attack_over_a_huge_blocker": {
       "band": "heuristic_solvable",
-      "digest": "e9aeb7f97cae1527b9f8b49ed89664ccba92ba448b95d1b4ea1ca1a8fa99f358",
+      "digest": "35ff55ad3db66b32e73dc0836c16bfea158603181c94c52e2341472ef74ae9c3",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -322,7 +322,7 @@
     },
     "blocking/vehicle_can_block_now": {
       "band": "heuristic_solvable",
-      "digest": "dabfe5918cf4f891f3e085929ed21fb1c32a99536bd325b123c250310c427562",
+      "digest": "2561d04a1b53ed3d72825afaf98ee047cebd03e37dffe9bd045e4bc73d6eb8f5",
       "ladder": {
         "heuristic": {
           "solved": 1,
@@ -1202,7 +1202,7 @@
     },
     "race/buy_one_turn_with_a_food": {
       "band": "beyond_heuristic",
-      "digest": "28fd1a3e8639297fbad0863507d7feda33db95a285291642d9c03dcd1082cd1a",
+      "digest": "91aa194dc31775b24755e67b87cb7aaa498f7289a56dddc1656be98ea5ab8eb2",
       "ladder": {
         "heuristic": {
           "solved": 0,
