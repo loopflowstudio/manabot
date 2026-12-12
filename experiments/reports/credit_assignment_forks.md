@@ -16,13 +16,13 @@ M4 Max MLX. Training forks have not yet run.
   selection, action-type stratification, or critic $\lambda_V$ beat the standing
   `decision-0.50` / `value_lambda=0.80` control in held-out TLA play and
   Main 1 / Main 2 / opponent-turn cast timing?
-- **Parent anchor (true warm-Adam):** A Scene `w160l8-p4` `u400` learner
-  milestone (`00000400-learner.safetensors`, carrying raw weights, EMA weights
-  with `ema_updates=400`, and Adam moments). Target anchor is
-  `small_exit/anchor-u400@81002` (finished `u400` on Colab G4 at ~14.52 CU /
-  ~$1.45; `81001` finished at ~11.14 CU / ~$1.11, both awaiting courier
-  delivery at design time), with a self-contained `--stage anchor` fallback
-  (`parent-u400`, `max_usd=$2.00`) if delivery does not complete.
+- **Parent anchor (true warm-Adam):** Pinned to `small_exit/anchor-u400@81002`
+  (`00000400-learner.safetensors`, carrying raw weights, EMA weights with
+  `ema_updates=400`, and warm Adam moments at 20.12M transitions; finished on
+  Colab G4 at ~14.52 CU / ~$1.45), with `00000400-ema.safetensors` as the
+  fixed-parent timing KL anchor. A self-contained `--stage anchor` fallback
+  (`parent-u400`, `max_usd=$2.00`) remains declared when `PARENT_LEARNER` is
+  unset.
 - **Offline Scene probe before queuing fixed-selection forks:** Before launching
   `wave2`/`wave3`, run `scripts/credit_assignment_probe.py filter-replay`
   (`--population tla --batch-closure complete-games`) and `branch-probe` on the
@@ -80,10 +80,42 @@ M4 Max MLX. Training forks have not yet run.
   opponent-turn timing behavior, training stability, and wall-time cost) without
   a rigid pre-set switch bar.
 
-## Scene offline probe (pending)
+## Scene offline probe (2026-12-12, `small_exit/anchor-u400@81002` raw)
 
-*To be populated after running `scripts/credit_assignment_probe.py filter-replay`
-and `branch-probe` on the Scene `u400` parent checkpoint.*
+Before queuing the 9 warm-Adam forks, both offline probes ran locally on M4 Max
+MPS (`float32`, seed `67901`) against the Scene `u400` raw collection policy
+(`00000400-raw.safetensors`, matching self-play collection weights):
+
+- **Causal cast-vs-pass branch probe (120 balanced TLA roots, 1,920 paired
+  continuations, 0 failures / 0 dropped pairs):** Unlike the earlier v11
+  champion (which over-cast on the opponent's turn by −4.53 pp), Scene `u400`
+  is **under-casting in Main 2**: forcing a cast beat forcing a pass by
+  **+6.25 pp** (paired SE 2.08 pp, `Q(cast) - Q(pass) = +0.1250 ± 0.0415`),
+  while Main 1 (−1.41 ± 1.75 pp) and Opponent turn (+1.09 ± 1.60 pp) were within
+  1 SE of zero (overall +1.98 ± 1.08 pp).
+- **Trace bias/variance tradeoff on Scene:** `own-turn-0.50` won offline on
+  **both** MSE and sign agreement, cutting MSE by **27.8%** (0.1008 vs. 0.1396
+  for `decision-0.50`), cutting squared bias in half (0.0639 vs. 0.1339), and
+  lifting sign agreement by **+14.2 pp** (50.0% vs. 35.8%). `decision-0.50`
+  had the worst MSE and lowest sign agreement of all 11 tested traces:
+
+| Trace | `adv_std` | `advantage_scale` | MSE | `bias^2` | Var | Sign agree | Global pass / cast retention | Pass timing (M1 / M2 / Opp) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | :---: | :---: |
+| `decision-0.50` | 0.1079 | 1.0000 | 0.1396 | 0.1339 | 0.0057 | 35.8% | 18.8% / 42.7% | 19.1% / 17.7% / 18.0% |
+| `own-turn-0.00` | 0.2724 | 0.5899 | 0.1212 | 0.0994 | 0.0218 | 46.7% | 24.8% / 27.3% | 27.0% / 21.5% / 10.3% |
+| `own-turn-0.10` | 0.2772 | 0.5783 | 0.1163 | 0.0942 | 0.0221 | 47.5% | 25.0% / 26.8% | 24.7% / 24.1% / 10.3% |
+| `own-turn-0.50` | 0.3423 | 0.4731 | **0.1008** | **0.0639** | 0.0369 | **50.0%** | 26.0% / 25.2% | 24.7% / 22.8% / 16.5% |
+| `phase-segment-0.70` | 0.2430 | 0.6196 | 0.1131 | 0.0893 | 0.0238 | 44.2% | 25.6% / 24.2% | 19.8% / 26.6% / 29.1% |
+| `action_type` stratify (`dec-0.50`) | 0.1079 | 1.0000 | — | — | — | — | 25.0% / 25.0% | 26.3% / 21.5% / 25.3% |
+
+- **Credit-vs-selection skew (20,814 complete-game rows across 2,058 rounds,
+  mean round size 10.11 / row-weighted 19.50):** Under `decision-0.50`, cast
+  rows are retained 2.27× as often as pass rows (42.7% vs. 18.8%). Switching
+  to `own-turn-0.50` removes the aggregate pass/cast skew (26.0% / 25.2%) while
+  shifting pass retention away from opponent-turn passes (16.5%, and 10.3% for
+  `own-turn-0.00/0.10`); `phase-segment-0.70` instead boosts opponent-turn pass
+  retention to 29.1%. All four fixed-selection arms use the Scene-calibrated
+  `advantage_scale` constants above (`0.5899`, `0.5783`, `0.4731`, `0.6196`).
 
 ## Historical v11 offline probe context (2026-12-03, MTG-572)
 

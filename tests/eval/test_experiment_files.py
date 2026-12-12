@@ -1000,7 +1000,17 @@ def test_credit_forks_lower_waves_and_hold_parent_rates(
 ) -> None:
     assert forks.training_jobs(stage="evaluate") == []
 
+    # Default pinned/calibrated state declares all 9 warm-Adam forks directly.
+    live_forks = forks.training_jobs()
+    assert len(live_forks) == 9
+    assert forks.PARENT_LEARNER is not None
+    assert forks.PARENT_POLICY is not None
+    assert forks.ADVANTAGE_SCALES_CALIBRATED is True
+    assert sum(job.max_usd or Decimal() for job in live_forks) <= Decimal("25.00")
+
     # Without a pinned or finished parent learner, default stage declares the anchor.
+    monkeypatch.setattr(forks, "PARENT_LEARNER", None)
+    monkeypatch.setattr(forks, "ADVANTAGE_SCALES_CALIBRATED", False)
     (anchor,) = forks.training_jobs()
     assert anchor.name == forks.PARENT_JOB
     assert anchor.max_hours == forks.COLAB_LEASE_HOURS == 11.9
@@ -1200,7 +1210,11 @@ def test_credit_forks_schedule_balanced_deals_and_matched_updates(
         ("continued", 450),
     }
     assert {(c.run, c.at["updates"]) for c in timing.checkpoints} == expected_timing
-    parent_u400 = next(c for c in parent.checkpoints if c.at["updates"] == 400)
+    parent_u400 = (
+        forks.PARENT_POLICY
+        if forks.PARENT_POLICY is not None
+        else next(c for c in parent.checkpoints if c.at["updates"] == 400)
+    )
     for seating in timing.tournament.seatings:
         assert seating.config is not None
         config = TimingDeal.model_validate(seating.config)

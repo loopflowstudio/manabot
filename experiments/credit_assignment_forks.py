@@ -42,6 +42,7 @@ from etude.eval.records import (
     checkpoint_player,
 )
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score, markdown_file
 from etude.spec import Input, Variable
 from etude.train.tracking import track
@@ -97,12 +98,35 @@ PARENT_SEED = 81002
 PARENT_UPDATE = 400
 PARENT_CHECKPOINT_EVERY = 200
 
-# Pin `small_exit/anchor-u400@81002` (or `@81001`) once its delivered R2
-# `00000400-learner.safetensors` and `00000400-raw.safetensors` (or `-ema`)
-# digests are verified; leaving these None enables the self-contained
-# `parent-u400` anchor stage inside this experiment.
-PARENT_LEARNER: Input | None = None
-PARENT_POLICY: CheckpointRecord | None = None
+# Pinned Scene `w160l8-p4` warm-Adam parent anchor from `small_exit/anchor-u400@81002`
+# (commit `e45f91b3e3ec`, 400 updates, 20.12M transitions, ema=0.99 with warmup).
+# Leaving these None enables the self-contained `--stage anchor` fallback.
+PARENT_LEARNER: Input | None = Input(
+    name="pretrained",
+    key="out/policies/00000400-learner.safetensors",
+    sha256="5f99fed4a7f4868ff4f077fc3385bd6342e5cbdb57b63c567d6ee6a9c01451be",
+    size_bytes=92_664_632,
+    run="small_exit/anchor-u400@81002",
+    uri=(
+        "r2://manabot/jobs/small_exit/anchor-u400@81002/"
+        "out/policies/00000400-learner.safetensors"
+    ),
+)
+PARENT_POLICY: CheckpointRecord | None = CheckpointRecord(
+    experiment="small_exit",
+    run="anchor-u400@81002",
+    ordinal=3,
+    at={"updates": PARENT_UPDATE},
+    file="out/policies/00000400-ema.safetensors",
+    artifact=ArtifactRef(
+        uri=(
+            "r2://manabot/jobs/small_exit/anchor-u400@81002/"
+            "out/policies/00000400-ema.safetensors"
+        ),
+        sha256="2b77aec0d6824727cc990be13288043add4449db645029c318d43b01a2625b0f",
+        size_bytes=23_248_912,
+    ),
+)
 
 CONTROL = "fork-control-a"
 AA_CONTROL = "fork-control-b"
@@ -134,15 +158,15 @@ COLAB_MAX_ATTEMPTS = 6
 EVAL_EXTRAS = ("artifacts", "evaluation", "mlx")
 EVAL_SETUP = machine_setup(" --extra artifacts --extra evaluation --extra mlx")
 
-# Calibrate these ratios with `scripts/credit_assignment_probe.py filter-replay`
-# on the Scene `u400` parent checkpoint before queuing wave2/wave3 fixed-selection
-# forks; never reuse stale v11 constants.
-ADVANTAGE_SCALES_CALIBRATED = False
+# Calibrated with `scripts/credit_assignment_probe.py filter-replay` on
+# `small_exit/anchor-u400@81002` (`00000400-raw.safetensors`, TLA
+# `complete-games`, 20,814 rows / 2,058 rounds, seed 67901).
+ADVANTAGE_SCALES_CALIBRATED = True
 ADVANTAGE_SCALES: dict[str, float] = {
-    "own-turn-0.00": 1.0,
-    "own-turn-0.10": 1.0,
-    "own-turn-0.50": 1.0,
-    "phase-segment-0.70": 1.0,
+    "own-turn-0.00": 0.5899,
+    "own-turn-0.10": 0.5783,
+    "own-turn-0.50": 0.4731,
+    "phase-segment-0.70": 0.6196,
 }
 
 # Match the standing `tla-v4` / `small_exit` parent schedule at `PARENT_UPDATE + 1`
