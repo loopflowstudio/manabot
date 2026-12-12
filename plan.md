@@ -446,3 +446,6 @@ Boards from this cohort that can scale copies, triggers, replacements, or choice
 - Added Aura-only Throw test (sld::, 3 pass). MV-0 Equipment test skipped: no printed MV-0 Equipment card exists (only tokens), the `min` filter is covered by the MV>=clause.min candidate code.
 - Still open for Captain America: rollback/lost-target tests, handoff checks (printings, Scryfall fixture, rulings ledger for `sld`, Python text_observation/Academy), viewer JSON for pin (`spent` stays serde(skip); Equipment visible as attached until payment).
 - Next: Slice 2 (Ephemerate, Storm); run Captain America handoff checks together with the final slice.
+
+### Pass 7
+Rebound + Ephemerate committed, test green. Next: rebound tests (decline, counter, cast-from-graveyard, competing replacement); scene token for `ReboundExile`; check text_observation/Academy/Python keywords pick up `rebound`; verify Ephemerate scryfall_id; then Storm per §3 and `sld.storm_force_of_nature`. Deferred: handoff checks, `cargo test -p managym-engine --lib retarget`.
