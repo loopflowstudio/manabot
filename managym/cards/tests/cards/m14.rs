@@ -312,3 +312,79 @@ fn archangel_of_thune_grows_the_team_on_life_gain() {
     assert_eq!(counters(&s, angel), 1);
     assert_eq!(counters(&s, ogre), 1);
 }
+
+/// Lifelink is a separate life-gain event per creature: two lifelinkers dealing
+/// combat damage together trigger Archangel of Thune twice.
+#[test]
+fn archangel_of_thune_triggers_once_per_lifelinking_creature() {
+    use crate::support::{game::clear_summoning_sickness, inspect::counters, play::attack_with_group};
+    let mut s = five_color_setup(&["Archangel of Thune", "Healer's Hawk"]);
+    let angel = s.force_permanent_on_battlefield(0, "Archangel of Thune");
+    let hawk = s.force_permanent_on_battlefield(0, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, angel);
+    clear_summoning_sickness(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[angel, hawk]);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(0, 24);
+    assert_eq!(counters(&s, angel), 2);
+    assert_eq!(counters(&s, hawk), 2);
+}
+
+/// One lifelinking creature dealing damage to several blockers gains life in a
+/// single event, so Archangel of Thune triggers only once.
+#[test]
+fn archangel_of_thune_triggers_once_when_one_lifelinker_damages_two_blockers() {
+    use crate::support::{game::clear_summoning_sickness, inspect::counters, play::attack_with};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Archangel of Thune", "Healer's Hawk"]);
+    let angel = s.force_permanent_on_battlefield(0, "Archangel of Thune");
+    s.force_permanent_on_battlefield(1, "Healer's Hawk");
+    s.force_permanent_on_battlefield(1, "Healer's Hawk");
+    clear_summoning_sickness(&mut s, angel);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, angel);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+        let block = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::DeclareBlocker { attacker: Some(at), .. } if *at == angel))
+            .expect("each hawk blocks the Angel");
+        s.step_action(block);
+    }
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    // 3 damage split across the blockers is one 3-life event.
+    s.assert_life(0, 23);
+    assert_eq!(counters(&s, angel), 1);
+}
+
+/// Counters from the life-gain trigger arrive after state-based actions, too
+/// late to save a creature dealt lethal damage in the same combat damage step.
+#[test]
+fn archangel_of_thune_counter_arrives_too_late_to_save_a_lethally_damaged_creature() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut s = five_color_setup(&["Archangel of Thune", "Gray Ogre", "Hill Giant"]);
+    let angel = s.force_permanent_on_battlefield(0, "Archangel of Thune");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    clear_summoning_sickness(&mut s, angel);
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[angel, ogre]);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let block = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| {
+            matches!(a, managym::agent::action::Action::DeclareBlocker { blocker, attacker: Some(at), .. }
+                if *blocker == giant && *at == ogre)
+        })
+        .unwrap();
+    s.step_action(block);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    // The 2/2 Ogre took 3 from the Giant while the Angel's lifelink triggered.
+    assert!(s.game().state.permanents[ogre].is_none());
+}
