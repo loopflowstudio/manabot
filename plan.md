@@ -591,3 +591,5 @@ No `any_number` flag needed: `ChangeTarget{may_keep:true}` already walks every s
 
 ## Pass 41 note
 Reused existing witnesses/prefilled rows for 41 rulings (commit "Reuse existing witnesses..."); 61 stubs remain across 20 cards (`rulings_census.py --dump-missing`). Largest: three_steps_ahead 4, sundering_growth 7, narset_s_reversal 6, chaos_warp 5, archangel_of_thune 4, light_of_promise 4, harbinger 3, escape_to_the_wilds 3, dig_through_time 3, ravenous_tyrannosaurus 3, show_and_tell 3. Next: write directed witnesses per cohort in managym/cards/tests/cards/<set>.rs, append rows to oracle_rulings/<set>.jsonl (archangel/light_of_promise share hashes -> one witness each, reuse), then handoff checks.
+
+- Pass 44b: missing rulings 51 -> 47 (Archangel of Thune x2, Harbinger of the Seas x2; last commit "Witness Harbinger..."). Remaining list: run `uv run --no-project python scripts/rulings_census.py --dump-missing`. Helper pattern for blocks: loop while DeclareBlocker, pick Action::DeclareBlocker{attacker:Some(..)}. Handoff checks (bulk refresh, nextest) still deferred.
