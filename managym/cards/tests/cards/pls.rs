@@ -307,3 +307,17 @@ fn lord_of_the_undead_pumps_other_zombies_and_returns_a_zombie() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }
+
+/// 2005-08-01: Lord of the Undead is itself a Zombie, and its pump affects only
+/// other Zombies, so two Lords pump each other but never themselves.
+#[test]
+fn two_lords_of_the_undead_pump_each_other_but_not_themselves() {
+    let mut s = five_color_setup(&["Lord of the Undead"]);
+    let first = s.force_permanent_on_battlefield(0, "Lord of the Undead");
+    let power = |s: &crate::support::game::Scenario, id| s.game().characteristics(id).power;
+    assert_eq!(power(&s, first), 2, "alone it does not pump itself");
+    let second = s.force_permanent_on_battlefield(0, "Lord of the Undead");
+    assert_ne!(first, second);
+    assert_eq!(power(&s, first), 3);
+    assert_eq!(power(&s, second), 3);
+}

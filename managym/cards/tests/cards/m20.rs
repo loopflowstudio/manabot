@@ -1516,6 +1516,22 @@ fn cavalier_of_dawn_gives_the_destroyed_permanents_controller_a_golem_and_recurs
     assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
 }
 
+/// 2025-02-07: the enters ability may go on the stack with no target; nothing is
+/// destroyed and no Golem is created even though a legal target exists.
+#[test]
+fn cavalier_of_dawn_enters_ability_may_be_put_on_the_stack_without_a_target() {
+    use crate::support::play::{choose, enter_until_target};
+    let mut s = five_color_setup(&["Cavalier of Dawn", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Cavalier of Dawn");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert!(s.battlefield_permanents_named(1, "Golem Token").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Cavalier of Dawn").len(), 1);
+}
+
 /// Ruling: an indestructible target survives, yet its controller still gets the Golem.
 #[test]
 fn cavalier_of_dawn_gives_a_golem_even_when_the_target_is_indestructible() {
