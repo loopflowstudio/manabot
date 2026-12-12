@@ -8,7 +8,7 @@ eld.heraldic_banner	3525e263-e29a-49bf-a29f-fb3ce43bbd33	fdc fdn plst scd	eld
 eld.kenrith_the_returned_king	d209b948-9afb-4fd1-a961-72c87282878c	fca ltc mb2 mul plst sds	mom
 eld.raging_redcap	679841ad-f3ac-48e2-ba11-2cf6d78642b4	fdn	eld
 eld.return_of_the_wildspeaker	2b76f9e9-cd28-4eaf-8674-215c34263f96	afc c21 clb ecc lcc m3c mkc otc peld plst sld tle znc	eld
-eld.run_away_together	290faa28-450e-4797-9a8f-642d8af3f82a	blb clb cmr ecl fdn gn3 plst sld woc	blb clb cmr ecl eld
+eld.run_away_together	290faa28-450e-4797-9a8f-642d8af3f82a	blb clb cmr ecl fdn gn3 plst sld woc	blb clb cmr eld
 eld.scorching_dragonfire	d14f313c-fea6-49c4-8197-5b74ee584a6b	ajmp dsk fdn j22 m21	dsk eld j22 m21
 eld.syr_alin_the_lions_claw	5d9a4905-4a26-410e-936c-56de849e9ca3	fdn j22 plst	eld j22
 eld.syr_konrad_the_grim	14c3ff84-1e82-4606-a433-869fc52cc382	dsc fca j22 m3c mkc moc plst pw23 sld znc	eld j22
@@ -16,3 +16,4 @@ eld.the_great_henge	78427103-9543-41fb-b6d4-72963fe87275	cmm ltc peld tle	cmm el
 eld.thrill_of_possibility	1cb0610b-a731-42c2-b93f-0a29f63cebf4	dmc dmu fdc fdn j22 ltc m21 mar omb one plst sld sta thb trc	dmu eld j22 m21 one stx thb
 eld.wildborn_preserver	55cec4bc-3de6-4c0d-a4cc-c5a30849fbda	fdn j22 peld	eld j22
 eld.wishclaw_talisman	81c70ae7-3c18-4c9b-8505-e4db9e0e6518	fdn mb2 peld	eld
+eld.deafening_silence	6284ef01-d17d-4584-aecb-1b841ae638e5	mb2 sld spg	eld

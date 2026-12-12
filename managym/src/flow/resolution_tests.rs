@@ -5,8 +5,10 @@ use crate::state::ability::Actor;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TriggerSubject;
 use crate::state::ability::TurnStep;
+use crate::state::card::TextSwap;
 use crate::state::cost_modification::{CostModification, CostSubject};
 use crate::state::permission::{PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayTerms};
+use crate::state::stack_object::TargetAnswers;
 
 use std::collections::BTreeMap;
 
@@ -31,7 +33,10 @@ use crate::{
             EffectValue, ExileStop, InlineTrigger, LibraryEnd, ObjectClause, ObjectProperty,
             ObjectSelector, Program, TargetRequirement, TargetSpec, TriggerCarrier, ValueNeeds,
         },
-        card::{ActivatedAbilityDefinition, CardType, EntryScope, Keyword, Keywords},
+        card::{
+            ActivatedAbilityDefinition, CardType, EffectiveActivation, EntryScope, Keyword,
+            Keywords,
+        },
         effect::{CopyException, EffectDuration, Modification},
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
         permanent::CounterKind,
@@ -498,8 +503,11 @@ fn stack(
         game.push_spell_to_stack(
             game.latest_appearance(object_id).unwrap(),
             controller,
-            targets,
-            indices,
+            TargetAnswers {
+                chosen: targets,
+                clauses: indices,
+                divisions: Vec::new(),
+            },
             Default::default(),
         )
         .unwrap();
@@ -535,10 +543,12 @@ fn stack(
                 source_definition_id,
                 source_object,
                 ability_index: 0,
-                targets,
+                answers: managym_state::stack_object::TargetAnswers {
+                    chosen: targets,
+                    clauses: Vec::new(),
+                    divisions: Vec::new(),
+                },
                 attached: None,
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
                 x: 0,
                 loyalty_change: None,
                 linked_set: None,
@@ -564,9 +574,11 @@ fn stack(
             source_lki: None,
             source_definition_id: Some(source_definition_id),
             ability_index: 0,
-            targets,
-            target_req_indices: indices,
-            target_divisions: Vec::new(),
+            answers: managym_state::stack_object::TargetAnswers {
+                chosen: targets,
+                clauses: indices,
+                divisions: Vec::new(),
+            },
             context: None,
             departed: None,
             player: None,
@@ -586,7 +598,7 @@ fn stack(
 
 fn clause(spec: TargetSpec, effects: Vec<Effect>) -> Effect {
     Effect::TargetClause {
-        requirement: TargetRequirement::one(spec),
+        requirement: Box::new(TargetRequirement::one(spec)),
         effects,
     }
 }
@@ -736,7 +748,7 @@ fn resolution_all_invalid_suppresses_every_effect_but_mixed_slots_remain_fixed()
                     entry,
                     controller,
                     vec![Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
+                        requirement: Box::new(TargetRequirement::up_to(2, TargetSpec::creature())),
                         effects: vec![
                             pause(),
                             Effect::ForEachTarget {
@@ -864,11 +876,11 @@ fn resolution_zero_optional_targets_and_untargeted_effects_resolve() {
                 let (mut game, _, _) = fixture(controller);
                 let effects = vec![if targeted {
                     Effect::TargetClause {
-                        requirement: TargetRequirement::up_to(1, TargetSpec::creature()),
+                        requirement: Box::new(TargetRequirement::up_to(1, TargetSpec::creature())),
                         effects: vec![
                             damage(),
                             Effect::If {
-                                condition: Condition::AllTargetsLegal,
+                                condition: Box::new(Condition::AllTargetsLegal),
                                 then: vec![Effect::gain_life(1)],
                                 otherwise: vec![Effect::gain_life(7)],
                             },
@@ -1162,9 +1174,7 @@ fn counter_spell_cannot_affect_an_ability() {
         source_lki: None,
         source_definition_id: Some(game.state[source_object].definition_id),
         ability_index: 0,
-        targets: Vec::new(),
-        target_req_indices: Vec::new(),
-        target_divisions: Vec::new(),
+        answers: Default::default(),
         context: Some(Target::StackAbility(ability)),
         departed: None,
         player: None,
@@ -1268,7 +1278,7 @@ fn counter_uses_every_legal_slot_in_the_named_clause() {
         vec![
             clause(spec.clone(), vec![]),
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(3, spec),
+                requirement: Box::new(TargetRequirement::up_to(3, spec)),
                 effects: vec![Effect::Counter {
                     what: ObjectSelector::ClauseTarget(1),
                     exile_if: None,
@@ -1289,7 +1299,9 @@ fn single_stack_object_effects_do_nothing_on_several_targets() {
     let effects: [fn(ObjectSelector) -> Effect; 3] = [
         |what| Effect::CounterUnlessPays {
             what,
-            cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
+            cost: Box::new(PaymentCost::Mana(crate::state::mana::ManaCost::parse(
+                "{1}",
+            ))),
             x: None,
             exile_if: None,
             if_paid: Vec::new(),
@@ -1330,7 +1342,7 @@ fn single_stack_object_effects_do_nothing_on_several_targets() {
             vec![
                 clause(spec.clone(), vec![]),
                 Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(2, spec),
+                    requirement: Box::new(TargetRequirement::up_to(2, spec)),
                     effects: vec![build(ObjectSelector::ClauseTarget(1))],
                 },
             ],
@@ -1400,10 +1412,12 @@ fn counter_unless_pays_with_a_declined_target_ignores_the_triggering_spell() {
         Entry::Triggered,
         PlayerId(0),
         vec![Effect::TargetClause {
-            requirement: TargetRequirement::up_to(1, spec.clone()),
+            requirement: Box::new(TargetRequirement::up_to(1, spec.clone())),
             effects: vec![Effect::CounterUnlessPays {
                 what: ObjectSelector::target(spec),
-                cost: PaymentCost::Mana(crate::state::mana::ManaCost::parse("{1}")),
+                cost: Box::new(PaymentCost::Mana(crate::state::mana::ManaCost::parse(
+                    "{1}",
+                ))),
                 x: None,
                 exile_if: None,
                 if_paid: Vec::new(),
@@ -1446,7 +1460,7 @@ fn change_target_acts_on_the_named_clause() {
         vec![
             clause(spec.clone(), vec![]),
             Effect::TargetClause {
-                requirement: TargetRequirement::one(spec),
+                requirement: Box::new(TargetRequirement::one(spec)),
                 effects: vec![Effect::ChangeTarget {
                     what: ObjectSelector::ClauseTarget(1),
                     may_keep: false,
@@ -1487,11 +1501,11 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
         vec![
             clause(spec.clone(), vec![]),
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(3, spec),
+                requirement: Box::new(TargetRequirement::up_to(3, spec)),
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Each {
-                        clause: ObjectClause::creature(),
+                        clause: Box::new(ObjectClause::creature()),
                         controller: None,
                         except: Some(Except::Target),
                         max_mana_value: None,
@@ -1849,7 +1863,7 @@ fn completed_private_capture(player: PlayerId) -> Game {
             distinct_names: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
@@ -2007,7 +2021,7 @@ fn hidden_selection_moved_capture_uses_its_new_zone() {
             distinct_names: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
@@ -2129,7 +2143,7 @@ fn hidden_selection_from_remembered_keeps_decision_and_child_aliases() {
             distinct_names: false,
             random: false,
             from: ObjectSelector::Remembered,
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             max_total_mana_value: None,
             exact_mana_value: None,
             slots: Vec::new(),
@@ -2541,7 +2555,7 @@ fn nested_iteration_retains_choices_scopes_and_finalizes_once() {
             Entry::Spell,
             controller,
             vec![Effect::TargetClause {
-                requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
+                requirement: Box::new(TargetRequirement::up_to(2, TargetSpec::creature())),
                 effects: vec![
                     Effect::ForEachTarget {
                         effects: vec![Effect::ForEachTarget {
@@ -2608,7 +2622,7 @@ fn nested_iteration_defers_state_based_actions_until_root_completion() {
         Entry::Spell,
         controller,
         vec![Effect::TargetClause {
-            requirement: TargetRequirement::up_to(2, TargetSpec::creature()),
+            requirement: Box::new(TargetRequirement::up_to(2, TargetSpec::creature())),
             effects: vec![Effect::ForEachTarget {
                 effects: vec![
                     Effect::deal_damage(2, ObjectSelector::target(TargetSpec::creature())),
@@ -2702,7 +2716,7 @@ fn simultaneous_connives_finish_one_at_a_time_in_apnap_order() {
         opponent,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::up_to(3, target.clone()),
+                requirement: Box::new(TargetRequirement::up_to(3, target.clone())),
                 effects: vec![Effect::connive(ObjectSelector::Targets)],
             },
             Effect::gain_life(3),
@@ -3294,6 +3308,36 @@ fn cost_effect_completion_retains_output_and_parent_payment_across_choices() {
     assert_eq!(game.state.deterministic_hash(), after_sacrifice);
 }
 
+/// A library reveal names one appearance, even if another watched card
+/// shares its census bit or the same appearance occurs at multiple indices.
+#[test]
+fn a_library_reveal_names_every_watched_occurrence_of_only_that_object() {
+    let (mut game, _, _) = fixture(PlayerId(0));
+    let library: Vec<_> = [PlayerId(0), PlayerId(1)]
+        .into_iter()
+        .flat_map(|player| game.library_from_top(player))
+        .collect();
+    let (shown, hidden) = library
+        .iter()
+        .find_map(|&a| {
+            library
+                .iter()
+                .find(|b| a.slot().abs_diff(b.slot()) == 64)
+                .map(|&b| (a, b))
+        })
+        .expect("two library slots sharing their low six bits");
+
+    game.reveal_cards(&[shown]);
+    for count in [3, 19, 66] {
+        let mut watch = vec![hidden; count];
+        watch[0] = shown;
+        watch[count - 1] = shown;
+        for (object, named) in game.object_references(&watch) {
+            assert_eq!(named, object == shown);
+        }
+    }
+}
+
 /// A player who ordered the top of their own library knows that order until
 /// a draw, shuffle or move disturbs it: no sampled world may contradict it.
 #[test]
@@ -3588,7 +3632,7 @@ fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
                     player: crate::state::ability::PlayerSelector::target(TargetSpec::opponent()),
                     zone: ZoneType::Library,
                 },
-                predicate: CardPredicate::default(),
+                predicate: Box::new(CardPredicate::default()),
                 max_total_mana_value: None,
                 exact_mana_value: None,
                 slots: Vec::new(),
@@ -3851,10 +3895,13 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             owner,
             source.state.card_of(spell).unwrap(),
             0,
-            ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                ..Default::default()
-            },
+            EffectiveActivation::printed(
+                0,
+                ActivatedAbilityDefinition {
+                    zone: ActivationZone::Hand,
+                    ..Default::default()
+                },
+            ),
             &Default::default(),
             0,
         )
@@ -4243,7 +4290,7 @@ fn destruction_count_survives_a_child_returning_one_of_the_destroyed_creatures()
                 distinct_names: false,
                 random: false,
                 from: ObjectSelector::Moved,
-                predicate: CardPredicate::creature(),
+                predicate: Box::new(CardPredicate::creature()),
                 max_total_mana_value: None,
                 exact_mana_value: None,
                 slots: Vec::new(),
@@ -4401,6 +4448,81 @@ fn mill_uses_one_player_selector_and_skips_illegal_clause_slots() {
         game.run_frame(frame);
         let after = size(&game);
         assert_eq!([before[0] - after[0], before[1] - after[1]], expected);
+    }
+}
+
+/// CR 701.17b drops only the mill; the other options keep their own effects.
+#[test]
+fn choose_one_drops_an_unaffordable_mill_and_keeps_the_other_options() {
+    let you = PlayerId(0);
+    let size = |game: &Game, zone| game.state.zones.zone_objects(zone, you).len();
+    for (mode, drawn) in [(0, 1), (1, 0)] {
+        let (mut game, _, _) = fixture(you);
+        for object in game.library_top_objects(you, usize::MAX).split_off(1) {
+            game.move_object(object, ZoneType::Exile);
+        }
+        let hand = size(&game, ZoneType::Hand);
+        game.run_frame(super::EffectFrame::new(
+            you,
+            vec![Effect::ChooseOne {
+                options: vec![
+                    vec![Effect::mill(2)],
+                    vec![Effect::draw_cards(1.into())],
+                    vec![],
+                ],
+            }],
+        ));
+        game.tick().unwrap();
+        assert_eq!(game.action_space().unwrap().actions.len(), 2);
+        checked_command(&mut game, Action::ChooseMode { player: you, mode });
+        assert_eq!(size(&game, ZoneType::Hand), hand + drawn);
+        assert_eq!(size(&game, ZoneType::Library), 1 - drawn);
+        assert_eq!(size(&game, ZoneType::Graveyard), 0);
+    }
+}
+
+#[test]
+fn optional_effect_stage_follows_live_take_or_decline_choices() {
+    use super::EffectFrame;
+
+    let you = PlayerId(0);
+    for (effect, stage) in [
+        (
+            Effect::May {
+                effects: vec![Effect::mill(1)],
+            },
+            "optional_effect",
+        ),
+        (Effect::MayExileTriggeringWithSource, "optional_effect"),
+        (
+            Effect::RemoveCounters {
+                from: ObjectSelector::Remembered,
+                count: 1.into(),
+                optional: true,
+                chosen: None,
+            },
+            "optional_effect",
+        ),
+        (
+            Effect::ChooseOne {
+                options: vec![vec![], vec![Effect::gain_life(2)]],
+            },
+            "resolution_mode",
+        ),
+    ] {
+        let (mut game, first, second) = fixture(you);
+        let object = game.permanent_object(first).unwrap();
+        let other = game.permanent_object(second).unwrap();
+        let graveyard = game.move_object(other, ZoneType::Graveyard);
+        game.change_counters(first, CounterKind::PlusOnePlusOne, 1);
+        let mut frame = EffectFrame::new(you, vec![effect]);
+        frame.context = Some(Target::GraveyardCard(graveyard));
+        frame.remember_exact(object);
+
+        game.run_frame(frame);
+        game.tick().unwrap();
+        assert_eq!(game.decision_context(you).unwrap().stage, stage);
+        assert_eq!(game.action_space().unwrap().actions.len(), 2);
     }
 }
 
@@ -4792,8 +4914,9 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
     game.run_frame(EffectFrame::new(
         you,
         vec![Effect::ExileUntil {
+            max_mana_value: None,
             player: PlayerSelector::You,
-            until: ExileStop::Card(CardPredicate::creature()),
+            until: Box::new(ExileStop::Card(CardPredicate::creature())),
             effects: vec![],
             linked: false,
         }],
@@ -4815,9 +4938,9 @@ fn top_exiles_shift_known_library_below_the_exiled_prefix() {
     game.state.players[0].known_library.own.insert(2, own);
     game.run_frame(EffectFrame::new(
         you,
-        vec![Effect::MayCast(
+        vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::EachLibraryTop).free(),
-        )],
+        ))],
     ));
     for (player, objects) in [you, opponent].into_iter().zip(&both) {
         let known = &game.state.players[player.0].known_library;
@@ -4920,7 +5043,7 @@ fn selected_cards_bind_exact_objects_and_keep_the_callers_mill_result() {
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::CardsThisWay,
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             min,
             max: EffectValue::Fixed(max),
             effects,
@@ -5209,10 +5332,12 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             vec![
                 Effect::put_counters(
                     ObjectSelector::Each {
-                        clause: ObjectClause::permanent_opponent_controls(CardPredicate {
-                            card_type: Some(CardType::Creature),
-                            ..Default::default()
-                        }),
+                        clause: Box::new(ObjectClause::permanent_opponent_controls(
+                            CardPredicate {
+                                card_type: Some(CardType::Creature),
+                                ..Default::default()
+                            },
+                        )),
                         controller: None,
                         except: None,
                         max_mana_value: None,
@@ -5848,7 +5973,7 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
                 distinct_names: false,
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Hand),
-                predicate: CardPredicate::default(),
+                predicate: Box::new(CardPredicate::default()),
                 max_total_mana_value: None,
                 exact_mana_value: None,
                 slots: Vec::new(),
@@ -6217,7 +6342,7 @@ fn hidden_selection_public_entry_is_pinned_through_both_samplers() {
                 distinct_names: false,
                 random: false,
                 from: ObjectSelector::Zone(zone),
-                predicate: CardPredicate::creature(),
+                predicate: Box::new(CardPredicate::creature()),
                 max_total_mana_value: None,
                 exact_mana_value: None,
                 slots: Vec::new(),
@@ -6716,7 +6841,7 @@ fn hidden_hand_slotted_selection_rereads_candidates_in_a_resampled_hand() {
             distinct_names: false,
             random: false,
             from: ObjectSelector::Zone(ZoneType::Hand),
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             max_total_mana_value: Some(Box::new(EffectValue::Fixed(2))),
             exact_mana_value: None,
             slots: slots.clone(),
@@ -6770,7 +6895,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
                 distinct_names: false,
                 random: false,
                 from: ObjectSelector::Zone(ZoneType::Library),
-                predicate: CardPredicate::default(),
+                predicate: Box::new(CardPredicate::default()),
                 max_total_mana_value: None,
                 exact_mana_value: None,
                 slots: Vec::new(),
@@ -6801,7 +6926,7 @@ fn selection_mana_value_bound_below_zero_admits_no_card() {
 fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
     use crate::{
         flow::decision::EffectFrame,
-        state::{card::SpellProfile, mana::Mana, player::ManaPayment},
+        state::{card::SpellProfile, mana::Mana, permission::PlayCost, player::ManaPayment},
     };
     let player = PlayerId(0);
     for free in [true, false] {
@@ -6818,16 +6943,23 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
         game.mana_payment[player.0] = ManaPayment::Auto;
         game.state.players[player.0].mana_pool = Mana::parse("3UU").into();
         let window = CastWindow {
-            free,
+            cost: if free {
+                PlayCost::WithoutPayingManaCost
+            } else {
+                PlayCost::Normal
+            },
             ..CastWindow::new(CastFrom::LibraryTop)
         };
-        game.run_frame(EffectFrame::new(player, vec![Effect::MayCast(window)]));
+        game.run_frame(EffectFrame::new(
+            player,
+            vec![Effect::MayCast(Box::new(window))],
+        ));
         let space = game.suspended_decision_action_space().unwrap();
         let front = Action::SelectCard { player, object };
         let cleaved = Action::CastSpell {
             player,
             object,
-            profile: SpellProfile::Cleaved,
+            profile: SpellProfile::Swapped(TextSwap::Cleave),
             route: None,
         };
         assert!(space.actions.contains(&front));
@@ -6842,7 +6974,7 @@ fn resolution_casts_offer_and_execute_cleave_only_when_paying() {
             if free {
                 SpellProfile::Front
             } else {
-                SpellProfile::Cleaved
+                SpellProfile::Swapped(TextSwap::Cleave)
             }
         );
         assert_eq!(
@@ -6872,9 +7004,9 @@ fn determinize_keeps_a_pending_library_top_cast_for_its_chooser() {
         .reposition(ZoneType::Library, player, castable, usize::MAX);
     root.run_frame(EffectFrame::new(
         player,
-        vec![Effect::MayCast(
+        vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LibraryTop).free(),
-        )],
+        ))],
     ));
     root.publish_action_space(root.suspended_decision_action_space().unwrap());
     for seed in 0..16 {
@@ -7000,10 +7132,9 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     lki.power += choice;
                     game.record_object_lki(lki);
                     frame.bind_source(Some(object), Some(source));
-                    frame.queue = vec![Effect::GainLife {
-                        amount: ObjectSelector::This
-                            .property(ObjectProperty::Power, Aggregate::Sum),
-                    }]
+                    frame.queue = vec![Effect::gain_life(
+                        ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
+                    )]
                     .into();
                     frame.completion = FrameCompletion::Event {
                         event: GameEvent::Scried { player },
@@ -7959,10 +8090,10 @@ fn snapshot_constrained_determinize_retry_preserves_live_capture() {
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Hand),
-            predicate: CardPredicate {
+            predicate: Box::new(CardPredicate {
                 card_type: Some(CardType::Instant),
                 ..Default::default()
-            },
+            }),
             min: 1,
             max: 1.into(),
             effects: Vec::new(),
@@ -7994,14 +8125,44 @@ fn snapshot_shuffle_preserves_a_declined_library_cast() {
         .reposition(ZoneType::Library, owner, object, usize::MAX);
     game.run_frame(EffectFrame::new(
         owner,
-        vec![Effect::MayCast(
+        vec![Effect::MayCast(Box::new(
             CastWindow::new(CastFrom::LibraryTop).free(),
-        )],
+        ))],
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     checked_command(&mut game, Action::Decline { player: owner });
     game.shuffle_unseen_libraries(12);
     assert_eq!(game.library_top_objects(owner, 1), [object]);
+}
+
+#[test]
+fn daybound_on_a_detached_face_and_its_temporary_copy_establishes_day() {
+    use crate::state::ability::DayNight;
+
+    let player = PlayerId(0);
+    let (mut game, ogre, _) = fixture(player);
+    let object = game.permanent_object(ogre).unwrap();
+    game.state[object].keywords.insert(Keyword::Daybound);
+    let mut printed = game.clone();
+    assert!(printed.sync_day_night());
+    assert_eq!(printed.state.turn.day_night, Some(DayNight::Day));
+
+    let copied = game.copiable_values(object);
+    game.move_object(object, ZoneType::Graveyard);
+    let land = game
+        .scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    assert!(!game.sync_day_night());
+    assert_eq!(game.state.turn.day_night, None);
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(land).unwrap()],
+        Modification::Copy(copied.into()),
+        EffectDuration::EndOfTurn,
+    );
+    game.sync_day_night();
+    assert_eq!(game.state.turn.day_night, Some(DayNight::Day));
 }
 
 #[test]
@@ -8175,10 +8336,10 @@ fn hidden_selection_manifest_fill_leaves_the_committed_library_cards() {
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
-            predicate: CardPredicate {
+            predicate: Box::new(CardPredicate {
                 card_type: Some(CardType::Creature),
                 ..Default::default()
-            },
+            }),
             min: 2,
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
@@ -8279,10 +8440,10 @@ fn sole_forest_manifest_selecting(card_type: CardType, library: &[&str], picked:
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
-            predicate: CardPredicate {
+            predicate: Box::new(CardPredicate {
                 card_type: Some(card_type),
                 ..Default::default()
-            },
+            }),
             min: 2,
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
@@ -8577,7 +8738,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
             slots: Vec::new(),
             max_mana_value: None,
             from: ObjectSelector::Zone(ZoneType::Library),
-            predicate: CardPredicate::default(),
+            predicate: Box::new(CardPredicate::default()),
             min: 1,
             max: EffectValue::Fixed(2),
             effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
@@ -8893,7 +9054,7 @@ fn pending_manifest_entry(owner: PlayerId, controller: PlayerId, name: &str) -> 
     let mut counters = Counters::default();
     counters.change(CounterKind::PlusOnePlusOne, 1);
     let entry = ZoneEntry {
-        face: EntryFace::Manifested,
+        face: EntryFace::FaceDown,
         controller: Some(controller),
         counters,
         ..Default::default()
@@ -9018,7 +9179,7 @@ fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
             object,
             ZoneType::Battlefield,
             ZoneEntry {
-                face: EntryFace::Manifested,
+                face: EntryFace::FaceDown,
                 library_departure: crate::flow::proposed_event::LibraryDeparture::Top,
                 counters,
                 ..Default::default()
@@ -9117,7 +9278,7 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
     ));
     assert!(game.hides_face_down_exile(exiled, viewer));
     assert!(!game.sees_printing(exiled, viewer));
-    for face in [EntryFace::Front, EntryFace::Manifested] {
+    for face in [EntryFace::Front, EntryFace::FaceDown] {
         let mut source = game.clone();
         let mut counters = Counters::default();
         counters.change(CounterKind::PlusOnePlusOne, 1);
@@ -9372,7 +9533,7 @@ fn per_recipient_amount_on_resolved_damage_and_counters() {
         let (program, indices, expected) = if same_clause {
             (
                 vec![Effect::TargetClause {
-                    requirement: TargetRequirement::up_to(2, spec.clone()),
+                    requirement: Box::new(TargetRequirement::up_to(2, spec.clone())),
                     effects,
                 }],
                 vec![0, 0],
@@ -10085,8 +10246,11 @@ fn preparation_resolution_coursework_unprepares_only_the_attached_creature() {
     game.push_spell_to_stack(
         game.latest_appearance(aura).unwrap(),
         player,
-        vec![Target::Permanent(permanent)],
-        vec![0],
+        TargetAnswers {
+            chosen: vec![Target::Permanent(permanent)],
+            clauses: vec![0],
+            divisions: Vec::new(),
+        },
         Default::default(),
     )
     .unwrap();
@@ -10507,7 +10671,7 @@ fn effect_value_reads_an_attachment_in_static_amounts() {
     let object = game.permanent_object(source).unwrap();
     let value = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::Attached),
-        predicate: CardPredicate::creature(),
+        predicate: Box::new(CardPredicate::creature()),
         in_zone: None,
     }
     .property(ObjectProperty::Power, Aggregate::Sum)
@@ -10539,13 +10703,13 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
     for departed in [false, true] {
         let (mut game, _, _) = fixture(controller);
         let mut entry = Effect::put_onto_battlefield(ObjectSelector::Remembered, false);
-        let Effect::Move { with_counter, .. } = &mut entry else {
+        let Effect::Move { with_counters, .. } = &mut entry else {
             unreachable!()
         };
-        *with_counter = Some(EntryCounters {
+        *with_counters = vec![EntryCounters {
             kind: CounterKind::PlusOnePlusOne,
             count: count.clone(),
-        });
+        }];
         stack(
             &mut game,
             Entry::Triggered,
@@ -10580,11 +10744,10 @@ fn effect_value_delayed_counter_binds_only_departed_source_properties() {
         else {
             panic!("expected an effect list")
         };
-        let [Effect::Move {
-            with_counter: Some(entry),
-            ..
-        }] = effects.as_slice()
-        else {
+        let [Effect::Move { with_counters, .. }] = effects.as_slice() else {
+            unreachable!()
+        };
+        let [entry] = with_counters.as_slice() else {
             unreachable!()
         };
         let expected = if departed {
@@ -10611,7 +10774,7 @@ fn effect_value_comparison_depends_on_earlier_type_changes() {
     }
     let count = ObjectSelector::Matching {
         of: Box::new(ObjectSelector::each_you_control(CardPredicate::default())),
-        predicate: CardPredicate::card_type(CardType::Artifact),
+        predicate: Box::new(CardPredicate::card_type(CardType::Artifact)),
         in_zone: None,
     }
     .count()
@@ -10997,7 +11160,7 @@ fn a_replacement_shuffle_retires_a_card_revealed_earlier_in_the_instruction() {
     game.run_frame(EffectFrame::new(
         owner,
         vec![Effect::RevealUntil {
-            predicate: CardPredicate::creature(),
+            predicate: Box::new(CardPredicate::creature()),
             count: crate::state::ability::EffectValue::Fixed(1),
             effects: vec![Effect::move_to(
                 ObjectSelector::Selected,
@@ -11198,7 +11361,6 @@ fn speed_trigger_needs_speed_below_four() {
 /// speed trigger unless the spec restricts the ability's source.
 #[test]
 fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
-    use crate::flow::resolution::TargetingSource;
     use crate::state::ability::{AbilityTarget, TargetSpec};
     use crate::state::target::Target;
     let active = PlayerId(0);
@@ -11213,7 +11375,7 @@ fn unrestricted_ability_target_admits_the_source_less_speed_trigger() {
         abilities: Some(AbilityTarget::default()),
         ..Default::default()
     };
-    let opponent = TargetingSource::printed(PlayerId(1), &Default::default());
+    let opponent = game.face_targeting_source(PlayerId(1), &Default::default());
     assert!(game.target_is_legal(Target::StackAbility(id), &spec, &opponent, Asker::Rules));
 }
 
@@ -11234,7 +11396,7 @@ fn zone_of_library_search_counts_only_the_controllers_own_library() {
                     player: who,
                     zone: ZoneType::Library,
                 },
-                predicate: CardPredicate::default(),
+                predicate: Box::new(CardPredicate::default()),
                 max_total_mana_value: None,
                 slots: Vec::new(),
                 max_mana_value: None,

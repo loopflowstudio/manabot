@@ -106,3 +106,151 @@ fn dragon_mage_checks_both_failed_draws_after_the_trigger_finishes() {
         }
     }
 }
+
+#[test]
+fn sliver_overlord_finds_slivers_and_keeps_stolen_ones() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, now, zone_of},
+        play::{activate, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Sliver Overlord", "Mutavault", "Taurean Mauler"]);
+    let overlord = s.force_permanent_on_battlefield(0, "Sliver Overlord");
+    let mauler = s.force_permanent_on_battlefield(1, "Taurean Mauler");
+    let found = library_card(&s, 0, "Taurean Mauler");
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, overlord, 0);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, found)), Some(ZoneType::Hand));
+    s.set_player_mana_pool(0, "3");
+    activate(&mut s, overlord, 1);
+    assert!(s.choose_target(Target::Permanent(mauler)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Taurean Mauler"),
+        [mauler]
+    );
+}
+
+#[test]
+fn brain_freeze_storm_copies_may_choose_new_targets() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, settle};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Brain Freeze", "Dark Ritual"]);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Brain Freeze");
+    s.choose_target(Target::Player(PlayerId(1)));
+    settle(&mut s);
+    let milled = [0, 1].map(|player| {
+        s.game()
+            .state
+            .zones
+            .size(ZoneType::Graveyard, PlayerId(player))
+    });
+    // Three from the spell and three from its one copy, plus player 0's own
+    // two instants in their graveyard.
+    assert_eq!(milled[0] + milled[1], 8);
+}
+
+#[test]
+fn brain_freeze_storm_copies_take_their_own_targets_and_are_not_cast() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, choose, settle, spend_colorless};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Brain Freeze", "Dark Ritual", "Gray Ogre"]);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Brain Freeze");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    // The storm trigger makes one copy, which is pointed at player 0.
+    while s.action_space().kind == ActionSpaceKind::Priority {
+        s.pass_priority();
+    }
+    choose(&mut s, |action| {
+        matches!(
+            action,
+            Action::ChooseTarget {
+                target: Target::Player(PlayerId(0)),
+                ..
+            }
+        )
+    });
+    settle(&mut s);
+    let library = |s: &crate::support::game::Scenario, player| {
+        s.game()
+            .state
+            .zones
+            .size(ZoneType::Graveyard, PlayerId(player))
+    };
+    // Player 1 was milled by the original; player 0 by the copy, beside the
+    // two instants.
+    assert_eq!((library(&s, 0), library(&s, 1)), (5, 3));
+    assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 2);
+}
+
+#[test]
+fn brain_freeze_with_its_storm_trigger_countered_makes_no_copy() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, counter_stacked_ability, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Brain Freeze", "Dark Ritual", "Gray Ogre"]);
+    cast(&mut s, "Dark Ritual");
+    settle(&mut s);
+    cast(&mut s, "Brain Freeze");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    counter_stacked_ability(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+        3
+    );
+}
+
+#[test]
+fn brain_freeze_storm_counts_a_countered_spell() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::now;
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::state::game_object::{PlayerId, Target};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Brain Freeze", "Gray Ogre", "Counterspell"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Counterspell");
+    s.choose_target(Target::StackSpell(now(&s, ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    cast(&mut s, "Brain Freeze");
+    s.choose_target(Target::Player(PlayerId(1)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    // The original and a copy each for the Ogre and the Counterspell.
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Graveyard, PlayerId(1)),
+        9
+    );
+}

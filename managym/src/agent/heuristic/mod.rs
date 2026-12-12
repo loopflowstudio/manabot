@@ -13,25 +13,43 @@ mod value;
 
 use crate::{
     agent::{
+        action::ActionSpaceKind as Space,
         action::{ActionType as Action, AgentError},
-        observation::{ActionOption, CardData, ObjectData, Observation, PermanentData},
+        observation::{
+            object_records, ActionOption, CardData, ObjectData, Observation, PermanentData,
+            PlayerData, SideboardCardData, StackObjectData, TurnData,
+        },
     },
+    decision_view::{DecisionHolder, DecisionView, PendingPrograms},
     flow::turn::StepKind,
     state::zone::ZoneType,
 };
 use prompt::Prompt;
 
+/// Borrowed from a `DecisionView`, or from a live v11 observation.
 struct Board<'a> {
-    raw: &'a Observation,
+    turn: &'a TurnData,
+    agent: &'a PlayerData,
+    agent_cards: &'a [CardData],
+    agent_sideboard: &'a [SideboardCardData],
+    agent_permanents: &'a [PermanentData],
+    opponent: &'a PlayerData,
+    opponent_cards: &'a [CardData],
+    opponent_permanents: &'a [PermanentData],
+    stack_objects: &'a [StackObjectData],
+    space: Space,
+    focus: &'a [i32],
     actions: &'a [ActionOption],
+    holder: &'a DecisionHolder,
+    pending: &'a PendingPrograms,
 }
 
 impl<'a> Board<'a> {
     fn permanents(&self, own: bool) -> &'a [PermanentData] {
         if own {
-            &self.raw.agent_permanents
+            self.agent_permanents
         } else {
-            &self.raw.opponent_permanents
+            self.opponent_permanents
         }
     }
 
@@ -49,7 +67,14 @@ impl<'a> Board<'a> {
     }
 
     fn object(&self, id: i32) -> Option<ObjectData<'a>> {
-        self.raw.object_records().find(|c| c.id == id)
+        object_records(
+            self.agent_cards,
+            self.opponent_cards,
+            self.agent_permanents,
+            self.opponent_permanents,
+            self.stack_objects,
+        )
+        .find(|c| c.id == id)
     }
 
     fn permanent_object(&self, id: i32) -> Option<&'a PermanentData> {
@@ -62,28 +87,24 @@ impl<'a> Board<'a> {
     }
 
     fn own(&self, p: &PermanentData) -> bool {
-        p.controller_id == self.raw.agent.id
+        p.controller_id == self.agent.id
     }
 
     fn own_turn(&self) -> bool {
-        self.raw.turn.active_player_id == self.raw.agent.id
+        self.turn.active_player_id == self.agent.id
     }
 
     fn main_phase(&self) -> bool {
-        self.own_turn()
-            && matches!(
-                self.raw.turn.step,
-                StepKind::Main | StepKind::PostcombatMain
-            )
+        self.own_turn() && matches!(self.turn.step, StepKind::Main | StepKind::PostcombatMain)
     }
 
     fn precombat_main(&self) -> bool {
-        self.own_turn() && self.raw.turn.step == StepKind::Main
+        self.own_turn() && self.turn.step == StepKind::Main
     }
 
     fn in_combat(&self) -> bool {
         matches!(
-            self.raw.turn.step,
+            self.turn.step,
             StepKind::BeginningOfCombat
                 | StepKind::DeclareAttackers
                 | StepKind::DeclareBlockers
@@ -99,15 +120,12 @@ impl<'a> Board<'a> {
     }
 
     fn hand(&self) -> impl Iterator<Item = &'a CardData> + Clone {
-        self.raw
-            .agent_cards
-            .iter()
-            .filter(|c| c.zone == ZoneType::Hand)
+        self.agent_cards.iter().filter(|c| c.zone == ZoneType::Hand)
     }
 
     fn opponent_tricks(&self) -> bool {
-        self.raw.opponent.zone_counts[ZoneType::Hand as usize] > 0
-            && (self.raw.opponent.mana.iter().any(|&n| n > 0)
+        self.opponent.zone_counts[ZoneType::Hand as usize] > 0
+            && (self.opponent.mana.iter().any(|&n| n > 0)
                 || self
                     .permanents(false)
                     .iter()
@@ -167,22 +185,83 @@ impl Heuristic {
     }
 
     /// Return an original legal-offer index. The first-legal cap is opt-in.
+    pub fn select_action_from_view(
+        &mut self,
+        view: &DecisionView,
+        max_actions: Option<usize>,
+    ) -> Result<usize, AgentError> {
+        let board = &view.board;
+        self.select(
+            Board {
+                turn: &board.turn,
+                agent: &board.agent,
+                agent_cards: &board.agent_cards,
+                agent_sideboard: &board.agent_sideboard,
+                agent_permanents: &board.agent_permanents,
+                opponent: &board.opponent,
+                opponent_cards: &board.opponent_cards,
+                opponent_permanents: &board.opponent_permanents,
+                stack_objects: &board.stack_objects,
+                space: view.space,
+                focus: &view.focus,
+                actions: &view.offers,
+                holder: &view.holder,
+                pending: &view.pending,
+            },
+            max_actions,
+        )
+    }
+
+    /// [`Self::select_action_from_view`] for a live v11 observation. One that
+    /// was serialized has lost its holder and is refused.
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
     pub fn select_action(
         &mut self,
         obs: &Observation,
         max_actions: Option<usize>,
     ) -> Result<usize, AgentError> {
+        let Some((holder, pending)) = obs.decision.as_deref() else {
+            return Err(AgentError(
+                "heuristic needs a live observation; this one lost its decision holder".into(),
+            ));
+        };
+        self.select(
+            Board {
+                turn: &obs.turn,
+                agent: &obs.agent,
+                agent_cards: &obs.agent_cards,
+                agent_sideboard: &obs.agent_sideboard,
+                agent_permanents: &obs.agent_permanents,
+                opponent: &obs.opponent,
+                opponent_cards: &obs.opponent_cards,
+                opponent_permanents: &obs.opponent_permanents,
+                stack_objects: &obs.stack_objects,
+                space: obs.action_space.action_space_type,
+                focus: &obs.action_space.focus,
+                actions: &obs.action_space.actions,
+                holder,
+                pending,
+            },
+            max_actions,
+        )
+    }
+
+    fn select(
+        &mut self,
+        mut board: Board<'_>,
+        max_actions: Option<usize>,
+    ) -> Result<usize, AgentError> {
         if max_actions == Some(0) {
             return Err(AgentError("heuristic max_actions must be positive".into()));
         }
-        let actions = &obs.action_space.actions;
+        let actions = board.actions;
         let actions = &actions[..max_actions.unwrap_or(actions.len()).min(actions.len())];
         if actions.is_empty() {
             return Err(AgentError("heuristic received no legal offers".into()));
         }
 
-        let board = Board { raw: obs, actions };
-        let prompt = Prompt::read(obs, actions);
+        board.actions = actions;
+        let prompt = Prompt::read(&board);
         if !matches!(prompt, Prompt::Declare(_)) {
             self.declaration = None;
         }
@@ -192,14 +271,14 @@ impl Heuristic {
         let choice = match prompt {
             Prompt::OpeningKeep { mulligans } => choices::opening_keep(&board, mulligans),
             Prompt::OpeningBottom { remaining } => choices::opening_bottom(&board, remaining),
-            Prompt::OpeningEntry => board.first(Action::SelectCard),
+            Prompt::OpeningEntry | Prompt::OpeningExile => board.first(Action::SelectCard),
             Prompt::AnnounceX => priority::announce_x(&board),
             Prompt::DivideDamage => choices::divide_damage(&board),
             Prompt::AssignCombatDamage => {
                 combat::assign_damage(&board, &mut self.damage_assignment)
             }
-            Prompt::ChooseObject(frame) => choices::choose_object(&board, frame),
-            Prompt::Scry(frame) => choices::scry(&board, frame),
+            Prompt::ChooseObject(action) => choices::choose_object(&board, action),
+            Prompt::Scry(kept_on_top) => choices::scry(&board, kept_on_top),
             Prompt::Surveil => choices::surveil(&board),
             Prompt::OrderLibrary => choices::order_library(&board),
             Prompt::SelectForLoss => choices::select_for_loss(&board),

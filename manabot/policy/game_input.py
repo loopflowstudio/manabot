@@ -79,9 +79,15 @@ class VectorDecisions:
         return tuple(result)
 
 
-def require_search_space(space: PolicySpace) -> ObservationSpace:
+def rollout_format(space: PolicySpace) -> managym.ObservationLayout | SceneSpace:
+    """What `rollout_values` reads this policy's decisions through."""
+    return space if isinstance(space, SceneSpace) else space.layout
+
+
+def require_v11_space(space: PolicySpace) -> ObservationSpace:
+    """For the `RolloutPool` players, whose native encoder only writes v11."""
     if not isinstance(space, ObservationSpace):
-        raise ValueError("Search does not support Scene checkpoints")
+        raise ValueError("RolloutPool search does not support Scene checkpoints")
     return space
 
 

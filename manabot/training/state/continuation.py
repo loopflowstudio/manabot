@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
 from manabot.backends.torch import state
 from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.belief.hand_training import HAND_CONTINUATION_FILES
+from manabot.env.decision_settings import DecisionSettings
 from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.policy.checkpoint import (
@@ -38,6 +39,7 @@ from manabot.training.rollout.snapshots import RandomState
 from manabot.training.state.learner_checkpoint import (
     admit_learner_arrays,
     learner_header,
+    record_decisions,
     write_learner,
 )
 from manabot.training.state.training_setup import (
@@ -255,6 +257,16 @@ def admit_sampling_domain(header: Mapping[str, str]) -> str:
     return domain
 
 
+def resume_decisions(saved: Mapping[str, object], current: DecisionSettings) -> None:
+    if "decisions" in saved:
+        previous = DecisionSettings.model_validate(saved["decisions"])
+    else:
+        # compatibility: remove in 0.4.0 (retire-v11-flat)
+        previous = DecisionSettings.for_scene(saved["observation"])
+    if previous != current:
+        raise ValueError(f"{LEARNER_FILE}: saved decision settings differ")
+
+
 def resume_observation(saved: ObservationConfig, current: ObservationConfig) -> None:
     if saved != current:
         raise ValueError(f"{LEARNER_FILE}: saved observation config differs")
@@ -295,6 +307,8 @@ def restore_continuation(
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")
     arrays, header = read_tensors(folder / LEARNER_FILE)
+    if settings.scene is not None:
+        record_decisions(header)
     domain = admit_sampling_domain(header)
     saved_inputs = continuation_inputs(header, counts.inputs_sha256)
     if setup is None:
@@ -337,7 +351,7 @@ def restore_continuation(
                 raise ValueError(
                     f"{LEARNER_FILE}: saved observation config differs"
                 ) from error
-            resume_observation(previous, settings.observation)
+            resume_observation(previous, settings.v11_observation)
             continue
         raise ValueError(
             f"{LEARNER_FILE}: saved {key} {header[key]!r}, this run {value!r}"

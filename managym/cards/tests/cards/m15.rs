@@ -30,3 +30,20 @@ fn meteorite_deals_two_on_entry_and_taps_for_any_color() {
         managym::state::mana::Mana::parse("B")
     );
 }
+
+#[test]
+fn return_to_the_ranks_returns_x_cheap_creatures() {
+    use crate::support::play::{cast_owned, choose_mode, settle, spend_colorless};
+    let mut s = crate::support::game::five_color_setup(&[
+        "Return to the Ranks",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    let elves = crate::support::game::plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    cast_owned(&mut s, "Return to the Ranks");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(elves)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+}

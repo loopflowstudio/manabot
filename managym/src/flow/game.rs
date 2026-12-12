@@ -3,12 +3,12 @@
 
 use super::history_reads::{HistoryReads, HistoryWrite, PlayerHistoryFact};
 use crate::state::ability::{AbilitySet, AbilitySlot, HistoryTurn};
-use crate::state::card::SpellProfile;
+use crate::state::card::{SpellProfile, TextSwap};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::state::predicate::GraveyardArrival;
 use std::{
     borrow::Borrow,
-    cell::{Cell, RefCell},
+    cell::{Cell, OnceCell, RefCell},
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
     sync::Arc,
@@ -32,16 +32,16 @@ use crate::{
         statics::DerivedCache,
         targeting::TargetAnnouncement,
         trigger::{DelayedTrigger, ExileLink, PendingTrigger, TriggerPlacement},
-        turn::{DamageHistory, TurnState},
+        turn::{DamageHistory, TurnSkips, TurnState},
     },
     state::{
-        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId},
+        card::{AbilityGrant, ActivatedAbilityDefinition, CardDefId, EffectiveActivation},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLookupError, ObjectVec, PermanentId,
             PermanentLkiLog, PermanentVec, PlayerId, Target,
         },
         knowledge::{LibraryExposure, LibraryKnowledge},
-        mana::ManaPool,
+        mana::{ManaCost, ManaPool},
         permanent::{CounterKind, Permanent, SpellEntry},
         stack_object::{SpellLki, StackObject, TriggeredAbilityOnStack},
         zone::{ZoneManager, ZoneType},
@@ -340,9 +340,14 @@ impl GameState {
         self.objects.card_id(object)
     }
 
-    /// Read one appearance, rejecting departed objects even when their
-    /// physical card still occupies the same storage slot.
-    pub fn object(
+    /// Whether `object` is a card its owner holds outside the game (CR 400.11):
+    /// in their sideboard and in no zone.
+    pub fn is_outside_game(&self, object: ObjectId) -> bool {
+        self.zones.zone_of(object).is_none() && self.unzoned_object(object).is_ok()
+    }
+
+    #[cold]
+    fn unzoned_object(
         &self,
         object: ObjectId,
     ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
@@ -350,10 +355,33 @@ impl GameState {
             .objects
             .get(object.slot())
             .ok_or(ObjectLookupError::Missing)?;
-        if self.zones.zone_of(object).is_none() {
-            return Err(ObjectLookupError::Stale);
+        if self.zones.is_latest(object)
+            && self.card_id(object).is_some_and(|card| {
+                self.zones.object_of(card) == object
+                    && self.players[self.cards[card].owner.0]
+                        .sideboard
+                        .contains(&card)
+            })
+        {
+            Ok(value)
+        } else {
+            Err(ObjectLookupError::Stale)
         }
-        Ok(value)
+    }
+
+    /// Read one appearance, rejecting departed objects even when their
+    /// physical card still occupies the same storage slot. A card outside
+    /// the game has no zone but is current.
+    pub fn object(
+        &self,
+        object: ObjectId,
+    ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
+        if self.zones.zone_of(object).is_none() {
+            return self.unzoned_object(object);
+        }
+        self.objects
+            .get(object.slot())
+            .ok_or(ObjectLookupError::Missing)
     }
 
     /// Zone-entry authority may inspect an allocated row before it is in a
@@ -502,12 +530,17 @@ pub struct CastChoices {
     /// How many instances of conspire are paid (CR 702.78a).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub conspire: u8,
+    /// The creature a harmonize cast taps (CR 702.180b).
+    #[serde(skip_serializing_if = "HarmonizeTap::is_unchosen")]
+    pub harmonize: HarmonizeTap,
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
-    /// The bullet chosen for a tiered spell, whose price it adds (CR 702.183).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tiered_mode: Option<u8>,
+    /// The chosen modes that add their own cost, one bit per printed bullet:
+    /// one for tiered (CR 702.183), one or more for spree (CR 702.172a,
+    /// 700.2h).
+    #[serde(skip_serializing_if = "crate::state::is_zero")]
+    pub priced_modes: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hybrid: Option<HybridAnnouncement>,
     /// Mana of this kind may pay for the spell, whatever its source (CR 609.4b):
@@ -524,6 +557,55 @@ pub struct CastChoices {
     /// serialized: the stack entry's `cast_from` already shows the zone.
     #[serde(skip)]
     pub origin: Option<CastOrigin>,
+    /// The keyword the offering window records the cast with (CR 702.62a).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_keyword: Option<crate::state::permission::PlayKeyword>,
+}
+
+/// "You may tap an untapped creature you control" as a harmonize spell is
+/// cast (CR 702.180a). The choice is made at CR 601.2b and the creature taps
+/// at CR 601.2h (CR 702.180b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub enum HarmonizeTap {
+    /// Not yet announced; affordability tries every option.
+    #[default]
+    Unchosen,
+    Declined,
+    Creature(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+}
+
+impl HarmonizeTap {
+    pub(crate) fn is_unchosen(&self) -> bool {
+        matches!(self, Self::Unchosen)
+    }
+
+    pub(crate) fn creature(self) -> Option<ObjectId> {
+        match self {
+            Self::Creature(object) => Some(object),
+            Self::Unchosen | Self::Declined => None,
+        }
+    }
+}
+
+/// A resolving effect's stated mana cost, as symbol counts: [`CastChoices`]
+/// is `Copy` through cast enumeration, which a [`ManaCost`] is not. Hybrid and
+/// {X} symbols don't fit, and no stated cost in the catalog has one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct OfferedMana([u8; 7]);
+
+impl OfferedMana {
+    pub(crate) fn new(cost: &ManaCost) -> Option<Self> {
+        let plain = cost.hybrid.is_empty() && cost.monocolored_hybrid.is_none() && cost.x == 0;
+        plain.then_some(Self(cost.cost))
+    }
+
+    pub(crate) fn cost(self) -> ManaCost {
+        ManaCost {
+            cost: self.0,
+            mana_value: self.0.iter().sum(),
+            ..ManaCost::default()
+        }
+    }
 }
 
 /// Where the alternative cost a cast takes in place of its mana cost (CR 118.9)
@@ -538,12 +620,19 @@ pub enum CastAlternative {
     Permission,
     /// The Warp cost of the selected play permission (CR 702.185a).
     Warp,
-    /// Cleave (CR 702.148a); the spell profile selects the cleaved text.
-    Cleave,
+    /// {3} to cast face down (CR 702.37c); the spell profile selects it.
+    FaceDown,
+    /// The mana cost a resolving effect states in place of the spell's own
+    /// (miracle, CR 702.94a).
+    Mana(OfferedMana),
     /// An entry of `Game::alternative_costs(object, cast)`: the printed
     /// alternatives in printed order, then each functioning grant in
     /// announcement order (CR 118.9a, 601.2b).
     Cost(usize),
+    /// The cost of the keyword that changes the spell's text (CR 702.96a,
+    /// 702.148a); the spell profile selects that text.
+    #[serde(untagged)]
+    TextSwap(TextSwap),
 }
 
 /// What a pending [`PendingChoice::CastCostChoice`] asks about (CR 601.2b).
@@ -573,7 +662,8 @@ impl CastChoiceStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CastOrigin {
     pub object: ObjectId,
-    pub zone: ZoneType,
+    /// `None` outside the game (CR 400.11).
+    pub zone: Option<ZoneType>,
     /// The permanent appearance that prepared this copy, if any (CR 723.3d).
     pub prepared_source: Option<ObjectId>,
 }
@@ -605,7 +695,7 @@ pub struct ActivatedTargeting {
     pub source: ActivationSource,
     pub ability_index: usize,
     #[serde(serialize_with = "serialize_announced_ability")]
-    pub ability: Box<ActivatedAbilityDefinition>,
+    pub ability: Box<EffectiveActivation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
     #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_activation")]
@@ -660,11 +750,9 @@ pub enum DivisionParent {
     /// back once this clause is assigned.
     Trigger {
         player: PlayerId,
-        /// The divided clause being assigned.
-        requirement: usize,
-        chosen: Vec<Target>,
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        divisions: Vec<i32>,
+        /// `clause` is the divided clause being assigned.
+        #[serde(flatten, serialize_with = "TargetAnnouncement::serialize_trigger")]
+        targets: TargetAnnouncement,
     },
 }
 
@@ -679,25 +767,25 @@ impl DivisionParent {
 
     pub(crate) fn chosen(&self) -> &[Target] {
         match self {
-            Self::Spell(targeting) => &targeting.targets.chosen,
-            Self::Activation(targeting) => &targeting.targets.chosen,
-            Self::Trigger { chosen, .. } => chosen,
+            Self::Spell(targeting) => &targeting.targets.answers.chosen,
+            Self::Activation(targeting) => &targeting.targets.answers.chosen,
+            Self::Trigger { targets, .. } => &targets.answers.chosen,
         }
     }
 
     pub(crate) fn divisions(&self) -> &[i32] {
         match self {
-            Self::Spell(targeting) => &targeting.targets.divisions,
-            Self::Activation(targeting) => &targeting.targets.divisions,
-            Self::Trigger { divisions, .. } => divisions,
+            Self::Spell(targeting) => &targeting.targets.answers.divisions,
+            Self::Activation(targeting) => &targeting.targets.answers.divisions,
+            Self::Trigger { targets, .. } => &targets.answers.divisions,
         }
     }
 
     pub(crate) fn divisions_mut(&mut self) -> &mut Vec<i32> {
         match self {
-            Self::Spell(targeting) => &mut targeting.targets.divisions,
-            Self::Activation(targeting) => &mut targeting.targets.divisions,
-            Self::Trigger { divisions, .. } => divisions,
+            Self::Spell(targeting) => &mut targeting.targets.answers.divisions,
+            Self::Activation(targeting) => &mut targeting.targets.answers.divisions,
+            Self::Trigger { targets, .. } => &mut targets.answers.divisions,
         }
     }
 }
@@ -705,7 +793,7 @@ impl DivisionParent {
 /// A live announcement keeps the grant provenance and linked set that catalog
 /// definitions omit.
 pub(super) fn serialize_announced_ability<S: serde::Serializer>(
-    ability: &impl Borrow<ActivatedAbilityDefinition>,
+    ability: &impl Borrow<EffectiveActivation>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     #[derive(serde::Serialize)]
@@ -716,12 +804,12 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
         #[serde(skip_serializing_if = "Option::is_none")]
         linked_set: Option<crate::state::ability::AbilitySet>,
     }
-    let definition = ability.borrow();
+    let effective = ability.borrow();
     serde::Serialize::serialize(
         &AnnouncedAbility {
-            definition,
-            acquired: definition.acquired,
-            linked_set: definition.linked_set,
+            definition: &effective.ability,
+            acquired: effective.acquired,
+            linked_set: effective.linked_set,
         },
         serializer,
     )
@@ -729,7 +817,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
 
 /// Cast-time / activation-time choice pipeline. Casting a spell walks
 /// AnnounceX? -> optional costs -> hybrid symbols -> SpellMode? -> ChooseTargets -> Pay; activating an
-/// ability walks ActivationX? -> ActivatedTarget? -> Pay.
+/// ability walks ActivationX? -> ActivationHybrid? -> ActivatedTarget? -> Pay.
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum PendingChoice {
     /// Paying the announced cost: the step is `payment.owed[0]`
@@ -771,6 +859,15 @@ pub enum PendingChoice {
         object: ObjectId,
         cast: CastChoices,
     },
+    /// Which creature a harmonize cast taps, if any (CR 702.180b): chosen
+    /// after the other cost announcements and before targets.
+    HarmonizeTap {
+        player: PlayerId,
+        #[serde(rename = "card")]
+        object: ObjectId,
+        #[serde(flatten)]
+        cast: CastChoices,
+    },
     AnnounceHybrid {
         player: PlayerId,
         object: ObjectId,
@@ -783,9 +880,23 @@ pub enum PendingChoice {
         source: ActivationSource,
         ability_index: usize,
         #[serde(serialize_with = "serialize_announced_ability")]
-        ability: Box<ActivatedAbilityDefinition>,
+        ability: Box<EffectiveActivation>,
         #[serde(skip_serializing_if = "Option::is_none")]
         copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
+    },
+    /// Announcing how to pay monocolored hybrid symbols (`{2/C}`) for an
+    /// activated ability (CR 602.2b, 601.2b), before pricing and targets.
+    ActivationHybrid {
+        player: PlayerId,
+        source: ActivationSource,
+        ability_index: usize,
+        #[serde(serialize_with = "serialize_announced_ability")]
+        ability: Box<EffectiveActivation>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        copiable_ability: Option<Arc<crate::state::effect::CopyException>>,
+        #[serde(skip_serializing_if = "crate::state::is_zero")]
+        x: i32,
+        hybrid: HybridAnnouncement,
     },
     SpellMode {
         player: PlayerId,
@@ -827,7 +938,9 @@ impl PendingChoice {
             | Self::FreeCastChoice { player, .. }
             | Self::CastCostChoice { player, .. }
             | Self::AdditionalCost { player, .. }
+            | Self::HarmonizeTap { player, .. }
             | Self::ActivationX { player, .. }
+            | Self::ActivationHybrid { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmount { player, .. } => *player,
             Self::ActivatedTarget(targeting) => targeting.player,
@@ -878,7 +991,9 @@ pub(crate) struct Revisions {
     pub tapped: u32,
     pub triggers: u32,
     pub life: u32,
-    pub speed: u32,
+    /// Player speed and the turn's current step: one counter keeps
+    /// `DerivedCache` inside its ceiling.
+    pub speed_and_step: u32,
     pub counters: u32,
     pub history: u32,
     pub graveyard_and_exile: u32,
@@ -909,6 +1024,9 @@ pub struct TrackedState {
     /// Neither graveyard holds a card with an ability that functions there
     /// (CR 113.6k). A full scan sets it; a write that could break it clears it.
     graveyard_triggers_absent: Cell<bool>,
+    /// Mechanics and trigger kinds the current faces and effect records can
+    /// supply, including graveyard listeners regardless of conditions.
+    pub(super) board_features: OnceCell<super::statics::BoardFeatures>,
     /// Live permanents currently phased out (CR 702.26b); zero lets
     /// `is_phased_out` and `phase_in` short-circuit without indexing `permanents`.
     phased_out_count: u16,
@@ -938,6 +1056,7 @@ impl TrackedState {
             history_log: self.history_log,
             stable_sba: self.stable_sba.clone(),
             transients_checked: self.transients_checked,
+            board_features: self.board_features.clone(),
             graveyard_triggers_absent: self.graveyard_triggers_absent.clone(),
             phased_out_count: self.phased_out_count,
             payment_sources: self.payment_sources.clone(),
@@ -962,6 +1081,7 @@ impl TrackedState {
             history_log: [HistoryWrite::ALL; HISTORY_LOG_LEN],
             stable_sba: None,
             transients_checked: false,
+            board_features: OnceCell::new(),
             graveyard_triggers_absent: Cell::new(false),
             phased_out_count,
             help_taps: Default::default(),
@@ -1028,8 +1148,24 @@ impl TrackedState {
     #[inline(always)]
     fn note_payment_write(&mut self) {
         self.payment_sources = Default::default();
+        self.note_decision_write();
+    }
+
+    /// A write to state no mana source reads, such as the event ledger, ids,
+    /// trigger bookkeeping or step progress. Offered help taps also bind the
+    /// pending decision, so they still drop.
+    #[inline(always)]
+    fn note_decision_write(&mut self) {
         self.help_taps.take();
         self.note_debug_write();
+    }
+
+    /// Library order and top-card knowledge: a rules write that no mana
+    /// source reads.
+    #[inline(always)]
+    fn note_knowledge_write(&mut self) {
+        self.stable_sba = None;
+        self.note_decision_write();
     }
 
     #[inline(always)]
@@ -1058,17 +1194,17 @@ impl TrackedState {
     }
 
     pub(crate) fn library_order_pins_mut(&mut self, owner: PlayerId) -> &mut BTreeSet<ObjectId> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_order_pins[owner.0]
     }
 
     pub(super) fn library_top_exposures_mut(&mut self) -> &mut Option<Box<[LibraryExposure; 2]>> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_top_exposure
     }
 
     pub(super) fn library_top_exposure_mut(&mut self, owner: PlayerId) -> &mut LibraryExposure {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self
             .state
             .library_top_exposure
@@ -1076,7 +1212,7 @@ impl TrackedState {
     }
 
     pub(super) fn forget_library_appearance(&mut self, owner: PlayerId, object: ObjectId) {
-        self.note_write();
+        self.note_knowledge_write();
         if let Some(exposure) = &mut self.state.library_top_exposure {
             let exposure = &mut exposure[owner.0];
             exposure.revealed.remove(&object);
@@ -1088,7 +1224,7 @@ impl TrackedState {
     }
 
     pub(super) fn library_top_announcement_mut(&mut self) -> &mut Option<LibraryTopAnnouncement> {
-        self.note_write();
+        self.note_knowledge_write();
         &mut self.state.library_top_announcement
     }
 
@@ -1132,17 +1268,17 @@ impl TrackedState {
     /// Ids are read from the objects and records that carry them, never
     /// from the generator.
     pub(crate) fn id_gen_mut(&mut self) -> &mut IdGenerator {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.id_gen
     }
 
     pub(crate) fn events_mut(&mut self) -> &mut EventLedger {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.events
     }
 
     pub(crate) fn pending_events_mut(&mut self) -> &mut Vec<GameEvent> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.pending_events
     }
 
@@ -1189,12 +1325,12 @@ impl TrackedState {
     }
 
     pub(crate) fn trigger_placement_mut(&mut self) -> &mut Option<Box<TriggerPlacement>> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.trigger_placement
     }
 
     pub(crate) fn trigger_enqueue_counter_mut(&mut self) -> &mut u64 {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.trigger_enqueue_counter
     }
 
@@ -1204,12 +1340,12 @@ impl TrackedState {
     }
 
     pub(crate) fn cast_caller_mut(&mut self) -> &mut Option<Box<SuspendedResolution>> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.cast_caller
     }
 
     pub(crate) fn suspended_decision_mut(&mut self) -> &mut Option<SuspendedResolution> {
-        self.note_payment_write();
+        self.note_decision_write();
         &mut self.state.suspended_decision
     }
 
@@ -1355,7 +1491,7 @@ impl TrackedState {
     /// Speed (CR 702.179) feeds `speed` only.
     pub(crate) fn speed_mut(&mut self, player: PlayerId) -> &mut u8 {
         self.note_write();
-        self.revisions.speed += 1;
+        self.revisions.speed_and_step += 1;
         &mut self.state.players[player.0].speed
     }
 
@@ -1388,29 +1524,35 @@ impl TrackedState {
 
     /// Step progress flags, which only the game loop reads.
     pub(crate) fn set_step_initialized(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.step_initialized = value;
     }
 
     pub(crate) fn set_turn_based_actions_complete(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.turn_based_actions_complete = value;
     }
 
     pub(crate) fn set_cleanup_priority(&mut self, value: bool) {
-        self.note_payment_write();
+        self.note_decision_write();
         self.state.turn.cleanup_priority = value;
+    }
+
+    /// Leave the current step for a new cleanup step (CR 725.1d).
+    pub(super) fn start_cleanup(&mut self) {
+        self.note_turn_or_stack_write();
+        self.revisions.speed_and_step += 1;
+        self.state.turn.start_cleanup();
     }
 
     /// Advance to the next step; a new turn changes the active player and
     /// resets the turn histories conditions read.
-    pub(super) fn advance_step_from(&mut self, step: usize, skips: [bool; 2]) {
+    pub(super) fn advance_step_from(&mut self, step: usize, skips: &mut TurnSkips) {
         self.note_turn_or_stack_write();
+        self.revisions.speed_and_step += 1;
         let turn_number = self.state.turn.turn_number;
         self.state.turn.current_step = step;
-        self.state
-            .turn
-            .advance_step_skipping(|player| skips[player.0]);
+        self.state.turn.advance_step_skipping(skips);
         if self.state.turn.turn_number != turn_number {
             self.stable_sba = None;
             self.revisions.characteristics += 1;
@@ -1614,6 +1756,17 @@ impl TrackedState {
         }
     }
 
+    /// This incarnation has now dealt damage (CR 120.2). Written only for
+    /// matches whose cards read it.
+    pub(crate) fn record_damage_ever_dealt(&mut self, permanent: PermanentId) {
+        self.note_turn_or_stack_write();
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.history.record_dealt_ever() {
+                self.log_history(HistoryWrite::object(HistoryReads::SOURCE_DAMAGE));
+            }
+        }
+    }
+
     pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
         self.note_turn_or_stack_write();
         if let Some(permanent) = self.permanent_untracked(permanent) {
@@ -1781,9 +1934,9 @@ impl TrackedState {
         self.state.turn.additional_combats.push(combat);
     }
 
-    pub(crate) fn add_additional_end_step(&mut self) {
+    pub(crate) fn add_additional_step(&mut self, step: crate::state::ability::AdditionalStep) {
         self.note_turn_or_stack_write();
-        self.state.turn.additional_end_steps += 1;
+        *self.state.turn.additional_steps_mut(step) += 1;
     }
 
     pub(crate) fn push_extra_turn(&mut self, turn: crate::flow::turn::ExtraTurn) {
@@ -1815,6 +1968,13 @@ impl TrackedState {
             self.log_history(HistoryWrite::object(HistoryReads::DISCARDED));
         }
         self.state.turn.record_graveyard_arrival(object, origin);
+    }
+
+    /// The hand appearance of a card just drawn.
+    pub(crate) fn record_drawn_card(&mut self, object: ObjectId) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::DRAWN));
+        self.state.turn.drawn_this_turn.push(object);
     }
 
     /// `by` put a counter of `kind` on `object` this turn.
@@ -1882,7 +2042,7 @@ impl TrackedState {
         }
     }
 
-    /// CR 702.80a: wither damage marks nothing, but the creature was still
+    /// CR 120.3d: wither and infect damage mark nothing, but the creature was still
     /// dealt damage (and deathtouch damage) this turn.
     pub(crate) fn mark_wither_damage(&mut self, permanent_id: PermanentId, deathtouch: bool) {
         self.note_write();
@@ -2009,6 +2169,18 @@ impl TrackedState {
 
     // Zone changes feed the derivations that read the zones they touch.
 
+    /// Append an unzoned token or spell copy. Layer inputs change when it enters a zone.
+    pub(super) fn allocate_unzoned_object(
+        &mut self,
+        object: crate::state::game_object::Object,
+    ) -> ObjectId {
+        self.note_write();
+        self.transients_checked = false;
+        self.state.objects.push(object);
+        self.state.object_to_permanent.push(None);
+        self.state.zones.allocate()
+    }
+
     /// Mint the appearance `object` becomes in `holder`'s `to_zone` (CR
     /// 400.7) and return it: the slot's next generation, with the row's
     /// base and entry values consumed together. Characteristics read the
@@ -2043,6 +2215,10 @@ impl TrackedState {
         if reads_delve_zones(to_zone) || from_zone.is_some_and(reads_delve_zones) {
             self.revisions.graveyard_and_exile += 1;
         }
+        let supplies_rules = |zone| matches!(zone, ZoneType::Battlefield | ZoneType::Command);
+        if supplies_rules(to_zone) || from_zone.is_some_and(supplies_rules) {
+            self.board_features.take();
+        }
         if to_zone == ZoneType::Battlefield || from_zone == Some(ZoneType::Battlefield) {
             self.revisions.triggers += 1;
         }
@@ -2058,6 +2234,7 @@ impl TrackedState {
             && has_graveyard_trigger(&self.state.objects[object.slot()].abilities)
         {
             self.graveyard_triggers_absent.set(false);
+            self.board_features.take();
         }
         let arrival = self
             .state
@@ -2094,7 +2271,8 @@ impl Deref for TrackedState {
 }
 
 impl TrackedState {
-    fn invalidate_all(&mut self) {
+    pub(super) fn invalidate_all(&mut self) {
+        self.board_features.take();
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);
         self.revisions.characteristics += 1;
@@ -2102,7 +2280,7 @@ impl TrackedState {
         self.revisions.tapped += 1;
         self.revisions.triggers += 1;
         self.revisions.life += 1;
-        self.revisions.speed += 1;
+        self.revisions.speed_and_step += 1;
         self.revisions.counters += 1;
         self.log_history(HistoryWrite::ALL);
         self.revisions.hand += 1;
@@ -2194,6 +2372,10 @@ impl Game {
 #[derive(Debug)]
 pub struct Game {
     pub(crate) pool_history_reads: super::history_reads::HistoryReads,
+    /// Whether any card in the match may have morph or suspend, so priority
+    /// skips scanning each hand card's statics for them. Always set for a
+    /// closed decklist, whose hidden cards a sampled world may replace.
+    pub(crate) pool_morph_or_suspend: bool,
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
@@ -2276,10 +2458,12 @@ const _: () = {
     let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
     assert!(size_of::<DerivedCache>() <= cache_limit);
     // Cloned on every stack object, event, and departure; box rare fields.
-    assert!(size_of::<crate::state::ability::Effect>() <= 904);
+    assert!(size_of::<crate::state::ability::Effect>() <= 216);
     assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
+    assert!(size_of::<crate::state::card::ActivatedAbilityDefinition>() <= 160);
+    assert!(size_of::<crate::state::card::AlternativeCost>() <= 272);
     assert!(size_of::<super::proposed_event::ProposedEvent>() <= 248);
-    assert!(size_of::<super::proposed_event::PendingEvent>() <= 736);
+    assert!(size_of::<super::proposed_event::PendingEvent>() <= 496);
     assert!(size_of::<crate::state::game_object::PermanentLki>() <= 192);
 };
 
@@ -2330,6 +2514,7 @@ impl Game {
                 self.state.clone_without_observation_events()
             },
             pool_history_reads: self.pool_history_reads,
+            pool_morph_or_suspend: self.pool_morph_or_suspend,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
             staged_announced: Default::default(),

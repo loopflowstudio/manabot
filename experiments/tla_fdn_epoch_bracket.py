@@ -60,7 +60,7 @@ class Config(tla_trophy.Config):
 
 
 def settings(config: Config) -> SelfPlay:
-    base = tla_trophy.settings(config)
+    base = tla_trophy.settings(config, scene=None)
     tla = base.deck_source
     assert isinstance(tla, UniformDecks) and tla.entry_ids is not None
     fdn = read_playable_pools(
@@ -102,6 +102,7 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
             smoke=tla_trophy.smoke_config(Config, epochs=epochs, rate_multiplier=rate),
             revision=revision,
             inputs=(joint.corpus_input("fdn"),),
+            resources=tla_trophy.DEFAULT_TRAINING_RESOURCES,
         )
         for name, (epochs, rate) in ARMS.items()
     ]

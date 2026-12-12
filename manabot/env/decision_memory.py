@@ -5,7 +5,7 @@ member tables; canonical JSON stays expanded. Local table joins are transport,
 never learning features.
 """
 
-from manabot.env.observation import width
+from manabot.env.observation import v11_width
 
 MEMORY_FIELDS = (
     "decision_records",
@@ -13,7 +13,7 @@ MEMORY_FIELDS = (
     "decision_references",
     "decision_members",
 )
-MEMORY_WIDTHS = {key: width(key) for key in MEMORY_FIELDS}
+MEMORY_WIDTHS = {key: v11_width(key) for key in MEMORY_FIELDS}
 RECORD_DIM, DETAIL_DIM, REFERENCE_DIM, MEMBER_DIM = MEMORY_WIDTHS.values()
 
 

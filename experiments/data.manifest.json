@@ -3218,6 +3218,22 @@
    "sha256": "d6bfc30c56e7331d2874ac7f74861e60444f0657d836cade0e8dc105c7f30143",
    "bytes": 34669057
   },
+  "experiments/data/ecl/corpus-v1/corpus.json": {
+   "sha256": "9aebdce1088b884f5de2c3a5ec2eaf93ba80724ec3c299f8699dcdaea4c0b103",
+   "bytes": 87348544
+  },
+  "experiments/data/ecl/corpus-v1/games.csv.gz": {
+   "sha256": "54b94edb0702dbcf20aa943d0e7da5a7987cf20232864083953e61b95b38ff48",
+   "bytes": 42752573
+  },
+  "experiments/data/ecl/corpus-v1/source.json": {
+   "sha256": "178f7eec12b15be7c2738171bd169940cf854789f9e64e6b5e1a1ad88486a693",
+   "bytes": 500
+  },
+  "experiments/data/ecl/pools-v1/corpus.json": {
+   "sha256": "4e58170a5328fc882f7b2833513c0ec8923b8a3d04504f651f3a1d34432d41fb",
+   "bytes": 13971203
+  },
   "experiments/data/environment-complexity/comparison.analysis.json": {
    "sha256": "c8621a66d064e10c0d8c8532dce6193fc37d336cc2ea593766f8a67160ed757d",
    "bytes": 101333
@@ -3229,6 +3245,22 @@
   "experiments/data/environment-complexity/comparison.ipynb": {
    "sha256": "10c783b1f86779b757e3f6f76af62881a023e28641a16a382bbc0d5aee85618d",
    "bytes": 1472
+  },
+  "experiments/data/eoe/corpus-v1/corpus.json": {
+   "sha256": "bbc8b653d5bae496506136f1dad832f65cf5921b68feb30703962f397535f02c",
+   "bytes": 92168598
+  },
+  "experiments/data/eoe/corpus-v1/games.csv.gz": {
+   "sha256": "130e7e7580a1cb4b4f635411d187a078bc7bdd9dd3436ef5ff7535e14cadaf1b",
+   "bytes": 45587793
+  },
+  "experiments/data/eoe/corpus-v1/source.json": {
+   "sha256": "f53e71f4bec71ff6f92fedec25a08774dc653bc0e9310d79d19182e4cdc3352e",
+   "bytes": 500
+  },
+  "experiments/data/eoe/pools-v1/corpus.json": {
+   "sha256": "135ea931ee3a0384940342e371fbef264c9143b9254f455ef84cba0aeeb3895a",
+   "bytes": 15304497
   },
   "experiments/data/etu105/analysis.json": {
    "sha256": "8ab016910bbe20158e932672c92e17757a41bf2a8da5b986f36df2fd7441263a",
@@ -14261,6 +14293,22 @@
   "experiments/data/mps_retest/updates.jsonl": {
    "sha256": "c414b0d150e5291c28fe1637d38b54d91ea9f8201ec266198983cffda5e59d25",
    "bytes": 121315
+  },
+  "experiments/data/msh/corpus-v1/corpus.json": {
+   "sha256": "f1a39faabbbdb0a442e42096244aa2d3eae6fc6c1e5b40d74bef226470f767e0",
+   "bytes": 73967399
+  },
+  "experiments/data/msh/corpus-v1/games.csv.gz": {
+   "sha256": "8a6bd93a5d50554a3d87703e93624d09e638dc6dd03eda12be9c3f2925484edf",
+   "bytes": 31463893
+  },
+  "experiments/data/msh/corpus-v1/source.json": {
+   "sha256": "283269516726680ee1bafc861db7c2cf79f2d9cf7429355abe003e74446628ef",
+   "bytes": 500
+  },
+  "experiments/data/msh/pools-v1/corpus.json": {
+   "sha256": "d8fa06d6adbb62da65f3f20537ffa9c9ccd6c8f2bd02d8713222f53ec5ce3dbf",
+   "bytes": 12555698
   },
   "experiments/data/mtg174/admission-native-legality-v1/attempted-elemental-eval.py": {
    "sha256": "d44659a290522d02d467b95c50da385467e622e7674bb26bd5e6458e7c7ad2af",
@@ -78338,6 +78386,42 @@
    "sha256": "7f6817b3ec4cc8827b2613b52239fd10135f7570250926a56716d45f4048bfb3",
    "bytes": 6452
   },
+  "experiments/data/sos/corpus-v1/corpus.json": {
+   "sha256": "3879c41d57eb9f474bb80a1a9e5987a90c90d54302006f5ad41a43a7577d3ed0",
+   "bytes": 92025158
+  },
+  "experiments/data/sos/corpus-v1/games.csv.gz": {
+   "sha256": "1be513933918ca243c137af0314aae099c721c408786c9cb56f08027d9b113fb",
+   "bytes": 49412352
+  },
+  "experiments/data/sos/corpus-v1/source.json": {
+   "sha256": "a385c50e7d25a59f9ce031737073de31fd35cf326fed576c83ea3b2ab821259e",
+   "bytes": 500
+  },
+  "experiments/data/sos/pools-v1/corpus.json": {
+   "sha256": "b127fb8e1ed8b38f88b6796fe9a1ed160fa234a78ccb671cd9de6e75268943a6",
+   "bytes": 16423452
+  },
+  "experiments/data/spm/corpus-v1/corpus.json": {
+   "sha256": "28f1259c3eadbb71c334720c23126714dc199d443c4bbeb8bfdc3ee21b8c3ba8",
+   "bytes": 124322897
+  },
+  "experiments/data/spm/corpus-v1/games.csv.gz": {
+   "sha256": "ada5f566697270734b3c92af83b5e4dcde8054387d057d054c7b694bf161c73e",
+   "bytes": 16764157
+  },
+  "experiments/data/spm/corpus-v1/name_map.json": {
+   "sha256": "2f961b60a82c51862b03f5a9d2b52084a3b924a7fa9bac0e92e9ba369612636e",
+   "bytes": 7456
+  },
+  "experiments/data/spm/corpus-v1/source.json": {
+   "sha256": "16c0017098288ceb4733252cab81c8b6c993216990910cf7a4149ff2f1b65c82",
+   "bytes": 500
+  },
+  "experiments/data/spm/pools-v1/corpus.json": {
+   "sha256": "c290fb0291eead15321fc51540e0f356dd3900fa609b21c0e5644f044b8f6f5b",
+   "bytes": 21830724
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107
@@ -114353,6 +114437,22 @@
   "experiments/data/structured-policy-v1.json": {
    "sha256": "b7d12fc52bcdbf27ef894dc5743884ca7f58dcbb78492130dd89f7d3c9c75323",
    "bytes": 217742
+  },
+  "experiments/data/tdm/corpus-v1/corpus.json": {
+   "sha256": "198425d68a0cde4cdc023d1785782cc885b532237cbe5be727d1f2f30d5e515b",
+   "bytes": 104809826
+  },
+  "experiments/data/tdm/corpus-v1/games.csv.gz": {
+   "sha256": "e2e679168818d67d812972343ba541d626d0f57140bc22955e09dd07bc2086e4",
+   "bytes": 45818734
+  },
+  "experiments/data/tdm/corpus-v1/source.json": {
+   "sha256": "ff0da7b9915c792258a18bc2266e461d0b104a5303c6015eee99c0266ded5dd4",
+   "bytes": 500
+  },
+  "experiments/data/tdm/pools-v1/corpus.json": {
+   "sha256": "a480b1cc68ffea9f2a03dc3f745d116c09adfd26986e8025773517f7bd87acf5",
+   "bytes": 17338155
   },
   "experiments/data/tla-frontier-c5fba4/receipts/evaluation-ledger.json": {
    "sha256": "7da48f39606809ace3ff74f9241277485c4327bbfe7106cc7cfe02446c0a1345",

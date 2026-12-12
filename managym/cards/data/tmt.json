@@ -700,7 +700,7 @@
                   "min": 1,
                   "max": 3,
                   "random": true,
-                  "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
                 }
               ]
             }
@@ -798,12 +798,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]
@@ -826,7 +822,7 @@
               "min": 1,
               "max": 1,
               "random": true,
-              "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+              "effects": [{"effect": "DiscardCards", "what": "Selected"}]
             }
           ]
         }
@@ -2799,7 +2795,13 @@
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
           "intervening_if": {"if": "PermanentLeftThisTurn", "who": "You"},
-          "program": [{"effect": "MayCast", "from": {"ExiledWithSource": {}}, "free": true}]
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": {"ExiledWithSource": {}},
+              "cost": "WithoutPayingManaCost"
+            }
+          ]
         }
       }
     ],
@@ -4471,12 +4473,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]
@@ -5261,17 +5259,14 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "Move",
-                    "what": {"LibraryTop": 1},
-                    "to": "Exile",
-                    "linked": "WithSource"
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"LibraryTop": 1},
+                  "to": "Exile",
+                  "linked": "WithSource"
+                }
               ]
             }
           ]
@@ -7712,9 +7707,10 @@
               }
             }
           },
-          "program": {
-            "Modes": {
-              "modes": [
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
                 [
                   {
                     "effect": "ApplyContinuous",
@@ -7741,7 +7737,7 @@
                 ]
               ]
             }
-          }
+          ]
         }
       },
       {

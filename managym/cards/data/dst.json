@@ -21,18 +21,25 @@
                   "card_type": "Artifact",
                   "card_types_any": ["Creature"]
                 },
+                "min": 1,
                 "max": 1
               },
               "effects": [
                 {
-                  "effect": "PutCounters",
-                  "on": "Target",
-                  "kind": "plus_one_plus_one",
-                  "amount": {
-                    "value": "Property",
-                    "of": "Triggering",
-                    "property": {"Counters": "plus_one_plus_one"}
-                  }
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "plus_one_plus_one",
+                      "amount": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": {"Counters": "plus_one_plus_one"}
+                      }
+                    }
+                  ]
                 }
               ]
             }
@@ -53,6 +60,62 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
     ],
     "text_box": "Sacrifice an artifact: Put a +1/+1 counter on this creature.\nModular 1 (This creature enters with a +1/+1 counter on it. When it dies, you may put its +1/+1 counters on target artifact creature.)"
+  },
+  {
+    "key": "dst.blinkmoth_nexus",
+    "scryfall_id": "bf51c665-7823-4d6a-b1da-8c2d93dae10b",
+    "name": "Blinkmoth Nexus",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddTypes": ["Artifact", "Creature"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Blinkmoth"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_type": "Creature",
+              "subtype": "Blinkmoth"
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{1}: This land becomes a 1/1 Blinkmoth artifact creature with flying until end of turn. It's still a land.\n{1}, {T}: Target Blinkmoth creature gets +1/+1 until end of turn."
   },
   {
     "key": "dst.darksteel_colossus",

@@ -1,11 +1,10 @@
 """Same-origin Scryfall art, cached by printing identity with procedural fallback.
 
-Which printing a name shows is `card_faces.name_match`'s decision, so a token
-and a card sharing a name never borrow each other's art or credit.
+Art and credits resolve the same catalog definition as printed faces.
 
 Only explicit requests fetch art; catalog enumeration never warms the cache.
-Credits are returned for requested names only, so another viewer's cached cards
-cannot disclose their game. One lock serializes cold requests and atomic writes.
+Credits are scoped to requested keys or names. One lock serializes cold
+requests and atomic writes.
 """
 
 from collections.abc import Callable
@@ -13,7 +12,6 @@ from functools import cache
 import json
 import os
 from pathlib import Path
-import re
 import tempfile
 from threading import Lock
 import time
@@ -21,7 +19,11 @@ from typing import Literal, TypedDict
 from urllib.request import Request, urlopen
 
 import managym
-from managym.academy.card_faces import NameRequest, definitions_by_label, name_match
+from managym.academy.card_faces import (
+    CardRequest,
+    art_slug,
+    card_matches,
+)
 
 
 class ArtCredit(TypedDict):
@@ -37,21 +39,11 @@ RETRY_SECONDS = 600
 REQUEST_SPACING_SECONDS = 0.1  # Scryfall asks for 50-100 ms between requests.
 
 
-def art_slug(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-
-
-@cache
-def names_by_slug() -> dict[str, str]:
-    """The printed name each art slug stands for, retired token names included."""
-    return {art_slug(name): name for name in reversed(definitions_by_label())}
-
-
-def printing(slug: str, request: NameRequest) -> str | None:
-    """The Scryfall printing `slug` shows for this kind of request, if one."""
-    name = names_by_slug().get(slug)
-    match = name_match(name, request) if name is not None else None
-    return match.printing if match is not None else None
+def printing(
+    slug: str, request: CardRequest, catalog: Path | None = None
+) -> str | None:
+    match = card_matches([slug], request, catalog, by_slug=True).get(slug)
+    return match.printing if match else None
 
 
 def _ssl_context() -> object:
@@ -97,9 +89,16 @@ class CardArt:
         self.failed: dict[Path, float] = {}
 
     def image(
-        self, slug: str, kind: Literal["art", "full"], request: NameRequest = "object"
+        self,
+        slug: str,
+        kind: Literal["art", "full"],
+        request: CardRequest = "object",
+        *,
+        catalog: Path | None = None,
     ) -> Path | None:
-        identity = printing(slug, request)
+        if not self.enabled:
+            return None
+        identity = printing(slug, request, catalog)
         if identity is None:
             return None
         size = "art_crop" if kind == "art" else "normal"
@@ -113,22 +112,31 @@ class CardArt:
         return self._cached(self.directory / "back-back.jpg", CARD_BACK)
 
     def credits(
-        self, names: list[str], request: NameRequest = "object"
+        self,
+        targets: list[str],
+        request: CardRequest = "object",
+        *,
+        catalog: Path | None = None,
     ) -> dict[str, ArtCredit]:
-        """Credits already cached for these names, matched as `image` matches
-        them so a credit names only art that was shown; never a cache-wide
-        listing."""
+        """Credits already cached for the requested names or definition keys."""
         result: dict[str, ArtCredit] = {}
         if not self.enabled:
             return result
-        for name in names:
-            identity = printing(art_slug(name), request)
-            path = self.directory / f"{identity}.json"
-            if identity is None or not path.is_file():
+        lookups = {
+            target: target if request == "key" else art_slug(target)
+            for target in targets
+        }
+        matches = card_matches(lookups.values(), request, catalog, by_slug=True)
+        for target, lookup in lookups.items():
+            match = matches.get(lookup)
+            if match is None or match.printing is None:
+                continue
+            path = self.directory / f"{match.printing}.json"
+            if not path.is_file():
                 continue
             body = json.loads(path.read_text())
             if all(isinstance(body.get(key), str) for key in ArtCredit.__annotations__):
-                result[name] = ArtCredit(
+                result[target] = ArtCredit(
                     artist=body["artist"],
                     source=body["source"],
                     copyright=body["copyright"],

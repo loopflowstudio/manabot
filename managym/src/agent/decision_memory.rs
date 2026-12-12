@@ -389,7 +389,7 @@ fn snapshot(
         printed.name = view.name.clone();
         printed.power = Some(view.power);
         printed.toughness = Some(view.toughness);
-        printed.types = view.types.clone();
+        printed.types = view.types;
         printed.subtypes = view.subtypes.clone();
         printed.color_override = Some(view.colors.clone());
         printed.keywords = view.keywords;
@@ -404,7 +404,7 @@ fn snapshot(
         printed.activated_abilities = view
             .activated_abilities
             .iter()
-            .map(public_activation)
+            .map(|ability| public_activation(&ability.ability))
             .collect();
         if !tapped {
             for ability in &view.mana_abilities {
@@ -939,7 +939,9 @@ pub(crate) fn capture(
     let public = match action {
         Action::PlayLand { object, .. }
         | Action::CastSpell { object, .. }
-        | Action::ActivateCardAbility { object, .. } => {
+        | Action::ActivateCardAbility { object, .. }
+        // The suspended card is exiled face up (CR 702.62a).
+        | Action::Suspend { object, .. } => {
             choice
                 .references
                 .push(reference(game, *object, viewer, true));
@@ -1654,7 +1656,7 @@ mod tests {
         let mut scope = NameScope {
             start: 0,
             end: creature_type_names().len(),
-            filter: crate::cards::names::NameFilter::Any,
+            filter: crate::state::card::NameFilter::Any,
         };
         assert!(!scope.is_leaf());
         while !scope.is_leaf() {

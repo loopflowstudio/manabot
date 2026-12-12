@@ -1,6 +1,6 @@
 use crate::support::{
     game::{
-        clear_summoning_sickness, five_color_setup, inject_ability, move_to_hand,
+        clear_summoning_sickness, five_color_setup, inject_ability, move_to_hand, protection,
         response_priority_setup, until_end_of_turn, Scenario,
     },
     inspect::{card_of, permanent_of, tapped, zone_of},
@@ -10,6 +10,7 @@ use crate::support::{
     },
 };
 use managym::state::ability::Actor;
+use managym::state::card::SourceQuality;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -219,7 +220,7 @@ fn cr_603_2g_prevented_damage_does_not_trigger() {
             player_effect(
                 &mut s,
                 1,
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             );
         }
@@ -620,12 +621,12 @@ fn cr_603_10a_sacrifice_during_resolution_queues_the_departed_sources_trigger() 
     let victim = card_of(&s, ogre);
     let spell = move_to_hand(&mut s, "Unsummon");
     s.game_mut().state[spell].spell_effects = vec![Effect::OptionalPayment {
-        cost: PaymentCost::Sacrifice(SacrificeCost {
+        cost: Box::new(PaymentCost::Sacrifice(SacrificeCost {
             count: 1,
             predicate: CardPredicate::card_type(CardType::Artifact),
             another: false,
             attached_to_source: false,
-        }),
+        })),
         if_paid: vec![Effect::destroy(ObjectSelector::target(
             TargetSpec::creature(),
         ))],

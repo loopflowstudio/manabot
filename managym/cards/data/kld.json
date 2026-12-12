@@ -266,6 +266,76 @@
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn."
   },
   {
+    "key": "kld.inventors_fair",
+    "scryfall_id": "275471e3-ded1-40ac-91ef-369dce5764d9",
+    "name": "Inventors' Fair",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 3
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        },
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Artifact"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "At the beginning of your upkeep, if you control three or more artifacts, you gain 1 life.\n{T}: Add {C}.\n{4}, {T}, Sacrifice Inventors' Fair: Search your library for an artifact card, reveal it, put it into your hand, then shuffle. Activate only if you control three or more artifacts."
+  },
+  {
     "key": "kld.noxious_gearhulk",
     "scryfall_id": "9f86e5fe-8723-4494-b4cc-b7ac3a047bd1",
     "notes": ["Its last known toughness, only if it was destroyed."],
@@ -337,22 +407,19 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "DrawCards", "count": 1},
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": "CardsDrawnThisWay",
-                      "op": "Ge",
-                      "right": 1
-                    },
-                    "then": [{"effect": "Discard"}]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
               ]
             }
           ]

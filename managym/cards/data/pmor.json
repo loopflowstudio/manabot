@@ -1,0 +1,42 @@
+[
+  {
+    "key": "pmor.door_of_destinies",
+    "scryfall_id": "d4ab817e-11d4-4444-b9e1-322624501619",
+    "name": "Door of Destinies",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"source_relation": "ChosenSubtype"}
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+              "toughness": {"value": "Property", "of": "This", "property": {"Counters": "charge"}}
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "As this artifact enters, choose a creature type.\nWhenever you cast a spell of the chosen type, put a charge counter on this artifact.\nCreatures you control of the chosen type get +1/+1 for each charge counter on this artifact."
+  }
+]

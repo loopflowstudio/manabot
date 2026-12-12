@@ -393,13 +393,7 @@
       {
         "static": "CostModification",
         "subject": "This",
-        "change": {
-          "Reduce": {
-            "amount": {
-              "Generic": {"value": "Player", "who": "You", "quantity": "CreaturesAttackedThisTurn"}
-            }
-          }
-        }
+        "change": {"Reduce": {"amount": {"Generic": {"value": "AttackedThisTurn"}}}}
       }
     ],
     "text_box": "This spell costs {1} less to cast for each creature you attacked with this turn.\nWhen this creature enters, draw a card."

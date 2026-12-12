@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 import random
 import sys
-from typing import TYPE_CHECKING, Protocol, TypeAlias, runtime_checkable
+from typing import Protocol, TypeAlias, runtime_checkable
 import uuid
 
 import numpy as np
@@ -31,6 +31,8 @@ from numpy.typing import NDArray
 import managym
 from managym.bots import BotDecision
 from managym.search import (
+    DecisionFormat,
+    DecisionRows,
     SearchConfig,
     SearchError,
     search_decision,
@@ -38,9 +40,6 @@ from managym.search import (
     search_source_identity,
     search_unavailable,
 )
-
-if TYPE_CHECKING:
-    from managym._managym import _Scene
 
 JSONValue: TypeAlias = (
     None | bool | int | float | str | list["JSONValue"] | dict[str, "JSONValue"]
@@ -139,7 +138,8 @@ class PolicyView:
     # Ordered references cover every native choice. A proposal must echo binding.
     choices: tuple[str, ...]
     capture_json: str | None = None
-    _scene: _Scene | None = None
+    # The live decision, for a session whose layout is a `DecisionFormat`.
+    _decision: DecisionRows | None = None
 
 
 @dataclass(frozen=True)
@@ -177,9 +177,9 @@ class PolicySession(Protocol):
 
 @runtime_checkable
 class SearchPolicySession(PolicySession, Protocol):
-    def observation_layout(self) -> managym.ObservationLayout: ...
+    def observation_layout(self) -> managym.ObservationLayout | DecisionFormat: ...
     def evaluate(
-        self, batch: managym.ObservationBatch
+        self, batch: managym.ObservationBatch | DecisionRows
     ) -> tuple[NDArray[np.floating], NDArray[np.floating]]: ...
 
 
@@ -188,16 +188,35 @@ def encode_policy_observations(
     layout: managym.ObservationLayout,
     action_overflow: str = "error",
 ) -> managym.ObservationBatch:
-    """Encode complete offers, widening the action axis when a chooser needs it."""
-    count = max(len(obs.action_space.actions) for obs in observations)
-    if count > layout.limits.actions:
-        capacities = layout.limits.as_dict() | {"actions": count}
-        layout = managym.ObservationLayout(
-            limits=managym.ObservationLimits(**capacities),
-            focus_objects=layout.focus_objects,
-            policy_history=layout.policy_history,
-        )
+    """Encode complete offers, widening their row limits when a chooser needs it.
+
+    A complete offer is every legal action and the continuation relations those
+    actions join, so ``actions`` and ``relations`` widen. No other limit does.
+    """
+    actions = (len(obs.action_space.actions) for obs in observations)
+    relations = map(managym._managym._relation_count, observations)
+    layout = _widen_offer_limits(
+        layout, max(actions, default=0), max(relations, default=0)
+    )
     return managym.encode_observation_batch(observations, layout, action_overflow)
+
+
+def _widen_offer_limits(
+    layout: managym.ObservationLayout, actions: int, relations: int
+) -> managym.ObservationLayout:
+    """Return ``layout`` with room for at least this many actions and relations."""
+    capacities = layout.limits.as_dict()
+    widened = capacities | {
+        "actions": max(capacities["actions"], actions),
+        "relations": max(capacities["relations"], relations),
+    }
+    if widened == capacities:
+        return layout
+    return managym.ObservationLayout(
+        limits=managym.ObservationLimits(**widened),
+        focus_objects=layout.focus_objects,
+        policy_history=layout.policy_history,
+    )
 
 
 class Policy(Protocol):
@@ -703,11 +722,10 @@ class PolicyRunner:
         view = replace(
             self.view(obs), capture_json=env.capture_decision(self.seat, 0).to_json()
         )
-        card_frames = getattr(self.session, "_scene_card_frames", None)
-        if card_frames is not None:
-            from managym._managym import _scene
-
-            view = replace(view, _scene=_scene(env, card_frames=card_frames))
+        if isinstance(self.session, SearchPolicySession):
+            layout = self.session.observation_layout()
+            if isinstance(layout, DecisionFormat):
+                view = replace(view, _decision=layout.encode(env))
         decision = self.session.choose(view)
         if decision.binding != view.binding:
             raise ValueError("Policy returned a stale decision binding.")

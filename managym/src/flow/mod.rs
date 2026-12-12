@@ -46,6 +46,7 @@ pub mod stabilization;
 pub mod state_edit;
 pub mod statics;
 pub mod statistics;
+mod suspend;
 pub mod targeting;
 pub mod tick;
 pub mod trigger;

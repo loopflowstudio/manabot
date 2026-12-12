@@ -17,7 +17,7 @@
 
 use crate::{
     experience::PresentationRule,
-    flow::game::Game,
+    flow::{game::Game, resolution::TargetingSource},
     state::{
         ability::DamageKind,
         card::{
@@ -35,6 +35,13 @@ use crate::{
 fn is_skip(record: &ContinuousEffect, you: PlayerId, player: PlayerId, what: Skipped) -> bool {
     matches!(&record.modification, Modification::Replacement(effect)
         if effect.skips(you, player, what))
+}
+
+/// [`is_skip`] over whichever players hold `record`.
+fn held_skip(record: &ContinuousEffect, player: PlayerId, what: Skipped) -> bool {
+    (0..2)
+        .map(PlayerId)
+        .any(|you| record.affects_player(you) && is_skip(record, you, player, what))
 }
 
 impl Game {
@@ -71,13 +78,18 @@ impl Game {
         };
         let effect_source = source_object.or(source);
         let source_object = match duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
                     return;
                 };
                 if duration == EffectDuration::WhileYouControlSource
                     && permanent.controller != controller
                 {
+                    return;
+                }
+                if duration == EffectDuration::WhileSourceTapped && !permanent.tapped {
                     return;
                 }
                 source_object
@@ -115,7 +127,7 @@ impl Game {
         let keeps_player_source = matches!(
             modification,
             Modification::Replacement(_) | Modification::GrantStatic(_)
-        ) || modification.is_player_protection();
+        );
         self.push_effects(affected.into_iter().map(|affected| {
             if let Affected::Object(object) = affected {
                 if pt_delta.is_some() {
@@ -242,10 +254,15 @@ impl Game {
     /// has from its latest `HasAbilitiesOfSource` record (Koh). Callers that
     /// offer or fire those abilities check ability loss themselves.
     pub(crate) fn inherited_definition_id(&self, permanent_id: PermanentId) -> Option<CardDefId> {
-        self.effects_on(permanent_id)
-            .filter(|effect| effect.modification == Modification::HasAbilitiesOfSource)
-            .last()?
+        self.latest_inheritance(self.permanent_object(permanent_id)?)?
             .source
+    }
+
+    pub(super) fn latest_inheritance(&self, object: ObjectId) -> Option<&ContinuousEffect> {
+        self.state
+            .effects
+            .on(object)
+            .rfind(|record| record.modification == Modification::HasAbilitiesOfSource)
     }
 
     /// Records affecting a player, in timestamp order.
@@ -328,6 +345,12 @@ impl Game {
     /// CR 101.2, 122.6: whether counters can be put on this permanent.
     pub fn can_have_counters_put_on(&self, permanent_id: PermanentId) -> bool {
         !self.has_restriction(permanent_id, Restriction::CantHaveCountersPutOnIt)
+    }
+
+    /// CR 101.2, 701.21a: whether this permanent can be sacrificed, whether
+    /// to pay a cost or because something says to.
+    pub fn can_be_sacrificed(&self, permanent_id: PermanentId) -> bool {
+        !self.has_restriction(permanent_id, Restriction::CantBeSacrificed)
     }
 
     /// "Its activated abilities can't be activated this turn", mana
@@ -463,13 +486,33 @@ impl Game {
         })
     }
 
+    /// How many of `player`'s next turns records skip (CR 614.10a).
+    pub(super) fn turn_skip_records(&self, player: PlayerId) -> u32 {
+        (0..2)
+            .map(PlayerId)
+            .map(|you| {
+                self.player_effects(you)
+                    .filter(|record| is_skip(record, you, player, Skipped::Turn))
+                    .count() as u32
+            })
+            .sum()
+    }
+
+    /// End one record for each turn `player` skipped, oldest first.
+    pub(super) fn spend_turn_skips(&mut self, player: PlayerId, mut spent: u32) {
+        if spent == 0 {
+            return;
+        }
+        self.state.effects.retain(|record| {
+            let spends = spent > 0 && held_skip(record, player, Skipped::Turn);
+            spent -= u32::from(spends);
+            !spends
+        });
+    }
+
     /// The turn `player` skipped combat in is over, so its records end.
     pub(crate) fn end_skipped_combat_phases(&mut self, player: PlayerId) {
-        self.end_effects(|record| {
-            (0..2).map(PlayerId).any(|you| {
-                record.affects_player(you) && is_skip(record, you, player, Skipped::CombatPhases)
-            })
-        });
+        self.end_effects(|record| held_skip(record, player, Skipped::CombatPhases));
     }
 
     /// Whether `player`'s life total can't change (CR 119.7).
@@ -478,21 +521,60 @@ impl Game {
             .any(|effect| effect.modification == Modification::LifeTotalCantChange)
     }
 
-    /// Whether `player` is protected from a source `source_controller`
-    /// controls (CR 702.16j-k): from everything, or from their opponents.
-    pub(crate) fn player_protected_from(
-        &self,
-        player: PlayerId,
-        source_controller: Option<PlayerId>,
-    ) -> bool {
-        let protects = |modification: &Modification| {
-            modification.protects_player_from(player, source_controller)
+    /// Whether `player` has protection from `source` (CR 702.16b, 702.16j-k).
+    pub(crate) fn player_protected_from(&self, player: PlayerId, source: &TargetingSource) -> bool {
+        let protects = |modification: &Modification| match modification {
+            Modification::GrantStatic(ability) => source.is_warded_off_by(ability, player),
+            _ => false,
         };
         self.player_effects(player)
             .any(|effect| protects(&effect.modification))
             || self.layer_board().player_modifications[player.0]
                 .iter()
                 .any(|rule| protects(&rule.modification) && rule.applies(self))
+    }
+
+    /// The protection functioning statics give `player` now, as the effects
+    /// an observation lists beside the records on that player. A static's
+    /// effect has no duration of its own (CR 611.3a), so each is `Indefinite`
+    /// with its source's timestamp (CR 613.7a).
+    ///
+    /// Only protection projects. Other player rules are observed as flags or
+    /// not at all, and listing them would add shared-effect policy inputs for
+    /// cards in current training decks.
+    pub(crate) fn static_player_protections(&self, player: PlayerId) -> Vec<ContinuousEffect> {
+        let is_protection = |modification: &Modification| {
+            matches!(modification, Modification::GrantStatic(ability)
+                if matches!(**ability, StaticAbility::Protection(_)))
+        };
+        // A condition can read the board again while counting other permanents.
+        let board = self.layer_board();
+        board.player_modifications[player.0]
+            .iter()
+            .filter(|rule| is_protection(&rule.modification) && rule.applies(self))
+            .map(|rule| ContinuousEffect {
+                timestamp: match self.lookup_current_permanent(rule.source) {
+                    Ok(id) => self.live_permanent(id).timestamp,
+                    Err(_) => Timestamp::entered_at(self.state[rule.source].id),
+                },
+                source: self.observed_source_definition(rule.source),
+                controller: rule.controller,
+                affected: Affected::Player(player),
+                modification: rule.modification.clone(),
+                duration: EffectDuration::Indefinite,
+                source_object: Some(rule.source),
+            })
+            .collect()
+    }
+
+    /// Whether a granted "hexproof from [quality]" shields `player` from
+    /// this source (CR 702.11d). The caller asks only for opponents' sources.
+    pub(super) fn player_hexproof_from(&self, player: PlayerId, source: &TargetingSource) -> bool {
+        self.player_effects(player).any(|effect| {
+            matches!(&effect.modification, Modification::GrantStatic(ability)
+                if matches!(**ability, StaticAbility::HexproofFrom(quality)
+                    if source.matches(quality)))
+        })
     }
 
     pub fn player_has(&self, player: PlayerId, modification: &Modification) -> bool {
@@ -567,7 +649,9 @@ impl Game {
         // CR 702.26f: a "for as long as" duration can't see a phased-out
         // object. The duration ends rather than resuming at phase-in.
         self.end_effects(|effect| match effect.duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
             EffectDuration::WhileAffectedHasCounter(_) => {
@@ -618,12 +702,30 @@ impl Game {
         set
     }
 
+    /// CR 702.26, 101.2: a phased-in permanent says permanents can't phase in.
+    /// Only asked while something is phased out.
+    fn phasing_in_is_prevented(&self) -> bool {
+        if !self.may_have_restriction(Restriction::CantPhaseIn) {
+            return false;
+        }
+        self.state
+            .permanents
+            .iter()
+            .enumerate()
+            .any(|(slot, permanent)| {
+                permanent
+                    .as_ref()
+                    .is_some_and(|permanent| !permanent.phased_out)
+                    && self.has_restriction(PermanentId(slot), Restriction::CantPhaseIn)
+            })
+    }
+
     /// CR 702.26a: as `player`'s untap step begins, the permanents they
     /// control that phased out directly phase in, and with each one
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self.state.any_phased_out() {
+        if !self.state.any_phased_out() || self.phasing_in_is_prevented() {
             return;
         }
         let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self
@@ -756,6 +858,7 @@ impl Game {
                     effect.duration,
                     EffectDuration::WhileYouControlSource
                         | EffectDuration::WhileSourceOnBattlefield
+                        | EffectDuration::WhileSourceTapped
                 ) && effect.source_object == Some(object))
         });
     }
@@ -768,9 +871,11 @@ impl Game {
         controller: PlayerId,
     ) {
         self.end_effects(|effect| {
-            effect.duration == EffectDuration::WhileYouControlSource
-                && effect.source_object == Some(object)
-                && effect.controller != controller
+            effect.controller != controller
+                && ((effect.duration == EffectDuration::WhileYouControlSource
+                    && effect.source_object == Some(object))
+                    || (effect.duration == EffectDuration::WhileYouControlAffected
+                        && effect.affects_object(object)))
         });
     }
 

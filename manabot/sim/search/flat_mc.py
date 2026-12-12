@@ -26,18 +26,17 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, shared_space
 from manabot.infra.confidence import wilson_interval
 from manabot.infra.config import (
     MatchConfig,
     RewardConfig,
 )
-from manabot.policy.game_input import PolicySpace, require_search_space
+from manabot.policy.game_input import PolicySpace, game_input, require_v11_space
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.player import ModelPlayer, SceneDecisionPolicy
 from manabot.sim.search.runtime import DEFAULT_MAX_PLAYOUT_STEPS, SearchStats
-from manabot.verify.games import INTERACTIVE_DECK, winner_from_info_or_obs
+from manabot.verify.games import INTERACTIVE_DECK
 import managym
 from managym.decision import Command, DecisionFrame
 
@@ -269,7 +268,6 @@ def make_player(
         if str(spec.get("device", "cpu")) != "cpu":
             raise ValueError("agent_puct inference is CPU-only")
         agent, obs_space = backend.load_policy(spec["checkpoint"])
-        require_search_space(obs_space)
         return (
             DeterminizedPuctPlayer(
                 int(spec["sims"]),
@@ -291,7 +289,7 @@ def make_player(
         from manabot.sim.rollout import BatchedSampler, PolicyRolloutMCPlayer
 
         agent, obs_space = backend.load_policy(spec["checkpoint"])
-        require_search_space(obs_space)
+        require_v11_space(obs_space)
         sampler = BatchedSampler(
             agent,
             epsilon=float(spec.get("epsilon", 0.1)),
@@ -492,11 +490,9 @@ def play_games(
         villain_spec, seed=seed * 2 + 2, backend=backend
     )
     spaces = [
-        require_search_space(space)
-        for space in (hero_obs_space, villain_obs_space)
-        if space is not None
+        space for space in (hero_obs_space, villain_obs_space) if space is not None
     ]
-    obs_space = shared_space(*spaces, seat_mana=False) if spaces else ObservationSpace()
+    obs_space = game_input(*spaces, seat_mana=False)
 
     match = Match(
         MatchConfig(
@@ -615,7 +611,7 @@ def play_games(
             finish_game = getattr(player, "finish_game", None)
             if finish_game is not None:
                 finish_game(game_index=game_index, seed=seed + game_index)
-        winner = winner_from_info_or_obs(info, env.last_raw_obs)
+        winner = info.get("winner_index")
         records.append(
             GameRecord(
                 game_index=game_index,

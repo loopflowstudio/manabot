@@ -70,6 +70,8 @@ jobs:
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@v2
@@ -87,10 +89,13 @@ jobs:
         with:
           enable-cache: false
 
-      # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Check Rust formatting
         run: cargo fmt --manifest-path managym/Cargo.toml --all -- --check
 
+      - name: Check Rust clippy
+        run: cargo clippy --manifest-path managym/Cargo.toml --workspace --all-targets
+
+      # Run every test of every binary, retaining the ci profile's timeouts.
       - name: Rust tests
         id: rust-tests
         run: uv run --no-project python scripts/verify_plan.py rust-suite
@@ -343,6 +348,8 @@ jobs:
         working-directory: academy/ui
         run: |
           npm ci
+          # Chromium uses Ubuntu packages and does not need the runner's Microsoft feed.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.{list,sources}
           npx playwright install --with-deps chromium
 
       - name: Focused UI checks and browser interactions

@@ -1,5 +1,6 @@
 //! Beorn's real combat trigger composes with Kellan's independently resolved upgrades.
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect};
 use managym::state::permission::PlayCost;
 
@@ -1119,7 +1120,7 @@ fn flameshape_cards_are_hidden_and_locked_without_a_wizard() {
     let wizard = permanent_named(&s, "Gandalf, Goblins' Bane");
     let object = s.game().state.permanents[wizard].as_ref().unwrap().object;
     let mut response = s.clone();
-    assert_eq!(top_spell(&response).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&response).cast_from, Some(ZoneType::Exile));
     move_card(&mut response, object, ZoneType::Graveyard);
     assert_eq!(
         zone_of(&response, now(&response, strike)),
@@ -3118,7 +3119,7 @@ fn old_fat_spider_draws_once_above_a_spell_that_targets_it_twice() {
     else {
         panic!("expected exactly one Spider trigger above the spell");
     };
-    assert_eq!(spell.targets, [target, target]);
+    assert_eq!(spell.answers.chosen, [target, target]);
     assert_eq!(draw.controller, PlayerId(1));
     let spell = spell.object;
 
@@ -4570,7 +4571,10 @@ fn the_eagles_are_coming_adds_kicker_once_before_applying_the_discount() {
             assert!(s.choose_target(Target::Permanent(other)));
         }
         assert_eq!(top_spell(&s).kicked, kicked);
-        assert_eq!(top_spell(&s).targets.len(), if kicked { 2 } else { 1 });
+        assert_eq!(
+            top_spell(&s).answers.chosen.len(),
+            if kicked { 2 } else { 1 }
+        );
         assert_cast_price(&s, spent, 2);
     }
 }
@@ -4742,7 +4746,7 @@ fn gandalf_spark_starter_divided_damage_and_illegal_target() {
     enter_until_decision(&mut s, "Gandalf, Spark Starter");
     let root = s.snapshot();
     let divisions = |s: &crate::support::game::Scenario| match s.game().state.stack_objects.last() {
-        Some(StackObject::TriggeredAbility(trigger)) => trigger.target_divisions.clone(),
+        Some(StackObject::TriggeredAbility(trigger)) => trigger.answers.divisions.clone(),
         other => panic!("expected Gandalf's trigger, found {other:?}"),
     };
 
@@ -8537,7 +8541,7 @@ fn bilbos_gambit_gift_order_uncounterable_return_and_prohibition() {
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         let spell = crate::support::inspect::top_spell(&s);
         assert_eq!(spell.kicked, promise, "one optional additional cost");
-        assert_eq!(spell.targets, [Target::StackSpell(ogre)]);
+        assert_eq!(spell.answers.chosen, [Target::StackSpell(ogre)]);
         for player in [0, 1] {
             assert!(s
                 .battlefield_permanents_named(player, "Treasure Token")
@@ -8692,7 +8696,7 @@ fn bilbos_gambit_copied_by_opponent_gives_to_the_original_recipient() {
     let copy = top_spell(&s);
     assert_ne!(copy.object, original);
     assert_eq!(copy.controller, PlayerId(1));
-    assert_eq!(copy.targets, [Target::StackSpell(ogre_spell)]);
+    assert_eq!(copy.answers.chosen, [Target::StackSpell(ogre_spell)]);
     resolve_top(&mut s);
     assert_eq!(top_spell(&s).object, original, "only the copy resolved");
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
@@ -8888,7 +8892,7 @@ fn inside_information_disallows_cleave_but_keeps_mandatory_additional_costs() {
     ]);
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     let hand_fugue = move_from_library(&mut s, 0, "Dread Fugue", ZoneType::Hand);
-    assert!(cast_profiles(&mut s, hand_fugue).contains(&SpellProfile::Cleaved));
+    assert!(cast_profiles(&mut s, hand_fugue).contains(&SpellProfile::Swapped(TextSwap::Cleave)));
     let top = pin_library_top(&mut s, 1, &["Stir Up Trouble", "Dread Fugue"]);
     cast(&mut s, "Inside Information");
     choose_mode(&mut s, 2);
@@ -8907,7 +8911,7 @@ fn inside_information_disallows_cleave_but_keeps_mandatory_additional_costs() {
     assert!(s.choose_target(Target::Permanent(giant)));
     let payment = card_of(&s, ogre);
     select_card(&mut s, payment);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_cast_price(&s, "", 1);
     s.assert_life(0, 19);
     assert!(s.game().state.permanents[ogre].is_none());
@@ -11390,6 +11394,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     by: Actor::You,
                     spell: None,
                     players: false,
+                    spells: false,
                     abilities_only: false,
                 }),
             },

@@ -236,17 +236,15 @@ shows ordinary setup; run the command again to create a new launch.
 ```bash
 uv run --no-project managym academy replay games.jsonl
 uv run --no-project managym academy replay .runs/demo/games --game 3
+uv run --no-project managym academy replay Player.log --game 0
+uv run --no-project managym academy replay duke-steuer-g5.log --cards cards.json
 uv run --no-project managym academy replay <recording-id>
 ```
 
-The first command opens a file of recorded games; the second opens one game
-from a directory of them, here a training run's; the third reopens a game
-already in **History** (`/games`), by the id shown there. All land in **Replay**, ready to
-step from the first recorded choice or resume a saved position
-([replay controls](#inspect-a-replay)). The heading says which kind of game
-it is: **Training game**, one the training loop itself
-played, **Evaluation game**, one played afterwards to measure policies, or
-**Recorded game** for a record that says neither.
+Pass a game file, a training run's games directory, or the recording id shown
+in **History**. **Replay** opens at the first position or resumes a saved one.
+The heading identifies the source as **Training game**, **Evaluation game** or
+**MTG Arena log**. Other imports use **Recorded game**. [Replay controls](#inspect-a-replay)
 
 Games managym recorded with forced-decision skipping enabled open with only
 `managym` installed. That includes your own loop's
@@ -294,16 +292,16 @@ finished.
 
 Any recording id in this `traces_dir` opens in any browser that can reach the
 server, finished or unfinished, with no credential. Opened game files are saved
-in `traces_dir` and open at `/replay?trace=<id>`. A file holds the deal seed
-and so both players' hidden cards; share it as you would share both hands. The
-viewer still shows each seat only what it could see, and the file's run labels
-and build identities stay on the server.
+in `traces_dir` and open at `/replay?trace=<id>`. A managym game record
+holds the deal seed and so both players' hidden cards. Share it as you would
+share both hands. The viewer still shows each seat only what it could see,
+and the file's run labels and build identities stay on the server.
 
-`.json`, `.jsonl` and gzipped files are accepted, and a directory stands for
-the games in all its files. `--game` takes either the game's zero-based
-position (the order **Recorded game** lists in the browser) or the first
-characters of its digest. A position takes precedence when both fit. A file
-with one game needs no `--game`. Leave it off to see what is there:
+Replay accepts `.json`, `.jsonl`, `.log` and gzipped files. For a directory,
+it reads the `*.jsonl` files in filename order. `--game` takes either the game's
+zero-based position (the order **Recorded game** lists in the browser) or the
+first characters of its digest. A position takes precedence when both fit. A
+file with one game needs no `--game`. Leave it off to see what is there:
 
 ```text
 ACADEMY_PLAY_ERROR {"code": "replay.ambiguous", "message": ".runs/demo/games holds 40 games; select one by index or digest."}
@@ -325,6 +323,11 @@ names the managym version, card digest, and engine digest that recorded it and
 the ones running, so you know which build opens it. A record whose two players
 had different decklist disclosure, or that was played without skipping forced
 decisions, is refused with the reason.
+
+For MTG Arena logs, Replay shows the positions the log recorded. It can show
+cards outside the engine's catalog. The CLI looks for `cards.json` beside the
+log and in its parent directories. Use `--cards` to select another table.
+[Supported logs, card tables and recorded views](arena-export.md#watching-arena-logs-in-academy)
 
 Files written by earlier releases still open: an evaluation's command trace
 (`traces/<cell-id>.commands.jsonl.gz`), an exported training game, and a
@@ -378,10 +381,12 @@ with serve(port=0) as academy:
   that provider discover a run root. Sources belong to this server; no environment
   variables are rewritten. Each installed provider also discovers its ambient
   configuration once at server start, even when explicit sources are supplied.
-- `academy.replay(source, game=None)` takes a `Path` to a game file or a
-  directory of them with the same `game` selection as the command line, or a
-  recording id as `str`. An integer `game` selects only a position; strings
-  can also select a digest prefix.
+- `academy.replay(source, game=None, cards=None)` takes a `Path` to a game
+  file, an MTG Arena `.log`/`.log.gz`, or a directory of game files with the
+  same `game` selection as the command line, or a recording id as `str`. Pass
+  `cards` as a `Path` to a `cards.json` table when opening an Arena log that
+  needs one outside automatic discovery. An integer `game` selects only a
+  position; strings can also select a digest prefix.
 - `launch.read_games(path)` lists the games of a file or directory as
   `RecordedGame` values (`index`, `seed`, `stream`, `players`,
   `decisions`, `ended`, `digest`), for choosing one in code.
@@ -653,8 +658,9 @@ it, and turning on [Open hands](#open-hands-while-you-play) glides their actual
 cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on), active player-level effects (such as `Next creature has flash`
-and `Can't power up`, also read in the plate's accessible label), and floating
+hands is on), active player-level effects (such as `Next creature has flash`,
+`Can't power up`, or `Protection from each opponent` from Absolute Virtue, also
+read in the plate's accessible label), and floating
 mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
@@ -690,11 +696,13 @@ narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
 `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
-the effective battlefield keywords and keyword abilities it has now (evergreen
-keywords plus `Prowess`, `Ward`, and active `Firebending N`; anything granted
-by an effect or another permanent is edged in green). Coloured mana symbols draw
+the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
+`Ward`, active `Firebending N`, and — on a permanent that has lost its base
+abilities — any surviving activated abilities; anything granted by an effect or
+another permanent is edged in green). Coloured mana symbols draw
 their mana icons, tap and untap draw their arrows, generic and hybrid draw
-circular pips, and colourless draws ◇. A tapped permanent turns a quarter onto its side,
+circular pips, and colourless draws ◇ (including inside ability chips such as
+`Ward {2}` and `{T}: Add {R}`). A tapped permanent turns a quarter onto its side,
 in room its row keeps for it so it never covers a neighbour; its name bar stays
 across the top.
 
@@ -706,14 +714,22 @@ displays `Firebending 2` only while a Lesson is in your graveyard; **Mai,
 Jaded Edge** shows `Prowess`, and an Ally beside **Sokka, Tenacious Tactician**
 shows green-edged `Prowess` alongside granted `Menace`; printed and granted
 Ward show their cost (`Ward {2}`, `Ward—Pay 7 life`, `Ward—Discard a card`);
+a nonbasic land such as **Dark Depths** under **Magus of the Moon** shows
+`Lost base abilities` beside a green-edged `{T}: Add {R}` chip sourced to
+**Magus of the Moon**, and a permanent enchanted by **Imprisoned in the Moon**
+shows `Lost base abilities` beside `{T}: Add {C}` sourced to **Imprisoned in
+the Moon** (if both apply, only `{T}: Add {C}` remains), whereas a stripped
+permanent with no surviving abilities shows `No abilities` and a basic
+**Forest** carries no extra chip;
 and **Ty Lee, Chi Blocker** shows `Prowess` on the board while leaving `Flash`
-to the inspection. Permanents with different effective abilities or status
-never share a pile, so a vanilla 1/1 Soldier token stays separate from a
-Firebending 1 Soldier token. Attacking and blocking do not take chip space: an
+to the inspection. Permanents with different definitions, effective abilities,
+or status never share a pile, so a vanilla 1/1 Soldier token stays separate
+from a Firebending 1 Soldier token, and a white prowess Monk Token stays
+separate from a red one. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
 tapped lies just past the quarter, a vigilant one stays upright), and a blocker
 is joined to its attacker by a line. Chips are placed whole and never clipped
-mid-word. A narrow card can show `Firebend 2` or `Ward`. Hover the chip or
+mid-word. A narrow card can show `Firebend 2`, `Ward` or `Add {R}`. Hover the chip or
 inspect the card for the full ability and Ward cost. Chips use the space beside
 power/toughness when available. Hover a trailing `+N` for the hidden badges.
 The inspection and the card’s accessible name include every badge. On a short
@@ -734,11 +750,13 @@ rail's moves and legal choices are set in Spectral; everything else is in Work
 Sans. The top bar shows the connection only when it has a problem.
 
 Rest the pointer on a card for a moment, or focus it with the keyboard, to
-inspect it: its rules text, type line and cost, effective keywords and keyword
+inspect it: its rules text, type line and cost, effective keywords, keyword
 abilities (including `Flash`, and `Defender · can attack anyway` when Defender
-is overridden) with why it has each (printed, the effect that granted it with
-source and duration, the counter for a keyword counter such as a double strike
-counter, or the permanent granting the ability, such as Sokka), where its power and toughness come from (printed or set,
+is overridden), and any surviving activated abilities after ability loss, each
+with why it has it (printed, the effect that granted it with source and
+duration, the counter for a keyword counter such as a double strike counter, or
+the permanent granting the ability, such as Sokka or Magus of the Moon), where
+its power and toughness come from (printed or set,
 counters, each effect by its source and duration, and whatever those do not
 explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
@@ -746,10 +764,14 @@ effects with their provenance — deduplicating static and continuous `MinBlocke
 rules with the same threshold — permanent status and designations such as
 `Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, power-up
 activations, and ability loss). For example, a creature
-enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. Older recordings without
+enchanted by Watery Grasp reads “Doesn’t untap · Watery Grasp”. A recorded draw appears as
+`Drawn this turn` in inspection and in the card’s accessible name. Revealing
+a hand with Duress shows the cards’ identities while keeping draw history
+private. Older recordings without
 extended permanent details still render plain `Defender`, effective keywords,
 recorded effect statuses (including legacy `Harnessed`, `Suspected`, and
-`ClassLevel` records with their provenance) and granted Firebending. The
+`ClassLevel` records with their provenance) and granted Firebending, and omit
+`remaining_activated_abilities`. The
 inspection floats beside the card and closes when the pointer leaves, when you
 click or when the game moves on; a card you just clicked does not reopen it
 until the pointer leaves and returns; **Pin the card preview** in Settings keeps it in a pane in the left sidebar
@@ -1351,8 +1373,9 @@ indented under a line are what followed from it: damage, deaths, destruction,
 exile, token creation, power/toughness changes, control changes (and their
 cleanup return), counters, triggers reaching the stack, abilities resolving or
 being countered, cards drawn, discarded, revealed or sacrificed, a library
-searched, a scry or surveil, life gained or lost other than by damage, a player
-losing. An
+searched, a scry or surveil, an optional mill skipped for a short library
+("You couldn't mill 2 cards · not enough cards in library"), life gained or lost
+other than by damage, a player losing. An
 ability names its targets as a spell does. A fact about a card you may not
 see names it by role ("a card", "a permanent"). Tapping for mana is never a line.
 
@@ -1491,11 +1514,21 @@ happened.
 
 ### Card art
 
-Cards on the board, in replays and in the deck browser show their Scryfall
-art. There is nothing to run first: the first time a card is shown, the
-Academy server fetches its image and artist credit from Scryfall, saves them
-and serves them to the browser itself. Later views, and later launches, read
-the saved copy. The browser never contacts Scryfall.
+Cards, tokens and copies on the board, in replays and in the deck browser show
+their Scryfall art and printed frame details. There is nothing to run first:
+the first time an object is shown, the Academy server fetches its image and
+artist credit from Scryfall, saves them and serves them to the browser itself.
+Later views, and later launches, read the saved copy. The browser never
+contacts Scryfall.
+
+Face-up objects on the board, in hands, on the stack and in zones resolve art
+and printed frame color, type line, keywords and power/toughness by their
+catalog definition rather than display name alone. Distinct definitions that
+share a name — such as a white prowess Monk Token and a red prowess Monk Token,
+the different Beast Tokens, or a card and token both named Ajani's Pridemate —
+each show their own Scryfall art and colored frame. A copy whose own name
+replaces the copied card's name keeps art for its own name while showing the
+copied definition's printed face.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -1508,27 +1541,33 @@ ACADEMY_CARD_ART=off uv run --no-project managym academy
 
 A card is drawn with Academy's own procedural treatment until its image
 arrives, and keeps it when there is none: with art off, without a network
-connection, and for the few objects that have no printing (back faces and one
-token). A failed fetch is tried again after ten minutes. The first view of a
-new deck is therefore slower than later ones; requests to Scryfall are spaced
-100 ms apart.
+connection, on face-down permanents, for the few objects that have no printing
+(back faces and unprinted tokens), for ambiguous names in older recordings
+without definition keys, and for ambiguous history entries without a shared
+live definition. A failed fetch is tried again after ten minutes. The first
+view of a new deck is therefore slower than later ones; requests to Scryfall
+are spaced 100 ms apart.
 
-Art is requested only for cards your view already shows. An opponent's closed
-decklist causes no request, so the cache and its timing say nothing about
-cards you have not seen.
+Art is requested only for face-up objects and cards your view already shows.
+Face-down permanents and an opponent's closed decklist cause no request, so the
+cache and its timing say nothing about cards you have not seen.
 
 **Card art credits** in the Board's **Settings → View** and on the setup screen
-lists the artist, source and copyright of every image shown so far. The package
-itself contains no card images, and deleting the cache directory is safe.
+lists the artist and source, with separate credits for distinct printings even
+when two tokens share a display name. The package itself contains no card
+images, and deleting the cache directory is safe.
 
 ### Inspect a replay
 
 A recording opens on the same board as live play, read-only. Open **History**
 (`/games`), choose a game, and press **Replay** (`/replay?trace=<id>`). Human
-games (finished or unfinished), watched bot games, and imported training or
-evaluation games all use these controls. At the end of a game you played,
-**Review this game** on the result card opens it from the first position. Bare
-`/replay` redirects to `/games`.
+games (finished or unfinished), watched bot games, imported training or
+evaluation games, and MTG Arena logs all use these controls. Expand **Open a
+recorded game file** in **History** to open a `.json`, `.jsonl`, `.log`, or
+`.gz` file. For an Arena log, select `cards.json` when needed and click
+**Open Arena log**. At the end of a game you played, **Review this game** on the
+result card opens it from the first position. Bare `/replay` redirects to
+`/games`.
 
 Every game you start is recorded as you play. **History** (`/games`) lists
 every game in `traces_dir`, newest first, with search, **Open a recorded game
@@ -1615,7 +1654,10 @@ policy inputs.
 **Show both hands** starts checked in Watch and imported games unless
 `view=acting` or a saved preference turns it off. Unchecking it switches to the
 acting view, showing only what the acting seat could see — with the other
-seat's hidden cards drawn as backs and any rules-revealed cards face-up. Older
+seat's hidden cards drawn as backs and any rules-revealed cards face-up. A
+single-viewer MTG Arena log stays oriented to the seat that recorded it and
+hides **Show both hands**; a broadcast Arena log with both hands defaults to
+Seat 1 at the bottom and shows the toggle. Older
 Watch recordings saved before final opponent hands were captured fall back to
 the acting view at the last position and hide the checkbox there. For a game
 you played, **Show both hands** appears only once the game finishes
@@ -1655,7 +1697,10 @@ choice **its choice**. An estimate after an option reads the policy at the
 next decision: your own when you choose next, otherwise the opponent's in a
 world re-dealt from what you knew, never the real hidden cards. With closed
 decklists nothing can be re-dealt, so options after which the opponent
-chooses have no estimate.
+chooses have no estimate. Likewise, if choosing an option would push the board
+past a fixed-capacity policy's observation limit (such as resolving a token
+trigger past a legacy checkpoint's permanent cap), that option alone omits its
+after-choice estimate while the decision and its other options still read.
 
 Each of your moves in the rail reads **same** when you chose as the policy
 would and **differs** otherwise, with a small track of the two estimates on
@@ -1678,16 +1723,18 @@ Differs · 62% on its first choice, 8% on yours** or **Its expected score moved
 48 → 71 by your next decision**. A reading that barely moves, as an untrained
 policy's does, has none.
 
-**See its line**, at any analysed decision of a played game (finished or
-unfinished), plays the policy's first choice there and carries on: the policy's
-first choice at each of your decisions and your opponent's own choice at theirs,
-to the end of the next turn or the end of the game. The board shows each move
-from your seat; **Previous** and **Next**, or the arrow keys, step through it,
-and **Return to the game**, or Escape, goes back to the decision. The line is
-one play-out of the real game's cards, not a forecast, and nothing about it is
-saved. Your opponent's moves are named once the game is over; in an unfinished
-or stopped game they read **Opponent's move**. Priority passes fold into the
-move before them.
+**See its line**, at any decision the policy read (finished or unfinished),
+plays the policy's first choice there and carries on: the policy's first choice
+at each of your decisions and your opponent's own choice at theirs, to the end
+of the next turn, the end of the game, its length limit, or **until the board
+exceeded policy capacity** (keeping every move played up to that point). Decisions
+the policy could not read do not offer **See its line**. The board shows each
+move from your seat; **Previous** and **Next**, or the arrow keys, step through
+it, and **Return to the game**, or Escape, goes back to the decision. The line
+is one play-out of the real game's cards, not a forecast, and nothing about it
+is saved. Your opponent's moves are named once the game is over; in an
+unfinished or stopped game they read **Opponent's move**. Priority passes fold
+into the move before them.
 
 **Play on from here**, at any of your deliberate decisions of any saved played
 game (finished or unfinished, including after a server restart), opens Play
@@ -1708,11 +1755,16 @@ are read-only in Replay and cannot be forked with **Play on from here**.
 run is saved beside the game, and **Shown** switches between them. Analyses
 are never part of the game's recording or its exports.
 
+Legacy checkpoints can read up to 96 permanents per player. Scene policies
+have no permanent cap. On an unread decision, Replay shows **Board beyond
+Reader's capacity here** and omits the **same** or **differs** mark.
+
 | You see | Why | What to do |
 |---|---|---|
 | **No analysis yet · Analyse with… in Settings** | Your opponent was Random, Passive, Heuristic or Search, and the recommended policy cannot read these decks, or the game is unfinished. | Choose a policy under **Analyse with…** (or click **Analyse**). |
 | **No analysis: no registered policy can read this game** | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again**. |
+| **Read 74 of 81 decisions (7 beyond this policy's board capacity)** | Those boards exceeded a stateless policy's fixed observation limit (for example, a legacy checkpoint on a wide token board). They are kept as unread; later in-capacity decisions still read. | Read the rest of the game as usual, or run **Analyse with…** with a Scene policy. |
+| **Analysis stopped after 12 of 81 decisions**, with a reason | The policy failed there, a recurrent policy hit its board capacity, the game stopped replaying as recorded, or Academy restarted. Earlier decisions keep their readings. | **Analyse again** (or choose a stateless or Scene policy if capacity was reached). |
 | A line naming another build | A deck card is missing, a referenced card or rules behavior changed, or a digest-less game came from another card set and cannot be replayed here. | Open it with that build. |
 
 A policy with Search is not offered: Search plays out from the real hidden
@@ -1754,7 +1806,8 @@ their marks. A game you play without it saves exactly as before.
 | You see | Why | What to do |
 |---|---|---|
 | **No registered policy can read this game** under the switch | This server has no trained policy for these decks. | [Register a policy](#trained-opponents-and-other-bots), then restart Academy. |
-| A reason under the switch, and no probabilities | The policy failed, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again. |
+| **Board beyond Reader's capacity here**, with no probabilities | This board exceeded a stateless policy's fixed observation limit. Your game goes on, and this choice is not marked **analysis shown**. | Keep playing (readings resume once the board fits again), or pick a Scene policy in **Read by**. |
+| A reason under the switch, and no probabilities | The policy failed, a recurrent policy hit its board capacity, or the game could not be replayed here. Your game goes on. | Turn the switch off and on to start again, or switch to a Scene policy if capacity was reached. |
 
 #### Open hands while you play
 
@@ -1981,9 +2034,19 @@ uv run --no-project managym academy --policy challenger.json watch \
     --player challenger --player random
 ```
 
-The Manabot provider also opens private Scene `.safetensors` checkpoints in
-Play and Watch. A Scene policy scores every offered action in Academy. Its
-catalog entry shows that search is unavailable.
+The Manabot provider also opens private Scene `.safetensors` checkpoints
+(both `card_frames` layouts and `transformer`, `gru`, and `separate-gru`
+program encoders)
+in Play, Watch, Search, and Analysis on Torch and, on Apple Silicon, MLX. A
+Scene policy scores every offered action without truncation across live
+decisions and search rollouts. Loadable Scene checkpoints advertise
+`supports_search=True`; one that declares belief inputs or a `value_semantic`
+other than `signed_outcome` does not load.
+
+```bash
+uv run --no-project managym academy --policy scene.json play \
+    --opponent scene --search '{"rollouts":64,"depth":12}'
+```
 
 `opponents` lists the status of built-in, discovered, and explicitly registered
 policies without starting Academy. Add `--json` for the full catalog or
@@ -2101,10 +2164,14 @@ priority stops does not. The retry checks the match and revision. Other search
 failures report their reason without substituting another policy.
 
 Search requires open decklists, complete legal-action probabilities, a compatible
-signed-outcome or W/D/L value evaluator, and a batched `ObservationBatch`
-evaluator (`observation_layout()` and `evaluate(batch)`). Evaluation must depend
-on the current view alone. Recurrent and action-only policies still play and
-Watch, with search unavailable and a reason. Qwen v1 does not support search.
+signed-outcome or W/D/L value evaluator, and a batched current-view evaluator
+(`observation_layout()` returning a `managym.ObservationLayout` or
+`managym.search.DecisionFormat`, and `evaluate(batch)` accepting the matching
+`managym.ObservationBatch` or `DecisionRows`). Evaluation must depend
+on the current view alone. Scene checkpoints read complete legal offers at every
+ply. Recurrent, belief-input, non-`signed_outcome`, and
+action-only policies still play and Watch, with search unavailable and a reason.
+Qwen v1 does not support search.
 No missing capability is replaced by a synthetic distribution, terminal rollout,
 or raw-policy fallback. The locked `./scripts/play` environment includes MLX
 on Apple Silicon. Manabot's baseline uses MLX there when available and CUDA
@@ -2205,12 +2272,13 @@ Sessions close on replacement, completion, failed setup and server shutdown.
 
 To enable Search, a non-recurrent policy sets `supports_search=True` on its
 `PolicyDescriptor` and implements `SearchPolicySession`: `observation_layout()`
-returns the `managym.ObservationLayout` used to pack branch observations, and
-`evaluate(batch: managym.ObservationBatch)` returns `(logits, values)`—a 2D
-float array of masked legal-action logits (`-inf` for illegal or padding slots)
-and a 1D float array of acting-seat `signed_outcome` values in `[-1, 1]`. Search
-never calls `fork()` or evaluates branches one by one; all live worlds and
-actions share one `ObservationBatch` per ply.
+returns either a `managym.ObservationLayout` or a `managym.search.DecisionFormat`
+(`register`, `read`, `encode`, and `concatenate` over `DecisionRows`), and
+`evaluate(batch: managym.ObservationBatch | DecisionRows)` returns
+`(logits, values)`—a 2D float array of masked legal-action logits (`-inf` for
+illegal or padding slots) and a 1D float array of acting-seat `signed_outcome`
+values in `[-1, 1]`. Search never calls `fork()` or evaluates branches one by
+one; all live worlds and actions share one packed batch per ply.
 
 The descriptor identity pins provider, adapter contract, runner/source, artifacts
 and semantic/runtime configuration. Providers author optional `group` (defaults
@@ -2249,7 +2317,7 @@ and a message, and exits with status 2. From Python the same `code` and
 | `replay.missing` | No such trace file, and no recording with that id in this traces directory. Check the path (use `pathlib.Path` for files in Python), or pass the `--traces-dir` the game was recorded in. |
 | Resume refuses because a policy cannot be loaded | The opponent policy is missing or not registered on this server (for example, restarted without `--policy`). The game stays unfinished in **History**; restart with the policy and click **Resume**, or open **Replay** to inspect what was played. |
 | Resume refuses with `no longer plays as recorded at step N` | This engine build contradicts the stored moves. The game is marked `record_diverged` (no winner invented) and stays openable in **Replay**. |
-| `replay.unreadable` | The file is not a game file: not JSON, JSONL or gzip of either, or it holds no game records. Use a run's `games/` directory or one of its files, not a metrics or summary file. |
+| `replay.unreadable` | The file is not a game file: not JSON, JSONL, an MTG Arena `.log`, or gzip of one, or it holds no game records or MTG Arena game states. Use a run's `games/` directory, a recorded game file, or an Arena log, not a metrics or summary file. |
 | `replay.ambiguous` | The file or directory holds several games and none was selected. Select one by index or digest: `--game` in the CLI, or `game=` in Python. |
 | `replay.game_unknown` | The selection is past the end of the file, or matches no digest or more than one. A recording id already names one game; omit `--game` (Python `game=`) when opening it. Selection applies only within a file or directory. |
 | `replay.needs_manabot` | The file is an evaluation command trace or an exported training game from an earlier release, which manabot verifies. Install it at the same version: `uv pip install --python .venv/bin/python --only-binary :all: --torch-backend cpu manabot`. Games recorded by managym need no manabot. |
@@ -2384,7 +2452,7 @@ them is a source of game facts, and none can alter or delay the committed frame.
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `revealed`, `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
 | `labels` | Optional; omitted on older recordings or when no object or stack entry is cited. Viewer-safe `PresentationLabels` (`objects`, `stacks`) naming only the objects and stack entries this event mentions, at exact incarnation. |
@@ -2398,7 +2466,8 @@ clones omit it, rollback snapshots preserve it, and it is never hashed or
 exposed to a policy. Academy turns it on at setup; with it off the read
 returns nothing. Every committed `GameEvent` is mirrored into it, and the
 engine notes directly what has no event: an activated ability reaching the
-stack, an ability resolving or leaving the stack, a priority pass, and each
+stack, an ability resolving or leaving the stack, an optional mill skipped for
+a short library, a priority pass, and each
 state-based or turn-based action with its rule. Mana abilities are never
 noted. During stack resolution the sink holds the resolution as its active
 cause and carries it across stabilization until state-based actions finish, so
@@ -2551,7 +2620,7 @@ an older binary can still open the file.
 
 Fresh databases create `attempts`, `attempt_players` (both seats: public
 `player_id`, `kind` human/bot, name, deck, `version` = exact checkpoint digest
-for bots; the human seat is recorded as `"You"`, `human:local`), `analyses`,
+for bots; your Play seat is recorded as `"You"`, `human:local`), `analyses`,
 and `analysed_decisions`. `deal_seed` is hexadecimal text to keep all 64 bits.
 The file holds private seeds and canonical Commands: keep it private and query
 it with `sqlite3 -readonly`, never a public endpoint.
@@ -2560,6 +2629,9 @@ it with `sqlite3 -readonly`, never a public endpoint.
 `automated_validation`, `bot_evaluation` or `training` (default `unknown`). It
 is operator-supplied, not detection; never run automated proofs against a
 human-labelled server.
+
+Imported Arena logs use the `mtg_arena_log` origin. History shows the recorded
+player names and leaves deck labels blank.
 
 `/games` lists every game in `traces_dir`, newest first, with search and
 filters for pairing (`human-bot`, `bot-bot`), status (In progress, Completed,

@@ -26,8 +26,8 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationRestrictions, CardType, DamageRecipient,
-            DamageSource, DamageTransform, Keyword, ManaAbility, ReplacementEffect, SacrificeCost,
-            StaticAbility, StaticScope,
+            DamageSource, DamageTransform, EffectiveActivation, Keyword, ManaAbility,
+            ReplacementEffect, SacrificeCost, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -617,7 +617,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
         };
         assert_eq!(ability.ability_index, 0);
         assert_eq!(ability.effects, [damage]);
-        assert_eq!(ability.targets, [target]);
+        assert_eq!(ability.answers.chosen, [target]);
         assert_eq!(ability.x, i32::from(announces_x));
         for _ in 0..2 {
             let holder = game.action_space().unwrap().player.unwrap();
@@ -854,7 +854,10 @@ fn mana_upfront_dynamic_output_reads_the_board_after_the_fee() {
         )],
         costs: vec![PaymentCost::source(How::Tapped)],
         effects: vec![Effect::If {
-            condition: Condition::at_least(ObjectSelector::each_you_control(powerful).count(), 1),
+            condition: Box::new(Condition::at_least(
+                ObjectSelector::each_you_control(powerful).count(),
+                1,
+            )),
             then: vec![Effect::add_mana(Mana::parse("GG"))],
             otherwise: vec![Effect::add_mana(Mana::parse("G"))],
         }],
@@ -970,6 +973,39 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
 }
 
 #[test]
+fn fixed_taps_follow_printed_and_temporary_activation_restrictions() {
+    use crate::state::card::Restriction::CantActivateAbilities;
+
+    let player = PlayerId(0);
+    let mut game = payment_game(490, [("Forest", 40)]);
+    game.keep_opening_hands();
+    let land = game
+        .scenario_force_battlefield(player, "Forest", true)
+        .unwrap();
+    let object = game.permanent_object(land).unwrap();
+    let can_pay =
+        |game: &Game| game.can_pay_with_mana_abilities(player, &ManaCost::parse("G"), None);
+    assert!(can_pay(&game));
+    game.state[object].statics.push(StaticAbility::restriction(
+        StaticScope::This,
+        CantActivateAbilities,
+    ));
+    assert!(!can_pay(&game));
+    game.state[object].statics.clear();
+    assert!(can_pay(&game));
+    game.apply_continuous(
+        None,
+        player,
+        [game.affected_permanent(land).unwrap()],
+        Modification::Restriction(CantActivateAbilities),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!can_pay(&game));
+    game.end_turn_effects();
+    assert!(can_pay(&game));
+}
+
+#[test]
 fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production() {
     use crate::{
         flow::trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent},
@@ -1028,9 +1064,13 @@ fn mana_triggers_keep_battlefield_order_and_read_delayed_bonuses_at_production()
     assert_eq!(bonuses(&game), [(first, Some(0)), (land_object, None)]);
     assert_eq!(game.producible_mana(player), Mana::parse("GGR"));
     assert!(can_pay_red(&game));
+    game.phase_out([game.lookup_current_permanent(first).unwrap()]);
+    assert_eq!(bonuses(&game), [(land_object, None)]);
+    assert!(can_pay_red(&game));
+    assert_eq!(game.producible_mana(player), Mana::parse("GR"));
     game.state.delayed_triggers_mut().clear();
     assert!(!can_pay_red(&game));
-    assert_eq!(game.producible_mana(player), Mana::parse("GG"));
+    assert_eq!(game.producible_mana(player), Mana::parse("G"));
 }
 
 #[test]
@@ -1609,14 +1649,14 @@ fn mana_counter_cost_can_require_replacement_order() {
     let player = PlayerId(0);
     let fixed = Effect::add_mana(Mana::parse("G"));
     let dynamic = Effect::If {
-        condition: Condition::at_least(
+        condition: Box::new(Condition::at_least(
             ObjectSelector::each_you_control(CardPredicate {
                 min_power: Some(6),
                 ..CardPredicate::creature()
             })
             .count(),
             1,
-        ),
+        )),
         then: vec![Effect::add_mana(Mana::parse("GG"))],
         otherwise: vec![fixed.clone()],
     };
@@ -2141,13 +2181,16 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     assert!(blue(&game));
 
     let mut fork = game.clone();
-    fork.record_activation(ogre, &ability);
+    fork.record_activation(ogre, &EffectiveActivation::printed(0, ability));
     assert!(!blue(&fork));
     assert!(blue(&game));
     let mut fork = game.clone();
-    fork.state.advance_step_from(0, [false; 2]);
+    fork.state.advance_step_from(0, &mut Default::default());
     assert!(!blue(&fork));
-    assert_eq!(game.state.revisions(), fork.state.revisions());
+    // Only the step moved: the layer board's other inputs didn't.
+    let mut stepped = game.state.revisions();
+    stepped.speed_and_step += 1;
+    assert_eq!(stepped, fork.state.revisions());
 
     game.scenario_clear_hand(player);
     game.scenario_force_card_in_hand(player, "Gray Ogre")
@@ -2156,8 +2199,7 @@ fn mana_activation_use_step_and_stack_invalidate_sources_at_equal_revisions() {
     game.push_spell_to_stack(
         game.latest_appearance(spell).unwrap(),
         player,
-        vec![],
-        vec![],
+        Default::default(),
         Default::default(),
     )
     .unwrap();
@@ -2338,11 +2380,14 @@ fn sacrificing_treasure_changes_battlefield_mana_conditions() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].activated_abilities = vec![ActivatedAbilityDefinition {
         restrictions: ActivationRestrictions {
-            condition: Some(Condition::at_least(
-                ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
-                    .count(),
-                1,
-            )),
+            condition: Some(
+                Condition::at_least(
+                    ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Artifact))
+                        .count(),
+                    1,
+                )
+                .into(),
+            ),
             ..Default::default()
         },
         costs: vec![PaymentCost::source(How::Tapped)],

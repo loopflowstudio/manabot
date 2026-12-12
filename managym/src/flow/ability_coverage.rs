@@ -17,8 +17,8 @@ use crate::{
     state::{
         ability::{Effect, EffectValue, GrantKey},
         card::{
-            AbilityRating, ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics,
-            SpellProfile,
+            AbilityRating, ActivatedAbilityDefinition, CardDefId, EffectiveActivation,
+            PrintedCharacteristics, SpellProfile,
         },
         game_object::{ObjectId, PermanentId, PublicId},
         permission::PlayKeyword,
@@ -219,7 +219,10 @@ impl Game {
             } => self.state[object]
                 .activated_abilities
                 .get(ability_index)
-                .and_then(|ability| self.coverage_activation(object, ability_index, ability)),
+                .and_then(|ability| {
+                    let ability = EffectiveActivation::printed(ability_index, ability.clone());
+                    self.coverage_activation(object, ability_index, &ability)
+                }),
             Action::TapForMana { permanent, .. } => {
                 return self.coverage_fixed_mana(permanent).into_iter().any(wanted);
             }
@@ -277,7 +280,7 @@ impl Game {
         &self,
         source: ObjectId,
         index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) -> Option<CoverageKey> {
         if let Some(grant) = ability.acquired {
             return self.coverage_grant(grant.key);
@@ -332,7 +335,7 @@ impl Game {
         id: PublicId,
         source: ObjectId,
         index: usize,
-        ability: &ActivatedAbilityDefinition,
+        ability: &EffectiveActivation,
     ) {
         if self.ability_coverage.is_none() {
             return;
@@ -515,9 +518,7 @@ mod tests {
             remembered: Vec::new(),
             source_transforms: 0,
             ability_index: 0,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
+            answers: Default::default(),
             context: None,
             departed: None,
             player: None,
@@ -576,9 +577,7 @@ mod tests {
                 remembered: Vec::new(),
                 source_transforms: 0,
                 ability_index: 0,
-                targets: Vec::new(),
-                target_req_indices: Vec::new(),
-                target_divisions: Vec::new(),
+                answers: Default::default(),
                 context: None,
                 departed: None,
                 player: None,

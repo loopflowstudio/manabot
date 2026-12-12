@@ -1185,7 +1185,7 @@ pub fn flashback_cast_and_departure(name: &str, price: &str, mana_value: u8) {
     s.force_permanent_on_battlefield(0, "Archmage of Runes");
     cast_card(&mut s, card);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.leave_stack, LeaveStack::Exile);
     assert_eq!(spell.spent.amounts(), Mana::parse(price).mana);
     assert_eq!(
@@ -1241,7 +1241,7 @@ pub fn flashback_after_mill(instant: &str, sorcery: &str) {
     assert_eq!(zone_of(&first_sorcery, top[1]), Some(ZoneType::Exile));
     cast_card(&mut s, top[0]);
     spend_colorless(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
     assert!(!can_cast(&s, top[1]), "sorcery still needs an empty stack");
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
@@ -1382,6 +1382,76 @@ pub fn landfall_entry_and_trigger_order(sources: [&str; 2], target_seat: usize) 
     let forest = library_card(&s, 0, "Forest");
     select_card(&mut s, forest);
     check_both_orders(&mut s);
+}
+
+/// A "exile until this leaves" enchantment gives an exiled Aura back attached to
+/// a host its owner chooses without targeting, or leaves it exiled (CR 303.4f-g).
+pub fn assert_linked_exiled_aura_return(name: &str) {
+    use crate::{
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::{card_of, offered_targets, permanent, permanent_of, zone_of},
+        play::{cast, enter_until_target, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            game_object::{AttachmentTarget, PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[name, "Pacifism", "Gray Ogre", "Hill Giant", "Disenchant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(0, "Forest");
+    let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+    let card = card_of(&s, aura);
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(card_of(&s, giant)));
+    let light = enter_until_target(&mut s, name);
+    assert!(s.choose_target(Target::Permanent(aura)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let light = permanent_of(&s, light).unwrap();
+    for legal_hosts in [false, true] {
+        let mut branch = s.clone();
+        if legal_hosts {
+            until_end_of_turn(
+                &mut branch,
+                ogre,
+                Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+            );
+        } else {
+            for creature in [ogre, giant] {
+                let card = card_of(&branch, creature);
+                move_card(&mut branch, card, ZoneType::Exile);
+            }
+        }
+        branch.set_player_mana_pool(0, "1W");
+        cast(&mut branch, "Disenchant");
+        assert!(branch.choose_target(Target::Permanent(light)));
+        if legal_hosts {
+            pass_until(&mut branch, ActionSpaceKind::ChooseTarget);
+            assert_eq!(branch.action_space().player, Some(PlayerId(1)));
+            let hosts = offered_targets(&branch);
+            assert_eq!(hosts.len(), 2);
+            assert!(hosts.contains(&Target::Permanent(giant)));
+            assert!(!hosts.contains(&Target::Permanent(land)));
+            assert!(branch.choose_target(Target::Permanent(ogre)));
+            settle(&mut branch);
+            let back = permanent_of(&branch, card).unwrap();
+            assert_eq!(
+                permanent(&branch, back).attached_object(),
+                branch.game().permanent_object(ogre)
+            );
+        } else {
+            settle(&mut branch);
+            assert_eq!(zone_of(&branch, card), Some(ZoneType::Exile));
+        }
+    }
 }
 
 /// A linked-exile enchantment ("exile target ... until this leaves") binds its
@@ -1719,7 +1789,7 @@ pub fn counter_pending_spell(s: &mut Scenario, spell: ObjectId, caster: usize) {
     if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
         assert!(s.choose_target(target));
     }
-    assert_eq!(top_spell(s).targets, [target]);
+    assert_eq!(top_spell(s).answers.chosen, [target]);
     resolve_top(s);
     assert_eq!(zone_of(s, spell), Some(ZoneType::Graveyard));
 }

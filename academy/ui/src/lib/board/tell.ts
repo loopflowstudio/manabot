@@ -70,6 +70,7 @@ const RULE_WORDS: Record<PresentationRule, string> = {
   zero_defense: 'defense 0',
   legend_rule: 'legend rule',
   unattached_aura: 'Aura had nothing to enchant',
+  role_rule: 'Replaced by a newer Role',
   zero_life: '0 life',
   empty_library: 'drew from an empty library',
   poison: '10 poison counters',
@@ -326,6 +327,11 @@ export function tell(
       const who = subjectName(kind.player, players);
       const card = kind.object ? obj(kind.object, 'a card') : txt('a card');
       return [txt(`${who} drew `), card, ...ruleClause(event.rule)];
+    }
+    case 'mill_skipped': {
+      const who = subjectName(kind.player, players);
+      const cards = kind.count === 1 ? 'a card' : `${kind.count} cards`;
+      return [txt(`${who} couldn't mill ${cards} · not enough cards in library`)];
     }
     case 'discarded': {
       const who = subjectName(kind.player, players);

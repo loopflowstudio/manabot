@@ -76,3 +76,58 @@ fn death_baron_leaving_makes_marked_damage_lethal() {
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn ad_nauseam_repeats_while_chosen_and_pays_mana_value_each_time() {
+    use crate::support::game::{five_color_setup, pin_top};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, choose};
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Ad Nauseam", "Hill Giant", "Gray Ogre", "Craw Wurm"]);
+    let pinned = pin_top(&mut s, &["Hill Giant", "Gray Ogre", "Craw Wurm"]);
+    cast(&mut s, "Ad Nauseam");
+    crate::support::play::spend_colorless(&mut s);
+    pass_to_choice(&mut s);
+    // The first card is mandatory; declining stops the process there.
+    s.assert_life(0, 16);
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    s.assert_life(0, 13);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    s.assert_life(0, 13);
+    let hand = pinned
+        .iter()
+        .filter(|&&card| zone_of(&s, card) == Some(ZoneType::Hand))
+        .count();
+    assert_eq!(hand, 2);
+}
+
+#[test]
+fn ad_nauseam_can_take_life_below_zero_before_the_player_loses() {
+    use crate::support::game::{five_color_setup, pin_top};
+    use crate::support::play::{cast, choose};
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Ad Nauseam", "Craw Wurm"]);
+    s.game_mut().state.players[0].life = 3;
+    pin_top(&mut s, &["Craw Wurm", "Craw Wurm"]);
+    cast(&mut s, "Ad Nauseam");
+    crate::support::play::spend_colorless(&mut s);
+    pass_to_choice(&mut s);
+    s.assert_life(0, -3);
+    assert!(!s.game().is_game_over());
+    choose(&mut s, |action| matches!(action, Action::PayCost { .. }));
+    s.assert_life(0, -9);
+    choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+    assert!(s.game().is_game_over());
+}
+
+/// Pass priority until a resolving spell asks for something.
+fn pass_to_choice(s: &mut crate::support::game::Scenario) {
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+        && !s.game().state.stack_objects.is_empty()
+    {
+        s.pass_priority();
+    }
+}

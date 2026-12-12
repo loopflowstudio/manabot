@@ -77,12 +77,13 @@ export function perspectiveLabel(seat: 0 | 1, name: string, deck: string | null,
   return deck ? `${base} · ${deck}` : base;
 }
 
-/** The address's `near` value, or the recording's natural seat: chooser when swapped, else the person, else Seat 1. */
-export function perspectiveOf(near: string | null, index: Pick<RecordingIndex, 'players' | 'seat_swaps'>): Perspective {
+/** The address's `near` value, or the recording's natural seat. */
+export function perspectiveOf(near: string | null, index: Pick<RecordingIndex, 'players' | 'seat_swaps' | 'starting_human_seat'>): Perspective {
   if (near === '0' || near === '1') return Number(near) as 0 | 1;
   if (near === 'chooser') return 'chooser';
   if (index.seat_swaps?.length) return 'chooser';
-  return index.players.find(player => player.kind === 'human')?.seat === 1 ? 1 : 0;
+  const seat = index.starting_human_seat ?? index.players.find(player => player.kind === 'human')?.seat;
+  return seat === 1 ? 1 : 0;
 }
 
 /** The seat drawn at the bottom at `selected`: a chooser stays at the bottom through its consequences. */
@@ -241,7 +242,8 @@ export function analysedEvidence(frame: ExperienceFrame, decision: AnalysedDecis
   const firstId = first === null ? null : frame.offers[first]?.id ?? null;
   const summary: string[] = [];
   const here = score(decision.annotation.value, decision.semantic);
-  if (here !== null) summary.push(`${policy}'s estimate here: ${Math.round(here * 100)}`);
+  if (first === null) summary.push(`Board beyond ${policy}'s capacity here`);
+  else if (here !== null) summary.push(`${policy}'s estimate here: ${Math.round(here * 100)}`);
   else if (decision.annotation.value !== null) summary.push(`${policy}'s value here: ${decision.annotation.value.toFixed(3)} · ${decision.semantic ?? 'undeclared'}`);
   return { probability, chosen, summary, search: null, provenance: [], estimate, first: firstId, heading: `Analysis by ${policy}` };
 }

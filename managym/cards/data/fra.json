@@ -243,7 +243,7 @@
         "costs": [{"Loyalty": {"Fixed": -2}}],
         "mana_cost": "{0}",
         "effects": [
-          {"effect": "Move", "what": {"Zone": "Hand"}, "to": "Graveyard"},
+          {"effect": "DiscardHand", "who": "You"},
           {
             "effect": "DrawCards",
             "count": {
@@ -1672,7 +1672,7 @@
               "min": 1,
               "max": 1,
               "random": true,
-              "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+              "effects": [{"effect": "DiscardCards", "what": "Selected"}]
             }
           ]
         }
@@ -3182,7 +3182,7 @@
             "what": "This",
             "to": "Battlefield",
             "tapped": true,
-            "with_counter": {"kind": "plus_one_plus_one"}
+            "with_counters": [{"kind": "plus_one_plus_one"}]
           }
         ]
       }
@@ -3436,7 +3436,7 @@
         },
         "to": "Battlefield",
         "under": "Owner",
-        "with_counter": {"kind": "plus_one_plus_one"}
+        "with_counters": [{"kind": "plus_one_plus_one"}]
       }
     ],
     "statics": [
@@ -3846,7 +3846,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -4233,22 +4233,19 @@
           "condition": {"when": "DealsDamage", "source": {"Matching": {}}, "to": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"card_type": "Land"},
-                    "max": "TriggeringAmount",
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Land"},
+                  "max": "TriggeringAmount",
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -6550,23 +6547,17 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                {"effect": "DiscardCards", "what": "Selected"},
                 {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [
-                    {
-                      "effect": "SelectCards",
-                      "from": {"Zone": "Library"},
-                      "predicate": {"card_type": "Enchantment"},
-                      "max": 1,
-                      "effects": [
-                        {"effect": "Move", "what": "Selected", "to": "Hand"},
-                        "ShuffleLibrary"
-                      ],
-                      "if_declined": ["ShuffleLibrary"]
-                    }
-                  ]
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Enchantment"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
                 }
               ]
             }
@@ -6741,12 +6732,8 @@
             "from": {"Zone": "Hand"},
             "max": 1,
             "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-              {
-                "effect": "If",
-                "condition": "Moved",
-                "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-              }
+              {"effect": "DiscardCards", "what": "Selected"},
+              {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
             ]
           }
         ],
@@ -6881,7 +6868,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -7948,7 +7935,7 @@
               "min": 2,
               "max": 2,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                {"effect": "DiscardCards", "what": "Selected"},
                 {
                   "effect": "If",
                   "condition": {
@@ -8114,22 +8101,19 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"supertype": "basic", "card_type": "Land"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -8840,25 +8824,19 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                {"effect": "DiscardCards", "what": "Selected"},
                 {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [
+                  "effect": "WhenYouDo",
+                  "program": [
                     {
-                      "effect": "WhenYouDo",
-                      "program": [
-                        {
-                          "effect": "DealDamage",
-                          "amount": 2,
-                          "what": {
-                            "select": "Target",
-                            "players": "AnyPlayer",
-                            "zones": ["Battlefield"],
-                            "card_types_any": ["Creature", "Planeswalker", "Battle"]
-                          }
-                        }
-                      ]
+                      "effect": "DealDamage",
+                      "amount": 2,
+                      "what": {
+                        "select": "Target",
+                        "players": "AnyPlayer",
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                      }
                     }
                   ]
                 }
@@ -9841,7 +9819,7 @@
                   "from": {"CopiesOf": "Moved"},
                   "mana_value": {"TotalAtMost": 6},
                   "any_number": true,
-                  "free": true
+                  "cost": "WithoutPayingManaCost"
                 }
               ]
             }
@@ -10509,7 +10487,7 @@
             "target": {
               "Matching": {
                 "predicate": {"card_type": "Creature"},
-                "per_counter": "plus_one_plus_one"
+                "per": {"Counters": "plus_one_plus_one"}
               }
             },
             "change": {"Reduce": {"amount": {"Generic": 1}}}

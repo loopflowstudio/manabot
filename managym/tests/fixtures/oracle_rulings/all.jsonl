@@ -1,0 +1,1 @@
+{"card":"all.force_of_will","published_at":"2022-12-08","ruling_hash":"9eccab21e60d","status":"tested","summary":"Increases apply to the alternative cost and mana value stays 5.","test":"cards::all::force_of_will_alternative_cost_takes_taxes_and_keeps_mana_value_five"}

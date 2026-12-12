@@ -1,0 +1,111 @@
+[
+  {
+    "key": "leg.darkness",
+    "scryfall_id": "53b04dab-45b7-418b-a0f0-bcf35145fc53",
+    "name": "Darkness",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {}},
+            "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
+            "kind": "Combat",
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Prevent all combat damage that would be dealt this turn."
+  },
+  {
+    "key": "leg.sylvan_library",
+    "scryfall_id": "f486df00-7c4a-4ff0-bb0b-c8b5432ac742",
+    "name": "Sylvan Library",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw", "whose": "You"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 2},
+                {
+                  "effect": "SelectCards",
+                  "from": "DrawnThisTurn",
+                  "min": 2,
+                  "max": 2,
+                  "effects": [
+                    {
+                      "effect": "SelectCards",
+                      "from": "Selected",
+                      "min": 1,
+                      "max": 1,
+                      "effects": [
+                        {
+                          "effect": "If",
+                          "condition": {
+                            "if": "Compare",
+                            "left": {"value": "Objects", "of": "Selected"},
+                            "op": "Ge",
+                            "right": 1
+                          },
+                          "then": [
+                            {
+                              "effect": "OptionalPayment",
+                              "cost": {"Life": 4},
+                              "if_declined": [
+                                {
+                                  "effect": "Move",
+                                  "library_end": "Top",
+                                  "what": "Selected",
+                                  "to": "Library"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "effect": "If",
+                          "condition": {
+                            "if": "Compare",
+                            "left": {"value": "Objects", "of": "Unselected"},
+                            "op": "Ge",
+                            "right": 1
+                          },
+                          "then": [
+                            {
+                              "effect": "OptionalPayment",
+                              "cost": {"Life": 4},
+                              "if_declined": [
+                                {
+                                  "effect": "Move",
+                                  "library_end": "Top",
+                                  "what": "Unselected",
+                                  "to": "Library"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your draw step, you may draw two additional cards. If you do, choose two cards in your hand drawn this turn. For each of those cards, pay 4 life or put the card on top of your library."
+  }
+]

@@ -86,6 +86,69 @@ async function wholeChips(page: Page) {
   expect(collisions).toEqual([]);
 }
 
+test('same-name Monk Tokens have their own art, frame, stack thumbnail and credit', async ({ page }) => {
+  const frame = badgeFrame();
+  const white = 'token.monk_1_1_w_prowess';
+  const red = 'token.monk';
+  const printings = new Map([
+    [white, { color: 'W', artist: 'White Monk artist' }],
+    [red, { color: 'R', artist: 'Red Monk artist' }],
+  ]);
+  const monk: PermanentState = {
+    ...frame.projection.agent.battlefield[1], name: 'Monk Token', is_token: true, summoning_sick: false,
+    power: 1, toughness: 1, base_power: 1, base_toughness: 1, definition_key: white,
+  };
+  frame.projection.agent.battlefield = [monk, { ...monk, id: 720, definition_key: red }];
+  frame.projection.opponent.battlefield = [];
+  frame.projection.stack_objects = [
+    { id: 730, kind: 'triggered_ability', controller: 0, label: 'Prowess', source_object: 720 },
+  ];
+
+  await page.route('**/api/card-faces?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const faces = params.get('of') === 'key' ? params.getAll('names').flatMap(key => {
+      const printing = printings.get(key);
+      return printing ? [[key, {
+        cost: '', colors: [printing.color], type_line: 'Token Creature — Monk', keywords: [], power: 1, toughness: 1,
+      }]] : [];
+    }) : [];
+    return route.fulfill({ json: Object.fromEntries(faces) });
+  });
+  await page.route('**/api/card-art/**', route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/credits')) {
+      const credits = url.searchParams.getAll('keys').flatMap(key => {
+        const printing = printings.get(key);
+        return printing ? [[key, { artist: printing.artist, source: `https://scryfall.com/${key}`, copyright: 'Wizards' }]] : [];
+      });
+      return route.fulfill({ json: Object.fromEntries(credits) });
+    }
+    const key = url.pathname.split('/').at(-1)?.replace(/\.jpg$/, '');
+    if (url.searchParams.get('of') !== 'key' || !key || !printings.has(key)) return route.fulfill({ status: 204 });
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>' });
+  });
+
+  await show(page, frame);
+  for (const [id, key] of [[monk.id, white], [720, red]] as const) {
+    const card = page.locator(`button.field[data-object-id="${id}"]`);
+    const color = printings.get(key)!.color.toLowerCase();
+    await expect(card.locator('.bar')).toHaveAttribute('style', new RegExp(`--bar: var\\(--card-${color}\\)`));
+    await expect(card.locator('.picture')).toHaveCSS('background-image', new RegExp(`${key}\\.jpg\\?of=key`));
+    await expect(card.getByTestId('pile-count-badge')).toHaveCount(0);
+  }
+  await expect(page.getByTestId('stack-entry').locator('.thumb')).toHaveCSS('background-image', /token\.monk\.jpg\?of=key/);
+  await page.locator('button.field[data-object-id="720"]').focus();
+  const preview = page.getByTestId('card-preview');
+  await expect(preview).toContainText('Token Creature — Monk');
+  await expect(preview.locator('.art')).toHaveCSS('background-image', /token\.monk\.jpg\?of=key/);
+
+  await page.getByTestId('game-menu').click();
+  const credits = page.getByRole('region', { name: 'Settings' }).getByTestId('art-credits');
+  await expect(credits).toBeVisible();
+  await credits.locator('summary').click();
+  await expect(credits.locator('li')).toHaveText(['Monk Token — Red Monk artist', 'Monk Token — White Monk artist']);
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`battlefield badges and inspection in ${colorScheme} at 1280×800`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -200,6 +263,40 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await wholeChips(page);
   });
 }
+
+test('a land stripped of its abilities keeps its mana ability, drawn as pips', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const frame = badgeFrame();
+  const { agent } = frame.projection;
+  const land: PermanentState = { ...agent.battlefield[3], id: 801, name: 'Dark Depths', power: null, toughness: null,
+    base_power: null, base_toughness: null,
+    types: { is_creature: false, is_land: true, is_spell: false, is_artifact: false, is_enchantment: false,
+      is_planeswalker: false, is_battle: false } };
+  agent.battlefield.push(land);
+  land.abilities_lost = true;
+  land.remaining_activated_abilities = [{ label: '{T}: Add {R}', granted: true, source: 'Magus of the Moon' }];
+  const publish = await show(page, frame);
+  const card = page.locator(`button.field[data-object-id="${land.id}"]`);
+  await expect(card).toHaveAccessibleName(/Lost base abilities.*\{T\}: Add \{R\} · Magus of the Moon/);
+  await card.focus();
+  const abilities = page.getByTestId('card-preview').locator('.keywords');
+  await expect(abilities).toContainText('Lost base abilities');
+  await expect(abilities).toContainText('Magus of the Moon');
+  await expect(abilities.locator('.pip-img[src="/mana/R.svg"]')).toHaveCount(1);
+  await expect(abilities.locator('.pip.tap')).toHaveCount(1);
+  expect(await abilities.innerText()).toContain('Add');
+  const chip = card.locator('.chip.granted');
+  await expect(chip).toHaveText(/\{T\}\s*: Add \{R\}/);
+  await expect(chip.locator('.pip-img[src="/mana/R.svg"]')).toHaveCount(1);
+  await wholeChips(page);
+  await page.screenshot({ path: testInfo.outputPath('stripped-land.png') });
+
+  delete land.remaining_activated_abilities;
+  publish();
+  await expect(card).toHaveAccessibleName(/No abilities/);
+  await expect(card.locator('.chip.granted')).toHaveCount(0);
+});
 
 test('recorded Watch badges leave the policy percentage visible', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

@@ -778,7 +778,7 @@ fn public_facts_modal_cast_commits_after_both_targets() {
     assert_eq!(chosen_spell_modes(announcement).collect::<Vec<_>>(), [0, 1]);
     assert!(
         matches!(game.state.stack_objects.last(), Some(StackObject::Spell(spell))
-        if spell.chosen_modes == [0, 1] && spell.targets.is_empty())
+        if spell.chosen_modes == [0, 1] && spell.answers.chosen.is_empty())
     );
     assert_eq!(fact_log(&game).cursor(), 0);
 
@@ -1287,7 +1287,7 @@ fn public_facts_resolution_payment_records_waterbend_taps() {
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
-            cost: PaymentCost::waterbend(1),
+            cost: Box::new(PaymentCost::waterbend(1)),
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],
@@ -1334,12 +1334,12 @@ fn public_facts_resolution_sacrifice_records_the_committed_board() {
     game.run_frame(EffectFrame::new(
         player,
         vec![Effect::OptionalPayment {
-            cost: PaymentCost::Sacrifice(SacrificeCost {
+            cost: Box::new(PaymentCost::Sacrifice(SacrificeCost {
                 count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
                 attached_to_source: false,
-            }),
+            })),
             if_paid: Vec::new(),
             if_declined: Vec::new(),
         }],

@@ -1,5 +1,28 @@
 [
   {
+    "key": "bfz.bring_to_light",
+    "scryfall_id": "d25b13a4-6282-4426-8b01-9550f7d52d16",
+    "name": "Bring to Light",
+    "mana_cost": "{3}{U}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_types_any": ["Creature", "Instant", "Sorcery"]},
+        "max_mana_value": "ColorsSpentToCast",
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          "ShuffleLibrary",
+          {"effect": "MayCast", "from": {"Objects": "Moved"}, "cost": "WithoutPayingManaCost"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Converge — Search your library for a creature, instant, or sorcery card with mana value less than or equal to the number of colors of mana spent to cast this spell, exile that card, then shuffle. You may cast that card without paying its mana cost."
+  },
+  {
     "key": "bfz.felidar_cub",
     "scryfall_id": "ea76a183-e15c-4968-b29d-91c074aa8681",
     "name": "Felidar Cub",
@@ -40,6 +63,122 @@
     ],
     "mana_abilities": [{"mana": "{C}{C}"}],
     "text_box": "{T}: Add {C}{C}.\n{2}, {T}, Sacrifice this artifact: Draw two cards."
+  },
+  {
+    "key": "bfz.lumbering_falls",
+    "scryfall_id": "f0d8d2e4-3ebe-4311-b99e-dea9fb0b20ac",
+    "name": "Lumbering Falls",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{2}{U}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Blue", "Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["hexproof"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G} or {U}.\n{2}{G}{U}: Until end of turn, this land becomes a 3/3 green and blue Elemental creature with hexproof. It's still a land."
+  },
+  {
+    "key": "bfz.shambling_vent",
+    "scryfall_id": "30a73816-1f33-4798-a9d6-5f0410d19625",
+    "name": "Shambling Vent",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{W}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["White", "Black"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["lifelink"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {B}.\n{1}{W}{B}: Until end of turn, this land becomes a 2/3 white and black Elemental creature with lifelink. It's still a land."
   },
   {
     "key": "bfz.stasis_snare",

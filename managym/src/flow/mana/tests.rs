@@ -1,4 +1,3 @@
-use crate::state::ability::Modes;
 use crate::state::ability::TriggerCondition;
 use crate::state::ability::TriggerSubject;
 mod manual_payment;
@@ -515,6 +514,32 @@ fn forests(count: usize) -> PaymentModel<'static> {
 
 fn pay(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))
+}
+
+#[test]
+fn matcher_counts_repeated_pips_across_costs_and_life_substitutions() {
+    use super::Demand;
+    use crate::state::mana::Color;
+
+    let obligations = [pay("U"), pay("{U/P}{U/P}")];
+    let pool = Mana::parse("U");
+    let payable = |life| {
+        Demand::new(
+            life_budget(life),
+            &obligations,
+            SourcePolicy::All,
+            Color::Blue.bit(),
+        )
+        .unwrap()
+        .without_taps(&pool)
+    };
+    assert_eq!(payable(4), Some(true));
+    assert_eq!(payable(3), None);
+
+    // Each tier fits its printed value, but the combined demand exceeds
+    // the concrete pool's per-class capacity even when all pips merge.
+    let oversized = [pay("200"), pay("56")];
+    assert!(Demand::new(life_budget(20), &oversized, SourcePolicy::All, 0).is_none());
 }
 
 #[test]
@@ -2241,9 +2266,12 @@ fn registered_mana_activations_consume_finite_payment_resources() {
     assert_eq!(
         suffixes,
         [
+            "Ancient Tomb",
+            "Codie, Vociferous Codex",
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
+            "Grove of the Burnwillows",
             "Rubble Rouser",
             "Tarnished Citadel",
             "The Great Henge"
@@ -2343,6 +2371,7 @@ fn purpose_projected_groups_collapse_identically_usable_restrictions_and_preserv
                     [],
                     true,
                     &crate::state::card::CardTypes::new([crate::state::card::CardType::Creature]),
+                    0,
                 ),
                 equip: false,
             },
@@ -2914,4 +2943,137 @@ fn delayed_trigger_mana_suffix_coupling_respects_event_and_departure_observers()
         coupled_model.coupled.is_some(),
         "departure replacement observer must keep Ether coupled"
     );
+}
+
+/// Grove of the Burnwillows' life for an opponent changes nothing a payment
+/// reads, so neither it nor a Reflecting Pool beside it forks the game.
+#[test]
+fn opponent_life_gain_suffix_couples_only_with_a_life_replacement() {
+    use crate::flow::game::Game;
+    use crate::state::{game_object::PlayerId, player::PlayerConfig};
+
+    let player = PlayerId(0);
+    let deck = || {
+        [
+            "Grove of the Burnwillows",
+            "Reflecting Pool",
+            "Angel of Vitality",
+        ]
+        .map(|name| (name.to_string(), 14))
+        .into()
+    };
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("p0", deck()),
+            PlayerConfig::new("p1", deck()),
+        ],
+        710,
+        true,
+    );
+    game.keep_opening_hands();
+    let grove = game
+        .scenario_force_battlefield(player, "Grove of the Burnwillows", true)
+        .unwrap();
+    for _ in 0..2 {
+        game.scenario_force_battlefield(player, "Reflecting Pool", true)
+            .unwrap();
+    }
+    let model = game.payment_model(player, None);
+    assert!(model.coupled.is_none());
+    let abilities = &model
+        .sources
+        .iter()
+        .find(|source| source.permanent == grove)
+        .unwrap()
+        .abilities;
+    assert!(abilities
+        .iter()
+        .all(|ability| ability.life_delta == 0 && !ability.facts.unverified_suffix));
+
+    game.scenario_force_battlefield(PlayerId(1), "Angel of Vitality", true)
+        .unwrap();
+    assert!(game.payment_model(player, None).coupled.is_some());
+}
+
+/// Sacrificing a permanent for mana forks the game only when a board-reading
+/// mana ability can read that permanent.
+#[test]
+fn sacrifice_couples_only_when_a_mana_ability_reads_the_departing_permanent() {
+    use crate::flow::game::Game;
+    use crate::state::{
+        ability::{Condition, Effect, ObjectSelector},
+        card::{ActivatedAbilityDefinition, ActivationRestrictions, CardType},
+        game_object::{ObjectId, PlayerId},
+        mana::Color,
+        player::PlayerConfig,
+        predicate::CardPredicate,
+    };
+
+    let player = PlayerId(0);
+    let lands = ["Reflecting Pool", "Plaza of Heroes", "Meteor Crater"];
+    let deck = || {
+        lands
+            .iter()
+            .map(|name| (name.to_string(), 14))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+    let board = |land: &str, edit: &dyn Fn(&mut Game, ObjectId, ObjectId)| {
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck()),
+                PlayerConfig::new("p1", deck()),
+            ],
+            710,
+            true,
+        );
+        game.keep_opening_hands();
+        let reader = game.scenario_force_battlefield(player, land, true).unwrap();
+        let treasure = game.create_token("token.treasure", player).unwrap();
+        let [reader, treasure] = [reader, treasure].map(|id| game.permanent_object(id).unwrap());
+        edit(&mut game, reader, treasure);
+        game
+    };
+    let coupled = |game: Game| game.payment_model(player, None).coupled.is_some();
+
+    for land in lands {
+        assert!(!coupled(board(land, &|_, _, _| {})), "{land}");
+    }
+
+    // Each reader against a departing permanent it reads.
+    let as_land = |game: &mut Game, _: ObjectId, treasure: ObjectId| {
+        game.state[treasure].types.types.insert(CardType::Land);
+    };
+    let as_red = |game: &mut Game, _: ObjectId, treasure: ObjectId| {
+        game.state[treasure].color_override = Some([Color::Red].into_iter().collect());
+    };
+    assert!(coupled(board("Reflecting Pool", &as_land)));
+    assert!(!coupled(board("Reflecting Pool", &as_red)));
+    assert!(coupled(board("Meteor Crater", &as_red)));
+    assert!(!coupled(board("Meteor Crater", &as_land)));
+    assert!(!coupled(board("Plaza of Heroes", &as_red)));
+
+    // Any other mana ability that reads the board.
+    let counting = |game: &mut Game, reader: ObjectId, _: ObjectId| {
+        game.state[reader]
+            .activated_abilities
+            .push(ActivatedAbilityDefinition {
+                restrictions: ActivationRestrictions {
+                    condition: Some(
+                        Condition::at_least(
+                            ObjectSelector::each_you_control(CardPredicate::card_type(
+                                CardType::Artifact,
+                            ))
+                            .count(),
+                            1,
+                        )
+                        .into(),
+                    ),
+                    ..Default::default()
+                },
+                costs: vec![PaymentCost::source(How::Tapped)],
+                effects: vec![Effect::add_mana(Mana::parse("G"))],
+                ..Default::default()
+            });
+    };
+    assert!(coupled(board("Reflecting Pool", &counting)));
 }

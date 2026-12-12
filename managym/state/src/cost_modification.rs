@@ -9,7 +9,6 @@ use crate::{
     },
     card::StaticAbility,
     mana::ManaCost,
-    permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
 };
@@ -162,7 +161,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             PlayerQuantity::LifeTotal
             | PlayerQuantity::StartingLife
             | PlayerQuantity::TurnsTaken
-            | PlayerQuantity::CreaturesAttackedThisTurn
+            | PlayerQuantity::ExtraTurnsBegun
             | PlayerQuantity::Speed => false,
         },
         _ => true,
@@ -314,8 +313,10 @@ pub enum CostTarget {
         /// controller.
         #[serde(skip_serializing_if = "Whose::is_any")]
         whose: Whose,
+        /// Earn the change once per unit of this property of the target
+        /// ("for each color of the creature it targets"), not once (CR 601.2f).
         #[serde(skip_serializing_if = "Option::is_none")]
-        per_counter: Option<CounterKind>,
+        per: Option<ObjectProperty>,
     },
 }
 
@@ -427,7 +428,7 @@ mod tests {
             PlayerQuantity::LifeTotal,
             PlayerQuantity::StartingLife,
             PlayerQuantity::TurnsTaken,
-            PlayerQuantity::CreaturesAttackedThisTurn,
+            PlayerQuantity::ExtraTurnsBegun,
         ] {
             assert!(
                 !player(quantity).reads_cast_move(ZoneType::Hand),

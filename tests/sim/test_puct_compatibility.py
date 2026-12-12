@@ -3,6 +3,7 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 import torch
 
@@ -12,11 +13,12 @@ from manabot.backends.torch.checkpoint import (
     save_checkpoint,
 )
 from manabot.backends.torch.policy import ActorCritic
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
-from manabot.sim.guidance import build_registered_player
+from manabot.sim.guidance import PolicyPriorRandomLeafEvaluator, build_registered_player
 from manabot.sim.registration import PlayerRegistration, SearchSemantics
 from manabot.sim.replay import verify_record
 from manabot.sim.search.branch import SELECTED_BRANCH_DRIVER_ID
@@ -27,6 +29,7 @@ from manabot.sim.search.puct import (
 )
 from tests.fixtures.observation_rows import observation_arrays
 from tests.fixtures.registered_game import play_registered
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 from tests.sim.test_local_update import small_match
 from tests.sim.test_mcts import _fresh_engine_and_observation
 
@@ -125,11 +128,11 @@ def test_nonfinite_values_and_incomplete_offers_fail_closed() -> None:
     agent.value_semantic = "signed_outcome"
     evaluator = AgentLeafEvaluator(agent, space)
     with pytest.raises(ValueError, match="complete legal offers"):
-        evaluator.root_priors(obs, action_count=env.action_count() + 1)
+        evaluator.root_priors(env, obs, action_count=env.action_count() + 1)
     with torch.no_grad():
         agent.value_head[-1].bias.fill_(float("nan"))
     with pytest.raises(ValueError, match="nonfinite"):
-        evaluator.root_priors(obs, action_count=env.action_count())
+        evaluator.root_priors(env, obs, action_count=env.action_count())
 
 
 def test_live_player_deadline_yields_no_decision() -> None:
@@ -147,22 +150,66 @@ def test_live_player_deadline_yields_no_decision() -> None:
     assert player.stats.decisions == 0
 
 
-def test_registered_puct_completes_games_and_replays(tmp_path: Path) -> None:
+def test_scene_leaf_evaluators_score_every_legal_offer(tmp_path: Path) -> None:
+    torch.set_num_threads(1)
+    env, obs = _fresh_engine_and_observation(51)
+    path = tmp_path / "scene.safetensors"
+    save_scene_checkpoint(path, DecisionSettings())
+    agent, space = TORCH_BACKEND.load_policy(str(path))
+    count = env.action_count()
+    assert count > 1
+    actor = int(env.current_agent_index())
+    leaf = AgentLeafEvaluator(agent, space)
+    priors = leaf.root_priors(env, obs, action_count=count)
+    assert len(priors) == count and priors.sum() == pytest.approx(1)
+    own = leaf.evaluate(
+        env, obs, root_player=actor, node_player=actor, seed=0, max_steps=3
+    )
+    other = leaf.evaluate(
+        env, obs, root_player=1 - actor, node_player=actor, seed=0, max_steps=3
+    )
+    assert own.root_value == pytest.approx(1 - other.root_value)
+    prior_only = PolicyPriorRandomLeafEvaluator(agent, space)
+    np.testing.assert_allclose(
+        prior_only.root_priors(env, obs, action_count=count), priors, rtol=1e-6
+    )
+    with pytest.raises(ValueError, match="complete legal offers"):
+        leaf.root_priors(env, obs, action_count=count + 1)
+
+    save_scene_checkpoint(
+        path, DecisionSettings(max_actions=1, action_overflow="first-legal")
+    )
+    agent, space = TORCH_BACKEND.load_policy(str(path))
+    with pytest.raises(ValueError, match="complete legal offers"):
+        AgentLeafEvaluator(agent, space).root_priors(env, obs, action_count=count)
+
+
+@pytest.mark.parametrize("scene", [False, True], ids=["v11", "scene"])
+def test_registered_puct_completes_games_and_replays(
+    tmp_path: Path, scene: bool
+) -> None:
     torch.set_num_threads(1)
     torch.manual_seed(15)
-    space = ObservationSpace()
-    agent = ActorCritic(
-        space,
-        ModelConfig(hidden_dim=16, num_attention_heads=2),
-    )
-    path = tmp_path / "fixture.pt"
-    save_checkpoint(
-        agent,
-        space,
-        path,
-        player_configs=Match(small_match()).to_rust(),
-        extra={"value_semantic": "signed_outcome"},
-    )
+    if scene:
+        path = tmp_path / "fixture.safetensors"
+        save_scene_checkpoint(
+            path, DecisionSettings(), player_configs=Match(small_match()).to_rust()
+        )
+        agent, _ = TORCH_BACKEND.load_policy(str(path))
+    else:
+        space = ObservationSpace()
+        agent = ActorCritic(
+            space,
+            ModelConfig(hidden_dim=16, num_attention_heads=2),
+        )
+        path = tmp_path / "fixture.pt"
+        save_checkpoint(
+            agent,
+            space,
+            path,
+            player_configs=Match(small_match()).to_rust(),
+            extra={"value_semantic": "signed_outcome"},
+        )
     identity = "0" * 64
     common = dict(
         role="challenger",
@@ -181,7 +228,7 @@ def test_registered_puct_completes_games_and_replays(tmp_path: Path) -> None:
         runner_kind="checkpoint",
         checkpoint_sha256=file_sha256(path),
         checkpoint_bytes=path.stat().st_size,
-        parameter_count=sum(p.numel() for p in agent.parameters()),
+        parameter_count=agent.parameter_count,
         training_seed=15,
         artifact_id="untrained-fixture-15",
         evidence_class="fixture",

@@ -4,7 +4,9 @@ A trial derives its settings from this baseline and calls train_settings.
 """
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Literal
+import warnings
 
 from etude import Resources
 from etude.jobs import TrainingJob
@@ -12,11 +14,15 @@ from etude.report import Report
 from etude.spec import Input, Variable
 from etude.train.tracking import track
 from pydantic import Field
+from typing_extensions import deprecated
 
+from manabot.env.decision_settings import DecisionSettings
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import (
+    V11_REMOVAL,
     ModelConfig,
     ObservationConfig,
+    validate_training_head_width,
     validate_training_model,
 )
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe
@@ -36,9 +42,28 @@ from manabot.training.panels import self_play_report
 from manabot.training.state.game_errors import GameErrorPolicy
 import managym
 
-RECIPE_VERSION = "tla-v3"
+RECIPE_VERSION = "tla-v4"
 TEACHER = LARGE_40902.player(2000)
 DEFAULT_TRAINING_RESOURCES = Resources(vram_gb=10, ram_gb=9, vcpus=2)
+W384L12_P6 = SceneConfig(
+    width=384,
+    heads=6,
+    depth=12,
+    encoder="transformer",
+    card_frames=False,
+    program_depth=6,
+    mlp_mult=4,
+    backbone="rmsnorm_swiglu",
+)
+W256L12_P6 = replace(W384L12_P6, width=256, heads=4)
+
+
+def training_resources(scene: SceneConfig | None) -> Resources:
+    """One run's share of a GPU; `None` is the v11 path."""
+    # w384l12 peaks at 14.4 GiB of CUDA allocation and w256l12 at 8.5 GiB.
+    if scene is not None and scene.width >= W384L12_P6.width:
+        return DEFAULT_TRAINING_RESOURCES.model_copy(update={"vram_gb": 16})
+    return DEFAULT_TRAINING_RESOURCES
 
 
 class Config(SelfPlayRecipe):
@@ -87,6 +112,8 @@ def teacher_input(*, name: str = "teacher") -> Input:
     )
 
 
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+@deprecated(V11_REMOVAL, stacklevel=1)
 def stabilized_w384l8() -> ModelConfig:
     return validate_training_model(
         ModelConfig(
@@ -106,11 +133,12 @@ def stabilized_w384l8() -> ModelConfig:
 def settings(
     config: Config,
     *,
-    scene: SceneConfig | None = None,
+    scene: SceneConfig | None = W384L12_P6,
     schedule_steps: int = LARGE.updates,
     deck_source: UniformDecks | None = None,
     deck_schedule: DeckSchedule | None = None,
 ) -> SelfPlay:
+    """The standing run; `scene=None` is the recorded v11 recipe."""
     if deck_source is None:
         pools = playable("train")
         deck_source = UniformDecks(
@@ -120,7 +148,33 @@ def settings(
             decklists="closed",
         )
     local = config.device == "cpu"
-    model = stabilized_w384l8() if scene is None else None
+    model = observation = decisions = None
+    run_settings = config.run_settings
+    checkpoint_weights: Literal["ema", "raw"] = "ema"
+    # compatibility: remove in 0.4.0 (retire-v11-flat)
+    if scene is None:
+        warnings.warn(
+            f"tla_trophy.settings(scene=None) is {V11_REMOVAL}",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        model = stabilized_w384l8()
+        observation = ObservationConfig(
+            policy_input_version=11,
+            max_facts=2048,
+            max_cards_per_player=128,
+            max_permanents_per_player=96,
+            max_actions=64,
+            action_overflow="first-legal",
+            max_focus_objects=2,
+            max_events=32,
+        )
+        checkpoint_weights = "raw"
+    else:
+        validate_training_head_width(scene.width, scene.heads)
+        decisions = DecisionSettings(max_actions=64, action_overflow="first-legal")
+        # Combat probes edit v11 observation columns.
+        run_settings = run_settings.model_copy(update={"combat_probe_every": 0})
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
@@ -139,16 +193,8 @@ def settings(
     return SelfPlay(
         deck_source=deck_source,
         deck_schedule=deck_schedule,
-        observation=ObservationConfig(
-            policy_input_version=11,
-            max_facts=2048,
-            max_cards_per_player=128,
-            max_permanents_per_player=96,
-            max_actions=64,
-            action_overflow="first-legal",
-            max_focus_objects=2,
-            max_events=32,
-        ),
+        observation=observation,
+        decisions=decisions,
         model=model,
         scene=scene,
         learning=learning,
@@ -162,8 +208,8 @@ def settings(
         bootstrap_rows=config.rows,
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
-        checkpoint_weights="raw",
-        run_settings=config.run_settings,
+        checkpoint_weights=checkpoint_weights,
+        run_settings=run_settings,
         game_errors=GameErrorPolicy(
             threshold=0.25,
             window=100,
@@ -225,7 +271,7 @@ def training_job[C: Config](
     revision: str | None = None,
     seeds: tuple[int, ...] | None = None,
     inputs: Sequence[Input] = (),
-    resources: Resources | None = DEFAULT_TRAINING_RESOURCES,
+    resources: Resources | None = training_resources(W384L12_P6),
 ) -> TrainingJob[C]:
     """Declare a training job with its preset's checkpoint grid, caps and machine share."""
     if (config.updates, config.checkpoint_every) != (

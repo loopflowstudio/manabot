@@ -365,6 +365,56 @@
     "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)\n{T}: Another target creature with power 2 or less can't be blocked this turn."
   },
   {
+    "key": "m20.lotus_field",
+    "scryfall_id": "0e013033-3995-4ba8-b0c3-0614c79aaaab",
+    "name": "Lotus Field",
+    "types": ["Land"],
+    "keywords": ["hexproof"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              },
+              "min": 2,
+              "max": 2,
+              "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
+              [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
+              [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
+              [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+              [{"effect": "AddMana", "mana": "{G}{G}{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "Hexproof\nThis land enters tapped.\nWhen this land enters, sacrifice two lands.\n{T}: Add three mana of any one color."
+  },
+  {
     "key": "m20.rapacious_dragon",
     "scryfall_id": "2c9bf6d8-ebf6-40ff-858a-3483d19bb584",
     "name": "Rapacious Dragon",
@@ -383,6 +433,46 @@
       }
     ],
     "text_box": "Flying\nWhen this creature enters, create two Treasure tokens. (They're artifacts with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "m20.risen_reef",
+    "scryfall_id": "82389aaa-9f32-4169-a71c-1aea5af9e935",
+    "name": "Risen Reef",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Elemental"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 1},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ],
+              "if_declined": [
+                {"effect": "Move", "unrevealed": true, "what": "Unselected", "to": "Hand"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another Elemental you control enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand."
   },
   {
     "key": "m20.spectral_sailor",
@@ -432,5 +522,56 @@
       }
     ],
     "text_box": "Whenever you gain life, put a +1/+1 counter on this creature.\nAs long as you have 25 or more life, this creature has double strike. (It deals both first-strike and regular combat damage.)"
+  },
+  {
+    "key": "m20.veil_of_summer",
+    "scryfall_id": "aa686c34-1c11-469f-93c2-f9891aea521f",
+    "name": "Veil of Summer",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"if": "CastThisTurn", "who": "Opponent", "colors_any": ["Blue", "Black"]},
+        "then": [{"effect": "DrawCards", "count": 1}]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"static": "SpellsCantBeCountered"}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Blue"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Black"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Blue"}}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
+        },
+        "modification": {"GrantStatic": {"HexproofFrom": {"Color": "Black"}}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)"
   }
 ]

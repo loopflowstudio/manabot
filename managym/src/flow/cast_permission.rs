@@ -21,7 +21,7 @@ use crate::{
     cards::content_pack::spell_face,
     flow::{
         decision::{EffectFrame, SpendCompletion},
-        game::Game,
+        game::{CastChoices, Game},
         knowledge::Announcement,
         proposed_event::ZoneEntry,
         statics::{Asker, PlayerPlayRules},
@@ -30,6 +30,7 @@ use crate::{
         card::{CardType, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PlayerId, PublicId},
         mana::ManaCost,
+        permanent::CounterKind,
         permission::{
             LeaveStack, PlayCost, PlayDuration, PlayFace, PlayKeyword, PlayLimit, PlayScope,
             PlayTerms, StaticPlay,
@@ -182,11 +183,16 @@ impl PlayPermission<'_> {
 
     pub(super) fn mana_cost(&self, spell: &PrintedCharacteristics) -> Option<ManaCost> {
         match &self.terms().cost {
-            PlayCost::Normal | PlayCost::OwnManaCost => spell.mana_cost.clone(),
+            PlayCost::Normal | PlayCost::OwnManaCost | PlayCost::GrantedBeamMeUp => {
+                spell.mana_cost.clone()
+            }
             PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
                 Some(ManaCost::default())
             }
-            PlayCost::Mana(cost) | PlayCost::Sneak(Some(cost)) => Some(cost.clone()),
+            PlayCost::Mana(cost)
+            | PlayCost::Miracle(cost)
+            | PlayCost::Sneak(Some(cost))
+            | PlayCost::BeamMeUp(cost) => Some(cost.clone()),
             PlayCost::Sneak(None) => spell.sneak_cost().cloned(),
             PlayCost::WaterbendManaValue => {
                 if let Self::Grant(grant) = self {
@@ -239,7 +245,10 @@ fn static_play_code(play: &StaticPlay) -> u8 {
             }
         }
         PlayScope::ExiledWithCounter { .. } => 8,
-        PlayScope::ExiledWithSource { .. } | PlayScope::Zone { .. } => 12,
+        PlayScope::ExiledWithSource { .. }
+        | PlayScope::Zone { .. }
+        | PlayScope::OutsideGame
+        | PlayScope::AnyOf(_) => 12,
     }
 }
 
@@ -427,6 +436,65 @@ impl Game {
             self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
         }
         self.complete_announcement(Announcement::Foretell);
+        self.state.priority_mut().on_non_pass_action();
+    }
+
+    /// Whether `player` may suspend `card` now (CR 702.62a, 116.2f): a card
+    /// with suspend in their hand that they could begin to cast, with its
+    /// suspend cost available. Mana cost and targets don't matter.
+    /// `locked` is `nonmana_priority_locked(player)`.
+    pub(crate) fn can_suspend(&self, player: PlayerId, card: CardId, locked: bool) -> bool {
+        let object = self.state.object_of(card);
+        let Some((_, cost)) = self.state[object].suspend() else {
+            return false;
+        };
+        let cast = CastChoices::default();
+        !locked
+            && self.state.zones.contains(object, ZoneType::Hand, player)
+            && (self.can_cast_sorceries(player) || self.has_instant_timing(player, object, cast))
+            && !self.cast_source_prohibited(player, object)
+            && self.with_layer_board(|board| {
+                let prohibitions = &board.play_rules[player.0].cast_prohibitions;
+                prohibitions.is_empty()
+                    || self
+                        .check_cast_prohibitions(player, object, cast, prohibitions)
+                        .is_ok()
+            })
+            && self.can_pay_mana_cost(player, cost)
+    }
+
+    /// The suspend special action: pay the suspend cost and exile `card`
+    /// face up with its time counters, without using the stack.
+    pub(crate) fn suspend(&mut self, player: PlayerId, card: CardId) -> Result<(), AgentError> {
+        if !self.can_suspend(player, card, self.nonmana_priority_locked(player)) {
+            return Err(AgentError("card cannot be suspended now".into()));
+        }
+        let object = self.state.object_of(card);
+        let Some((_, cost)) = self.state[object].suspend() else {
+            return Err(AgentError("card has no suspend".into()));
+        };
+        let cost = cost.clone();
+        self.announce(Announcement::Suspend, |game| {
+            game.produce_mana(player, &cost)?;
+            game.begin_mana_spend(
+                player,
+                cost,
+                SpendCompletion::Suspend(card),
+                EffectFrame::new(player, Vec::new()),
+            )
+        })
+    }
+
+    pub(crate) fn complete_suspend(&mut self, card: CardId) {
+        let object = self.state.object_of(card);
+        if let Some((time, _)) = self.state[object].suspend() {
+            let mut entry = ZoneEntry::default();
+            entry.counters.change(CounterKind::Time, i32::from(time));
+            if let Some(appearance) = self.latest_appearance(object) {
+                let _ = self.move_object_with_entry(appearance, ZoneType::Exile, entry);
+            }
+        }
+        self.complete_announcement(Announcement::Suspend);
         self.state.priority_mut().on_non_pass_action();
     }
 
@@ -823,9 +891,18 @@ impl Game {
         let linked = rules
             .play_permissions
             .iter()
-            .filter_map(|entry| match entry.ability.from {
-                PlayScope::ExiledWithSource { owner, this_turn } => Some((entry, owner, this_turn)),
-                _ => None,
+            .flat_map(|entry| {
+                entry
+                    .ability
+                    .from
+                    .places()
+                    .iter()
+                    .filter_map(move |place| match *place {
+                        PlayScope::ExiledWithSource { owner, this_turn } => {
+                            Some((entry, owner, this_turn))
+                        }
+                        _ => None,
+                    })
             })
             .flat_map(move |(entry, owner, this_turn)| {
                 let source = self.linked_to_printed(entry.source);
@@ -842,13 +919,17 @@ impl Game {
                     })
                     .map(|link| link.exiled_object)
             });
-        let marked_play = rules
-            .play_permissions
-            .iter()
-            .any(|entry| matches!(entry.ability.from, PlayScope::ExiledWithCounter { .. }));
-        let exile_play = rules.play_permissions.iter().any(|entry| {
+        let places = || {
+            rules
+                .play_permissions
+                .iter()
+                .flat_map(|entry| entry.ability.from.places())
+        };
+        let marked_play =
+            places().any(|place| matches!(place, PlayScope::ExiledWithCounter { .. }));
+        let exile_play = places().any(|place| {
             matches!(
-                entry.ability.from,
+                place,
                 PlayScope::Zone {
                     zone: ZoneType::Exile,
                     ..
@@ -873,6 +954,20 @@ impl Game {
             .filter(move |object| {
                 marked_play && self.state.zones.zone_of(*object) == Some(ZoneType::Exile)
             });
+        // "You may cast this card from exile": the card's own static works
+        // while it lies face up there (CR 113.6b, 406.3).
+        let own = self
+            .state
+            .zones
+            .zone_objects(ZoneType::Exile, player)
+            .iter()
+            .copied()
+            .filter(move |object| {
+                !self.is_face_down_in_exile(*object)
+                    && self.state[*object]
+                        .play_permissions()
+                        .any(|play| play.from == PlayScope::ThisCard(ZoneType::Exile))
+            });
         self.state
             .cast_permissions
             .grants
@@ -885,6 +980,7 @@ impl Game {
             .chain(marked)
             .chain(linked)
             .chain(exile)
+            .chain(own)
             .filter(move |object| seen.insert(*object))
     }
 }
@@ -904,7 +1000,7 @@ mod tests {
             {
                 for play in face.play_permissions() {
                     let code = static_play_code(play);
-                    let expected = match (play.from, play.keyword, play.limit) {
+                    let expected = match (play.from.clone(), play.keyword, play.limit) {
                         (
                             PlayScope::Zone {
                                 zone: ZoneType::Hand,
@@ -924,7 +1020,7 @@ mod tests {
                                 zone: ZoneType::Graveyard,
                                 ..
                             },
-                            None,
+                            None | Some(PlayKeyword::BeamMeUp),
                             PlayLimit::Unlimited,
                         ) if play.terms.leave_stack == LeaveStack::Exile => 5,
                         (
@@ -936,12 +1032,26 @@ mod tests {
                             | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
+                        (
+                            PlayScope::Zone {
+                                zone: ZoneType::Graveyard,
+                                ..
+                            },
+                            None,
+                            PlayLimit::OnceEachTurn,
+                        ) => 7,
                         (PlayScope::ExiledWithCounter { .. }, None, PlayLimit::Unlimited) => 8,
                         (
                             PlayScope::ThisCard(ZoneType::Graveyard),
-                            None | Some(PlayKeyword::Mayhem),
+                            None
+                            | Some(
+                                PlayKeyword::Mayhem
+                                | PlayKeyword::Harmonize
+                                | PlayKeyword::BeamMeUp,
+                            ),
                             PlayLimit::Unlimited,
                         ) => 9,
+                        (PlayScope::ThisCard(ZoneType::Exile), None, PlayLimit::Unlimited) => 9,
                         (
                             PlayScope::ThisCard(ZoneType::Hand | ZoneType::Graveyard),
                             Some(PlayKeyword::Warp),
@@ -953,7 +1063,7 @@ mod tests {
                             _,
                         ) => 10,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::OnceEachTurn) => 11,
-                        (PlayScope::ExiledWithSource { .. }, None, _) => 12,
+                        (PlayScope::ExiledWithSource { .. } | PlayScope::AnyOf(_), None, _) => 12,
                         shape => panic!("unclassified play permission on {}: {shape:?}", face.name),
                     };
                     assert_eq!(code, expected, "{}", face.name);

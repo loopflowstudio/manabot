@@ -14,7 +14,7 @@ use crate::{
         event::{BlockerStatus, CombatPlayerHit, DamageTarget, EventKind, GameEvent},
         functioning_abilities::{trigger_functions_in_hand, StaticSource},
         game::{Game, GameState},
-        statics::Asker,
+        statics::{Asker, BoardFeature, Characteristics},
         targeting::TargetStep,
         trigger::{
             DelayedTrigger, DelayedTriggerEvent, PendingTrigger, TriggerId, TriggerPlacement,
@@ -23,8 +23,8 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, AbilityKey, AbilitySet, AbilitySlot, Actor,
-            AttackSize, AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
+            effect_target_clauses, Ability, AbilityKey, AbilitySet, Actor, AttackSize,
+            AttackedKind, ContextRead, DamageRecipientFilter, DelayedFrequency, Effect,
             EffectiveTrigger, GrantKey, HistoryTurn, InlineTrigger, KeywordAction,
             LinkedAbilitySource, Per, Program, SpellTargetFilter, SpellTargetQuantifier,
             TargetSpec, TriggerCarrier, TriggerCondition, TriggerRule, TriggerSubject, TurnStep,
@@ -32,8 +32,8 @@ use crate::{
         binding::ObjectBinding,
         card::{CardDefId, CardType, PrintedCharacteristics, StaticAbility, StaticScope},
         game_object::{
-            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, PublicId,
-            Target, Timestamp,
+            AbilitySource, ObjectId, ObjectKind, PermanentId, PermanentLki, PlayerId, Target,
+            Timestamp,
         },
         permanent::CounterKind,
         stack_object::{Departed, StackObject, TriggeredAbilityOnStack},
@@ -76,16 +76,11 @@ impl TriggerAbility {
     fn key(self, source: &TriggerSourceSnapshot) -> AbilityKey {
         match self {
             Self::Printed(index) => AbilityKey::printed(source.object, source.definition, index),
-            Self::Granted(slot) => {
-                let grant = &source.granted_abilities()[slot];
-                AbilityKey {
-                    source: source.object,
-                    set: grant
-                        .acquired
-                        .map_or(AbilitySet::Printed(source.definition), AbilitySet::Acquired),
-                    slot: AbilitySlot::Triggered(grant.ability_index),
-                }
-            }
+            Self::Granted(position) => AbilityKey::for_trigger(
+                source.object,
+                source.definition,
+                &source.granted_abilities()[position],
+            ),
         }
     }
 
@@ -93,18 +88,18 @@ impl TriggerAbility {
         let identity = AbilitySource::exact(source.object);
         match self {
             Self::Printed(index) => PendingTrigger::new(id, source.controller, identity, index),
-            Self::Granted(slot) => {
-                let grant = &source.granted_abilities()[slot];
-                let Ability::Triggered { condition, .. } = &grant.ability;
+            Self::Granted(position) => {
+                let trigger = &source.granted_abilities()[position];
+                let Ability::Triggered { condition, .. } = &trigger.ability;
                 PendingTrigger {
                     inline: Some(Box::new(InlineTrigger {
                         event: TriggerCarrier::Condition(condition.clone()),
-                        body: grant.ability.trigger_rule().shown(None),
+                        body: trigger.ability.trigger_rule().shown(None),
                     })),
-                    inherited_from: grant.inherited_from,
-                    acquired: grant.acquired,
-                    program: grant.program,
-                    ..PendingTrigger::new(id, source.controller, identity, grant.ability_index)
+                    inherited_from: trigger.inherited_from,
+                    acquired: trigger.acquired.map(|grant| grant.key),
+                    program: trigger.program,
+                    ..PendingTrigger::new(id, source.controller, identity, trigger.slot)
                 }
             }
         }
@@ -123,7 +118,7 @@ fn trigger_abilities<'a>(
             granted
                 .iter()
                 .enumerate()
-                .map(|(slot, grant)| (TriggerAbility::Granted(slot), &grant.ability)),
+                .map(|(position, grant)| (TriggerAbility::Granted(position), &grant.ability)),
         )
 }
 
@@ -133,6 +128,7 @@ fn trigger_abilities<'a>(
 struct BatchEntryFilter {
     from: Option<ZoneType>,
     was_created: bool,
+    was_cast: bool,
     entered_or_cast_from: Option<ZoneType>,
 }
 
@@ -144,6 +140,7 @@ impl BatchEntryFilter {
         Some(Self {
             from: self.from.or(inner.from),
             was_created: self.was_created || inner.was_created,
+            was_cast: self.was_cast || inner.was_cast,
             entered_or_cast_from: self.entered_or_cast_from.or(inner.entered_or_cast_from),
         })
     }
@@ -180,9 +177,18 @@ enum TriggerMember {
     DamageTotal(i32),
 }
 
-/// An event-time source. Only battlefield sources carry last-known facts for
-/// simultaneous departures (CR 603.6c, 704.3).
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+/// A live battlefield source's layered abilities.
+#[derive(Clone)]
+struct LiveTriggers {
+    view: Arc<Characteristics>,
+    /// Where the abilities it didn't print start in the view's list.
+    granted_from: usize,
+}
+
+/// An event-time source. One captured before a possible departure carries
+/// last-known facts (CR 603.6c, 704.3); one read from the current board
+/// carries its live abilities until a trigger fires.
+#[derive(Clone, serde::Serialize)]
 pub(crate) struct TriggerSourceSnapshot {
     #[serde(rename = "card")]
     pub(crate) object: ObjectId,
@@ -190,6 +196,8 @@ pub(crate) struct TriggerSourceSnapshot {
     #[serde(skip)]
     definition: CardDefId,
     pub(crate) lki: Option<Arc<PermanentLki>>,
+    #[serde(skip)]
+    live: Option<LiveTriggers>,
     /// A card discarded from hand: only its abilities that function in a
     /// hand see the discard (CR 113.6m, 603.10a).
     #[serde(skip)]
@@ -202,27 +210,78 @@ pub(crate) struct TriggerSourceSnapshot {
 }
 
 /// Extra occurrences of a source's triggers: every cause, plus those only a
-/// creature dying adds (CR 603.2d).
+/// creature dying or attacking, or a life gain, adds (CR 603.2d). Every
+/// captured source carries one, so the counts stay narrow.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AdditionalTriggerCounts {
-    any: usize,
-    on_creature_dies: usize,
+    any: u16,
+    on_creature_dies: u16,
+    on_creature_attacks: u16,
+    on_life_gain: u16,
 }
 
 impl AdditionalTriggerCounts {
-    pub(crate) fn for_event(self, creature_dies: bool) -> usize {
-        self.any
-            + if creature_dies {
-                self.on_creature_dies
-            } else {
-                0
-            }
+    pub(crate) fn for_event(
+        self,
+        creature_dies: bool,
+        creature_attacks: bool,
+        life_gain: bool,
+    ) -> usize {
+        let mut times = usize::from(self.any);
+        if creature_dies {
+            times += usize::from(self.on_creature_dies);
+        }
+        if creature_attacks {
+            times += usize::from(self.on_creature_attacks);
+        }
+        if life_gain {
+            times += usize::from(self.on_life_gain);
+        }
+        times
     }
+}
+
+/// Whether `event` declares creatures as attackers (CR 508.1m). A creature
+/// put onto the battlefield attacking never "attacks" (CR 508.4). A batch
+/// holding the declaration also holds its taps, which attacking does not
+/// cause (CR 508.1f), so batch watchers are never doubled.
+fn is_creature_attacking_event(event: &GameEvent) -> bool {
+    matches!(event, GameEvent::AttackersDeclared { attackers, .. } if !attackers.is_empty())
+}
+
+/// Whether `event` is `player` gaining life. A covered source shares the
+/// doubler's "you", so another player's gain never counts.
+fn is_life_gain_by(event: &GameEvent, player: PlayerId) -> bool {
+    matches!(event, GameEvent::LifeChanged { player: gainer, gain_ordinal: 1.., .. } if *gainer == player)
 }
 
 impl TriggerSourceSnapshot {
     fn granted_abilities(&self) -> &[EffectiveTrigger] {
-        self.lki.as_ref().map_or(&[], |lki| &lki.granted_abilities)
+        match (&self.lki, &self.live) {
+            (Some(lki), _) => &lki.granted_abilities,
+            (None, Some(live)) => live
+                .view
+                .triggered_abilities
+                .get(live.granted_from..)
+                .unwrap_or_default(),
+            (None, None) => &[],
+        }
+    }
+
+    fn printed_abilities<'a>(&self, face: &'a PrintedCharacteristics) -> &'a [Ability] {
+        match (&self.lki, &self.live) {
+            (Some(lki), _) => lki.printed_triggers(face),
+            (None, Some(live)) => live.view.printed_triggers(face),
+            (None, None) => &face.abilities,
+        }
+    }
+
+    /// The facts a fired trigger keeps about its source.
+    fn fired_lki(&self, game: &Game) -> Option<Arc<PermanentLki>> {
+        if self.live.is_some() {
+            return game.snapshot_current_permanent(self.object).map(Arc::new);
+        }
+        self.lki.clone()
     }
 }
 
@@ -233,6 +292,7 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
             controller: lki.controller,
             definition: lki.definition_id,
             lki: Some(Arc::new(lki)),
+            live: None,
             discarded: false,
             additional_triggers: None,
         }
@@ -242,16 +302,17 @@ impl From<PermanentLki> for TriggerSourceSnapshot {
 /// One bit per event kind, with separate index bits for per-object entries
 /// and state triggers (CR 603.8).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct EventKinds(u64);
+pub(super) struct EventKinds(u64);
 
 impl EventKinds {
-    const NONE: Self = Self(0);
+    pub(super) const NONE: Self = Self(0);
+    pub(super) const ALL: Self = Self(u64::MAX);
     const STATE_TRIGGER: Self = Self(1 << 63);
     const ENTERS: Self = Self(1 << 62);
     const SELF_ENTERS: Self = Self(1 << 61);
     const LAND_ENTERS: Self = Self(1 << 60);
 
-    fn of(kind: EventKind) -> Self {
+    pub(super) fn of(kind: EventKind) -> Self {
         Self(1 << kind as u64)
     }
 
@@ -272,6 +333,25 @@ impl std::ops::BitOr for EventKinds {
     }
 }
 
+/// Per-object entry listeners have separate slots in the source index.
+pub(super) fn indexed_condition_kinds(condition: &TriggerCondition) -> EventKinds {
+    match condition.leaf() {
+        TriggerCondition::EntersTheBattlefield {
+            subject,
+            per: Per::Object,
+        } => match subject {
+            TriggerSubject::This => EventKinds::SELF_ENTERS,
+            TriggerSubject::Matching { predicate, .. }
+                if predicate.card_type == Some(CardType::Land) =>
+            {
+                EventKinds::LAND_ENTERS
+            }
+            _ => EventKinds::ENTERS,
+        },
+        _ => condition_event_kinds(condition),
+    }
+}
+
 /// The kinds of event a trigger condition can fire on. Wrappers defer to
 /// the condition they wrap. Debug builds assert, each time a condition
 /// fires, that its event's kind is listed here, so the index below never
@@ -288,10 +368,12 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         TriggerCondition::Sacrificed { .. } | TriggerCondition::Exploits { .. } => {
             EventKinds::of(EventKind::PermanentSacrificed)
         }
+        TriggerCondition::Championed { .. } => EventKinds::of(EventKind::PermanentChampioned),
         TriggerCondition::Casts { .. }
         | TriggerCondition::Expend(_)
         | TriggerCondition::YouCastThis
         | TriggerCondition::SpellTargetsOnlyThis { .. } => EventKinds::of(EventKind::SpellCast),
+        TriggerCondition::CopiesSpell { .. } => EventKinds::of(EventKind::SpellCopied),
         TriggerCondition::Dies {
             per: Per::Batch, ..
         }
@@ -358,13 +440,17 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
             EventKinds::of(EventKind::PermanentTapped)
         }
         TriggerCondition::BecomesUntapped { .. } => EventKinds::of(EventKind::PermanentUntapped),
-        TriggerCondition::BecomesTargeted { players, .. } => {
-            let permanents = EventKinds::of(EventKind::PermanentTargeted);
+        TriggerCondition::BecomesTargeted {
+            players, spells, ..
+        } => {
+            let mut kinds = EventKinds::of(EventKind::PermanentTargeted);
             if *players {
-                permanents | EventKinds::of(EventKind::PlayerTargeted)
-            } else {
-                permanents
+                kinds = kinds | EventKinds::of(EventKind::PlayerTargeted);
             }
+            if *spells {
+                kinds = kinds | EventKinds::of(EventKind::SpellTargeted);
+            }
+            kinds
         }
         TriggerCondition::BeginningOf { .. } => EventKinds::of(EventKind::StepStarted),
         TriggerCondition::YourAttackingCreatureTriggers => {
@@ -429,6 +515,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Surveil => EventKind::Surveilled,
         KeywordAction::Connive => EventKind::Connived,
         KeywordAction::Proliferate => EventKind::Proliferated,
+        KeywordAction::FaceDilemma => EventKind::FacedDilemma,
         KeywordAction::Waterbend
         | KeywordAction::Earthbend
         | KeywordAction::Firebend
@@ -445,6 +532,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
         GameEvent::Connived { player } => Some((*player, KeywordAction::Connive)),
         GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
+        GameEvent::FacedDilemma { player } => Some((*player, KeywordAction::FaceDilemma)),
         GameEvent::Bent { player, kind } => Some((
             *player,
             match kind {
@@ -492,17 +580,34 @@ enum TriggerLocation {
 }
 
 impl TriggerSourceEntry {
-    fn snapshot(&self, game: &Game) -> TriggerSourceSnapshot {
+    /// The source as it is now, with no facts to outlive the current board.
+    fn live(&self, game: &Game) -> TriggerSourceSnapshot {
         match self.location {
-            TriggerLocation::Battlefield(_) => game
-                .snapshot_current_permanent(self.object)
-                .expect("indexed permanent")
-                .into(),
+            TriggerLocation::Battlefield(id) => {
+                let permanent = game.state.permanents[id]
+                    .as_ref()
+                    .expect("indexed permanent");
+                let definition = game.copiable_object(self.object);
+                let view = game.layer_view(id);
+                TriggerSourceSnapshot {
+                    object: self.object,
+                    controller: permanent.controller,
+                    definition: definition.definition_id,
+                    lki: None,
+                    live: Some(LiveTriggers {
+                        granted_from: view.printed_triggers(&definition).len(),
+                        view,
+                    }),
+                    discarded: false,
+                    additional_triggers: None,
+                }
+            }
             TriggerLocation::Command(controller) => TriggerSourceSnapshot {
                 object: self.object,
                 controller,
                 definition: game.state[self.object].definition_id,
                 lki: None,
+                live: None,
                 discarded: false,
                 additional_triggers: None,
             },
@@ -687,9 +792,17 @@ impl Game {
             // CR 700.2b: a modal trigger's mode is chosen first; with no
             // mode that has legal targets it is removed (CR 700.2a).
             if let Some(rule) = self.pending_mode_rule(&trigger) {
+                let when_kicked = rule.when_kicked;
                 match self.trigger_mode_selection(&trigger, rule) {
                     ModeSelection::Impossible => continue,
-                    ModeSelection::Complete => trigger.modes_chosen = true,
+                    ModeSelection::Complete => {
+                        trigger.modes_chosen = true;
+                        self.finish_mode_choice(
+                            trigger.controller,
+                            when_kicked,
+                            trigger.chosen_modes.len(),
+                        );
+                    }
                     ModeSelection::Choose(actions) => {
                         let controller = trigger.controller;
                         self.state.trigger_placement_mut().as_mut().unwrap().placing =
@@ -746,7 +859,7 @@ impl Game {
                 !source.is_some_and(|permanent| permanent.has_chosen_mode(index))
                     && self.trigger_mode_targets_available(
                         trigger,
-                        &effect_target_requirements(&rule.modes[index]),
+                        &effect_target_clauses(&rule.modes[index]),
                     )
             },
         )
@@ -791,9 +904,11 @@ impl Game {
             {
                 return Err(AgentError("trigger cannot decline mode".into()));
             }
-            self.placing_trigger_mut()
-                .expect("validated trigger")
-                .modes_chosen = true;
+            let when_kicked = rule.when_kicked;
+            let placing = self.placing_trigger_mut().expect("validated trigger");
+            placing.modes_chosen = true;
+            let chosen = placing.chosen_modes.len();
+            self.finish_mode_choice(player, when_kicked, chosen);
             return Ok(());
         }
         self.trigger_target_action(player, None)
@@ -835,8 +950,12 @@ impl Game {
             .then(|| face.clone())
         });
         let id = self.state.id_gen_mut().next_id();
-        let targets = trigger.targets.chosen;
-        self.emit_targeted(&targets, Target::StackAbility(id), trigger.controller);
+        let answers = trigger.targets.answers;
+        self.emit_targeted(
+            &answers.chosen,
+            Target::StackAbility(id),
+            trigger.controller,
+        );
         self.push_to_stack(StackObject::TriggeredAbility(TriggeredAbilityOnStack {
             source_face,
             triggering_amount: trigger.triggering_amount,
@@ -850,9 +969,7 @@ impl Game {
             source_lki: trigger.source_lki,
             source_definition_id,
             ability_index: trigger.ability_index,
-            targets,
-            target_req_indices: trigger.targets.clauses,
-            target_divisions: trigger.targets.divisions,
+            answers,
             context: trigger.context,
             departed: trigger.departed,
             player: trigger.player,
@@ -1066,9 +1183,9 @@ impl Game {
         // Moves outside a snapshotted batch have no watcher to look back to.
         if departure_sources.is_empty() {
             let sources = self.indexed_sources(kind);
-            self.check_triggers_for_event(&event, &sources, None);
+            self.check_triggers_for_event(&event, &sources, None, &[]);
         } else {
-            self.check_triggers_for_event(&event, departure_sources, None);
+            self.check_triggers_for_event(&event, departure_sources, None, &[]);
         }
     }
 
@@ -1121,6 +1238,7 @@ impl Game {
                             },
                             departure_sources,
                             None,
+                            &[],
                         );
                     }
                 }
@@ -1134,51 +1252,70 @@ impl Game {
                     }
                 }
             }
-            for event in &events {
-                let waiting = self.state.pending_triggers.len();
-                match (event, before) {
-                    (
+            for commit in events.split_inclusive(|event| matches!(event, GameEvent::BatchBreak)) {
+                let arrivals: Vec<ObjectId> = commit
+                    .iter()
+                    .filter_map(|event| match event {
                         GameEvent::CardMoved {
-                            from: Some(ZoneType::Battlefield),
+                            object_id,
+                            to: ZoneType::Graveyard,
                             ..
-                        },
-                        Some(before),
-                    ) => {
-                        let after = self.indexed_sources(EventKinds::of(event.kind()));
-                        self.check_triggers_for_event(event, &after, Some(before));
+                        } => Some(*object_id),
+                        _ => None,
+                    })
+                    .collect();
+                for event in commit {
+                    let waiting = self.state.pending_triggers.len();
+                    match (event, before) {
+                        (
+                            GameEvent::CardMoved {
+                                from: Some(ZoneType::Battlefield),
+                                ..
+                            },
+                            Some(before),
+                        ) => {
+                            let after = self.indexed_sources(EventKinds::of(event.kind()));
+                            self.check_triggers_for_event(event, &after, Some(before), &arrivals);
+                        }
+                        (
+                            GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
+                            Some(before),
+                        ) => {
+                            self.check_triggers_for_event(event, before, None, &arrivals);
+                        }
+                        (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
+                            // CR 603.10d: abilities that trigger when a player loses control of
+                            // a permanent look back to the board immediately before the change.
+                            let after = self.trigger_ability_sources(event);
+                            let before_control: Vec<_> = after
+                                .iter()
+                                .cloned()
+                                .map(|mut source| {
+                                    if let Some(&(_, prior)) = prior_controllers
+                                        .iter()
+                                        .find(|&&(object, _)| object == source.object)
+                                    {
+                                        source.controller = prior;
+                                    }
+                                    source
+                                })
+                                .collect();
+                            self.check_triggers_for_event(
+                                event,
+                                &after,
+                                Some(&before_control),
+                                &arrivals,
+                            );
+                        }
+                        _ => {
+                            let sources = self.trigger_ability_sources(event);
+                            self.check_triggers_for_event(event, &sources, None, &arrivals);
+                        }
                     }
-                    (
-                        GameEvent::PermanentSacrificed { .. } | GameEvent::DeathBatch { .. },
-                        Some(before),
-                    ) => {
-                        self.check_triggers_for_event(event, before, None);
-                    }
-                    (GameEvent::ControlChanged { .. }, _) if !prior_controllers.is_empty() => {
-                        // CR 603.10d: abilities that trigger when a player loses control of
-                        // a permanent look back to the board immediately before the change.
-                        let after = self.trigger_ability_sources(event);
-                        let before_control: Vec<_> = after
-                            .iter()
-                            .cloned()
-                            .map(|mut source| {
-                                if let Some(&(_, prior)) = prior_controllers
-                                    .iter()
-                                    .find(|&&(object, _)| object == source.object)
-                                {
-                                    source.controller = prior;
-                                }
-                                source
-                            })
-                            .collect();
-                        self.check_triggers_for_event(event, &after, Some(&before_control));
-                    }
-                    _ => {
-                        let sources = self.trigger_ability_sources(event);
-                        self.check_triggers_for_event(event, &sources, None);
-                    }
+                    self.speed_triggers(event);
+                    self.decayed_triggers(event);
+                    self.presentation_triggers(event, waiting);
                 }
-                self.speed_triggers(event);
-                self.presentation_triggers(event, waiting);
             }
             // CR 603.2c: "one or more" triggers see each commit at once.
             let sources = self.indexed_sources(EventKinds::of(EventKind::Simultaneous));
@@ -1210,7 +1347,7 @@ impl Game {
                     events: commit.to_vec(),
                 };
                 let waiting = self.state.pending_triggers.len();
-                self.check_triggers_for_event(&batch, &sources, None);
+                self.check_triggers_for_event(&batch, &sources, None, &[]);
                 self.presentation_triggers(&batch, waiting);
             }
         }
@@ -1266,7 +1403,7 @@ impl Game {
                 amount,
                 combat,
             };
-            self.check_triggers_for_event(&event, &sources, None);
+            self.check_triggers_for_event(&event, &sources, None, &[]);
         }
     }
 
@@ -1283,8 +1420,7 @@ impl Game {
             let face = self
                 .source_face(source.object, source.definition)
                 .expect("source face");
-            let lki = source.lki.as_deref();
-            let printed = lki.map_or(face.abilities.as_slice(), |lki| lki.printed_triggers(face));
+            let printed = source.printed_abilities(face);
             let granted = source.granted_abilities();
             for (origin, ability) in trigger_abilities(printed, granted) {
                 let Ability::Triggered {
@@ -1364,7 +1500,7 @@ impl Game {
                                 follows_departure: self.trigger_follows_departure(
                                     leaf,
                                     source.object,
-                                    lki,
+                                    source.lki.as_deref(),
                                     event,
                                     &member,
                                 ),
@@ -1424,7 +1560,7 @@ impl Game {
         else {
             return false;
         };
-        self.layer_board().static_kinds.entry_trigger_suppression
+        self.may_have_board_feature(BoardFeature::SuppressEnters)
             && self
                 .lookup_current_permanent(*object_id)
                 .ok()
@@ -1441,6 +1577,7 @@ impl Game {
         event: &GameEvent,
         sources: &[TriggerSourceSnapshot],
         before_move: Option<&[TriggerSourceSnapshot]>,
+        graveyard_arrivals: &[ObjectId],
     ) {
         if self.entry_triggers_suppressed(event) {
             return;
@@ -1448,7 +1585,7 @@ impl Game {
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
         let mut training_attackers = None;
-        self.graveyard_triggers(event, &mut training_attackers);
+        self.graveyard_triggers(event, graveyard_arrivals, &mut training_attackers);
         self.cast_triggers(event);
         self.delayed_triggers_for_event(event, &mut training_attackers);
         let fired = if let Some(before_move) = before_move {
@@ -1479,6 +1616,7 @@ impl Game {
 
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.triggers_found += fired.len() as u64);
+        let mut source_lki: Option<(&TriggerSourceSnapshot, Option<Arc<PermanentLki>>)> = None;
         for FiredTrigger {
             context,
             remembered,
@@ -1505,10 +1643,14 @@ impl Game {
                 }
                 self.spend_once_each_turn(key);
             }
+            // One source's triggers share its facts.
+            if !matches!(&source_lki, Some((captured, _)) if std::ptr::eq(*captured, source)) {
+                source_lki = Some((source, source.fired_lki(self)));
+            }
             let mut trigger = PendingTrigger {
                 follows_departure,
                 triggering_amount: amount,
-                source_lki: source.lki.clone(),
+                source_lki: source_lki.as_ref().and_then(|(_, lki)| lki.clone()),
                 context,
                 remembered,
                 player,
@@ -2033,6 +2175,16 @@ impl Game {
                     .is_some_and(|entry| entry.cast_from == Some(zone)))
     }
 
+    /// Whether this permanent was a spell somebody cast: a copy of a spell,
+    /// a token, and a card put onto the battlefield were not (CR 707.10).
+    /// A spell never changes controller, so whoever cast it controls it as
+    /// it enters ("if you cast it").
+    fn was_cast(&self, object: ObjectId) -> bool {
+        self.state
+            .spell_entry(object)
+            .is_some_and(|entry| entry.payment.is_some())
+    }
+
     /// Whether one event of a batch passes the trigger's per-entry wrappers
     /// and matches its leaf condition.
     fn batch_member_fires(
@@ -2059,6 +2211,9 @@ impl Game {
                     } if self.state.objects.provenance(*object_id)
                         .is_some_and(|(_, _, kind)| kind == ObjectKind::Token)
                 ))
+            && (!filter.was_cast
+                || matches!(member, GameEvent::CardMoved { object_id, .. }
+                    if self.was_cast(*object_id)))
             && self.trigger_condition_fires(condition, owner, member)
     }
 
@@ -2198,9 +2353,9 @@ impl Game {
             | TriggerMember::DamageTotal(_) => {}
         }
         match event {
-            GameEvent::PermanentTargeted { by, .. } | GameEvent::PlayerTargeted { by, .. } => {
-                Some(*by)
-            }
+            GameEvent::PermanentTargeted { by, .. }
+            | GameEvent::PlayerTargeted { by, .. }
+            | GameEvent::SpellTargeted { by, .. } => Some(*by),
             GameEvent::CrewsOrSaddles { target, .. } if reads_triggering => {
                 Some(Target::Permanent(*target))
             }
@@ -2270,6 +2425,8 @@ impl Game {
             GameEvent::PermanentDealtDamage { object, .. } => {
                 self.permanent_or_lki(*object).map(Target::Permanent)
             }
+            // "That creature" / "that permanent" of a counter trigger.
+            GameEvent::CountersPut { permanent, .. } => Some(Target::Permanent(*permanent)),
             GameEvent::CardMoved {
                 object_id,
                 to: ZoneType::Battlefield,
@@ -2357,9 +2514,11 @@ impl Game {
         owner: TriggerOwner,
         event: &GameEvent,
     ) -> usize {
-        self.additional_trigger_counts(source)
-            .for_event(self.is_creature_dying_event(event))
-            + self.additional_enter_times(source, condition, owner, event)
+        self.additional_trigger_counts(source).for_event(
+            self.is_creature_dying_event(event),
+            is_creature_attacking_event(event),
+            is_life_gain_by(event, source.controller),
+        ) + self.additional_enter_times(source, condition, owner, event)
     }
 
     /// Extra occurrences for permanents entering the battlefield (CR 603.2d):
@@ -2468,16 +2627,30 @@ impl Game {
     ) -> AdditionalTriggerCounts {
         use crate::state::card::AdditionalTriggerEvent;
         let mut counts = AdditionalTriggerCounts::default();
+        // A record on the creature (CR 603.2d), not an ability it has.
+        counts.any = self
+            .state
+            .effects
+            .on(source.object)
+            .filter(|effect| {
+                effect.modification == crate::state::effect::Modification::TriggersAdditionalTime
+            })
+            .count()
+            .try_into()
+            .unwrap_or(u16::MAX);
         if !self.layer_board().static_kinds.trigger_doubler {
             return counts;
         }
         self.for_each_covering_additional_trigger(source, |_, additional| {
-            match &additional.on {
-                None => counts.any += 1,
-                Some(AdditionalTriggerEvent::CreatureDies) => counts.on_creature_dies += 1,
+            let count = match &additional.on {
+                None => &mut counts.any,
+                Some(AdditionalTriggerEvent::CreatureDies) => &mut counts.on_creature_dies,
+                Some(AdditionalTriggerEvent::CreatureAttacks) => &mut counts.on_creature_attacks,
+                Some(AdditionalTriggerEvent::GainsLife) => &mut counts.on_life_gain,
                 // Decided per entering permanent when the event is checked.
-                Some(AdditionalTriggerEvent::Enters(_)) => {}
-            }
+                Some(AdditionalTriggerEvent::Enters(_)) => return,
+            };
+            *count = count.saturating_add(1);
         });
         counts
     }
@@ -2743,6 +2916,9 @@ impl Game {
     /// occurrence is enqueued. A waiting or stacked occurrence still owns
     /// the snapshot from the check that fired it.
     fn check_state_triggers(&mut self) {
+        if !self.may_watch(EventKinds::STATE_TRIGGER) {
+            return;
+        }
         let mut fired = Vec::new();
         for source in self.trigger_index().sources(EventKinds::STATE_TRIGGER) {
             let face = &self.state[source.object];
@@ -2777,13 +2953,13 @@ impl Game {
                     _ => unreachable!("non-state condition passed the state trigger check"),
                 };
                 if holds && !self.state_trigger_waiting(source.object, origin, granted) {
-                    fired.push((source.snapshot(self), origin));
+                    fired.push((source.live(self), origin));
                 }
             }
         }
         for (source, origin) in fired {
             let mut trigger = origin.pending(self.next_trigger_id(), &source);
-            trigger.source_lki = source.lki;
+            trigger.source_lki = source.fired_lki(self);
             self.state.pending_triggers_mut().push(trigger);
         }
     }
@@ -2808,15 +2984,15 @@ impl Game {
                     TriggerAbility::Printed(index) => {
                         ability_index == index && acquired.is_none() && inline.is_none()
                     }
-                    TriggerAbility::Granted(slot) => {
-                        let grant = &granted[slot];
-                        ability_index == grant.ability_index
-                            && acquired == grant.acquired
+                    TriggerAbility::Granted(position) => {
+                        let trigger = &granted[position];
+                        ability_index == trigger.slot
+                            && acquired == trigger.acquired.map(|grant| grant.key)
                             && inline.as_deref().is_some_and(|inline| {
                                 matches!(inline.event, TriggerCarrier::Condition(_))
-                                    && (grant.acquired.is_some()
+                                    && (trigger.acquired.is_some()
                                         || &inline.body.program
-                                            == grant.ability.trigger_rule().program)
+                                            == trigger.ability.trigger_rule().program)
                             })
                     }
                 }
@@ -2875,6 +3051,52 @@ impl Game {
             crate::state::ability::Condition::HasMaxSpeed,
         ));
         self.enqueue_inline_trigger(None, active, speed_trigger, None);
+    }
+
+    /// CR 702.147a: each declared attacker with decayed triggers. A creature
+    /// put onto the battlefield attacking was never declared (CR 508.4).
+    fn decayed_triggers(&mut self, event: &GameEvent) {
+        let GameEvent::AttackersDeclared {
+            player, attackers, ..
+        } = event
+        else {
+            return;
+        };
+        for &attacker in attackers {
+            if !self
+                .characteristics(attacker)
+                .keywords
+                .has(crate::state::card::Keyword::Decayed)
+            {
+                continue;
+            }
+            let Some(lki) = self
+                .permanent_object(attacker)
+                .and_then(|object| self.snapshot_current_permanent(object))
+            else {
+                continue;
+            };
+            let object = lki.object;
+            // CR 603.2d: doublers cover keyword triggers too.
+            let extra = self
+                .current_additional_trigger_counts(&lki.into())
+                .for_event(false, true, false);
+            let Ability::Triggered {
+                condition, program, ..
+            } = Ability::decayed();
+            let trigger = InlineTrigger::new(
+                TriggerCarrier::Condition(condition),
+                program.selected(&[]).into_owned(),
+            );
+            for _ in 0..=extra {
+                self.enqueue_inline_trigger(
+                    AbilitySource::exact(object),
+                    *player,
+                    trigger.clone(),
+                    None,
+                );
+            }
+        }
     }
 
     /// "When you cast this spell" abilities of the spell just cast; the spell
@@ -3080,9 +3302,15 @@ impl Game {
 
     /// Abilities that function from their owner's graveyard (CR 113.6k):
     /// the exact graveyard object is the source, and its owner controls it.
+    ///
+    /// `arrivals` are the cards put into a graveyard by this commit. Deaths,
+    /// departures and sacrifices look back to before it, where their ability
+    /// did not yet function (CR 603.10a); "put into a graveyard from
+    /// anywhere" does not look back (CR 603.6c).
     fn graveyard_triggers(
         &mut self,
         event: &GameEvent,
+        arrivals: &[ObjectId],
         training_attackers: &mut Option<BTreeSet<PermanentId>>,
     ) {
         if self.state.graveyard_triggers_absent() {
@@ -3113,6 +3341,9 @@ impl Game {
                     else {
                         continue;
                     };
+                    if leaf.departure_subject().is_some() && arrivals.contains(&object) {
+                        continue;
+                    }
                     let key = AbilityKey::printed(
                         object,
                         self.state[object].definition_id,
@@ -3230,25 +3461,30 @@ impl Game {
     fn snapshot_lookback_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
         let mut sources = self.indexed_sources(kinds);
         for source in &mut sources {
+            source.lki = source.fired_lki(self);
+            source.live = None;
             source.additional_triggers = Some(self.current_additional_trigger_counts(source));
         }
         sources
     }
 
-    /// Current snapshots of the indexed objects with an ability of any of
+    /// The indexed objects as they are now with an ability of any of
     /// `kinds`, in object order.
     fn indexed_sources(&self, kinds: EventKinds) -> Vec<TriggerSourceSnapshot> {
-        if !self.watches(kinds) {
+        if !self.may_watch(kinds) {
             return Vec::new();
         }
         self.trigger_index()
             .sources(kinds)
-            .map(|entry| entry.snapshot(self))
+            .map(|entry| entry.live(self))
             .collect()
     }
 
     /// Whether any trigger watches any of `kinds`, without sharing the index.
     fn watches(&self, kinds: EventKinds) -> bool {
+        if !self.may_watch(kinds) {
+            return false;
+        }
         #[cfg(debug_assertions)]
         self.validate_derived();
         let cached = self
@@ -3261,6 +3497,15 @@ impl Game {
         cached
             .unwrap_or_else(|| self.trigger_index().kinds)
             .intersects(kinds)
+    }
+
+    fn may_watch(&self, kinds: EventKinds) -> bool {
+        let possible = self.possible_trigger_kinds().intersects(kinds);
+        debug_assert!(
+            possible || !self.trigger_index().kinds.intersects(kinds),
+            "cold trigger filter missed a listener for {kinds:?}"
+        );
+        possible
     }
 
     /// Trigger candidates at the current source and characteristic revisions.
@@ -3289,7 +3534,8 @@ impl Game {
             board
                 .iter()
                 .filter_map(|(id, view)| {
-                    if !self.permanent_abilities_function(id) {
+                    if view.triggered_abilities.is_empty() || !self.permanent_abilities_function(id)
+                    {
                         return None;
                     }
                     let permanent = self.state.permanents[id].as_ref().unwrap();
@@ -3314,11 +3560,25 @@ impl Game {
         // Object order (a battlefield card has one current object, so its
         // entity orders it): the order the fired triggers are numbered in.
         sources.sort_by_key(|entry| entry.object);
-        let mut kinds = sources
+        let kinds = sources
             .iter()
             .fold(EventKinds::NONE, |kinds, entry| kinds | entry.kinds);
-        // Graveyard abilities (CR 113.6k) are matched by `graveyard_triggers`,
-        // but the events they watch must still be recorded.
+        let graveyard = self.graveyard_event_kinds(|object, condition| {
+            self.trigger_condition_functions(object, condition)
+        });
+        TriggerIndex {
+            sources,
+            kinds: kinds | graveyard,
+        }
+    }
+
+    // CR 113.6k: graveyard listeners need events recorded even though they
+    // are matched separately from battlefield and command-zone sources.
+    pub(super) fn graveyard_event_kinds(
+        &self,
+        include: impl Fn(ObjectId, &TriggerCondition) -> bool,
+    ) -> EventKinds {
+        let mut kinds = EventKinds::NONE;
         if !self.state.graveyard_triggers_absent() {
             let mut present = false;
             for owner in [PlayerId(0), PlayerId(1)] {
@@ -3334,7 +3594,7 @@ impl Game {
                             continue;
                         }
                         present = true;
-                        if self.trigger_condition_functions(object, condition) {
+                        if include(object, condition) {
                             kinds = kinds | condition_event_kinds(condition);
                         }
                     }
@@ -3344,7 +3604,7 @@ impl Game {
                 self.state.mark_graveyard_triggers_absent();
             }
         }
-        TriggerIndex { sources, kinds }
+        kinds
     }
 
     fn trigger_source_entry<'a>(
@@ -3358,22 +3618,7 @@ impl Game {
             if !self.trigger_condition_functions(object, condition) {
                 return kinds;
             }
-            kinds
-                | match condition.leaf() {
-                    TriggerCondition::EntersTheBattlefield {
-                        subject,
-                        per: Per::Object,
-                    } => match subject {
-                        TriggerSubject::This => EventKinds::SELF_ENTERS,
-                        TriggerSubject::Matching { predicate, .. }
-                            if predicate.card_type == Some(CardType::Land) =>
-                        {
-                            EventKinds::LAND_ENTERS
-                        }
-                        _ => EventKinds::ENTERS,
-                    },
-                    _ => condition_event_kinds(condition),
-                }
+            kinds | indexed_condition_kinds(condition)
         });
         (kinds != EventKinds::NONE).then_some(TriggerSourceEntry {
             object,
@@ -3383,8 +3628,11 @@ impl Game {
     }
 
     fn entry_sources(&self, object: ObjectId) -> Vec<TriggerSourceSnapshot> {
-        let index = self.trigger_index();
         let mut observers = EventKinds::of(EventKind::CardMoved) | EventKinds::ENTERS;
+        if !self.may_watch(observers | EventKinds::LAND_ENTERS | EventKinds::SELF_ENTERS) {
+            return Vec::new();
+        }
+        let index = self.trigger_index();
         // A simultaneous entrant can change this permanent's type. If the
         // appearance has already moved on, leave matching to the trigger.
         if index.kinds.intersects(EventKinds::LAND_ENTERS)
@@ -3397,7 +3645,7 @@ impl Game {
         }
         let mut sources: Vec<_> = index
             .sources(observers)
-            .map(|entry| entry.snapshot(self))
+            .map(|entry| entry.live(self))
             .collect();
         if !index.kinds.intersects(EventKinds::SELF_ENTERS) {
             return sources;
@@ -3413,7 +3661,7 @@ impl Game {
                 && !entrant.kinds.intersects(observers)
             {
                 let at = sources.partition_point(|source| source.object < object);
-                sources.insert(at, entrant.snapshot(self));
+                sources.insert(at, entrant.live(self));
             }
         }
         sources
@@ -3442,6 +3690,7 @@ impl Game {
                         controller: *player,
                         definition: card.definition_id,
                         lki: None,
+                        live: None,
                         discarded: false,
                         additional_triggers: None,
                     });
@@ -3463,6 +3712,7 @@ impl Game {
                 controller: card.owner,
                 definition: card.definition_id,
                 lki: None,
+                live: None,
                 discarded: true,
                 additional_triggers: None,
             };
@@ -3504,12 +3754,18 @@ impl Game {
         let is_enter_batch = matches!(event, GameEvent::Simultaneous { .. });
         loop {
             let (inner, enabled) = match condition {
-                TriggerCondition::WasCast { condition } => (
-                    condition,
-                    self.state
-                        .spell_entry(object)
-                        .is_some_and(|entry| entry.payment.is_some()),
-                ),
+                TriggerCondition::WasCast { condition } => {
+                    if is_enter_batch {
+                        entry_filter.was_cast = true;
+                        (condition, true)
+                    } else {
+                        let entering = match event {
+                            GameEvent::CardMoved { object_id, .. } => *object_id,
+                            _ => object,
+                        };
+                        (condition, self.was_cast(entering))
+                    }
+                }
                 TriggerCondition::FromZone { zone, condition } => {
                     if is_enter_batch {
                         let ok = entry_filter.from.is_none_or(|prev| prev == *zone);
@@ -3623,6 +3879,29 @@ impl Game {
                     Asker::Source(source_object),
                 )
             }
+            (
+                TriggerCondition::Championed { subject, exiled },
+                GameEvent::PermanentChampioned {
+                    champion,
+                    championed,
+                    controller,
+                },
+            ) => {
+                // Matched before the exile moves (CR 603.10a), and only while
+                // the champion is on the battlefield (CR 113.6).
+                self.subject_matches_moved(
+                    subject,
+                    source_object,
+                    source_controller,
+                    source_was_on_battlefield,
+                    (*champion, *controller),
+                    None,
+                ) && self.object_matches_predicate(
+                    *championed,
+                    exiled,
+                    Asker::Source(source_object),
+                )
+            }
             (TriggerCondition::Sacrificed { subject }, GameEvent::PermanentSacrificed { .. }) => {
                 self.subject_matches_moved_object(
                     subject,
@@ -3710,8 +3989,8 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, *player)
-                    && played_from.is_none_or(|zone| zone == *from)
-                    && (!outside_hand || *from != ZoneType::Hand)
+                    && played_from.is_none_or(|zone| Some(zone) == *from)
+                    && (!outside_hand || *from != Some(ZoneType::Hand))
                     && self.object_matches_predicate(
                         *land,
                         predicate,
@@ -3925,6 +4204,35 @@ impl Game {
                     )
             }
             (
+                TriggerCondition::BecomesTargeted {
+                    subject,
+                    by,
+                    spell,
+                    abilities_only,
+                    spells: true,
+                    ..
+                },
+                GameEvent::SpellTargeted {
+                    spell: targeted,
+                    by: targeting,
+                    by_controller,
+                },
+            ) => {
+                by.includes(source_controller, *by_controller)
+                    && self.targeting_object_matches(
+                        targeting,
+                        *abilities_only,
+                        spell.as_ref(),
+                        source_object,
+                    )
+                    && self.subject_matches_spell(
+                        subject,
+                        source_object,
+                        source_controller,
+                        *targeted,
+                    )
+            }
+            (
                 TriggerCondition::YourAttackingCreatureTriggers,
                 GameEvent::AbilityTriggered {
                     controller,
@@ -4007,16 +4315,22 @@ impl Game {
             }
             (
                 TriggerCondition::PutsCountersOn {
-                    who, kind, subject, ..
+                    who,
+                    kind,
+                    subject,
+                    first_this_turn: only_first,
+                    ..
                 },
                 GameEvent::CountersPut {
                     permanent,
                     kind: put,
                     by,
+                    first_this_turn,
                     ..
                 },
             ) => {
-                kind.is_none_or(|kind| kind == *put)
+                (*first_this_turn || !only_first)
+                    && kind.is_none_or(|kind| kind == *put)
                     && who.includes(source_controller, *by)
                     && self.state.permanents[*permanent].is_some()
                     && self.subject_matches_permanent(
@@ -4035,6 +4349,20 @@ impl Game {
                 },
                 GameEvent::PlayerCountersPut { kind: put, by, .. },
             ) => kind.is_none_or(|kind| kind == *put) && who.includes(source_controller, *by),
+            (
+                TriggerCondition::CopiesSpell { who, predicate },
+                GameEvent::SpellCopied {
+                    object_id: object,
+                    controller,
+                },
+            ) => {
+                who.includes(source_controller, *controller)
+                    && self.object_matches_predicate(
+                        *object,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+            }
             (
                 TriggerCondition::Casts {
                     who,
@@ -4063,12 +4391,12 @@ impl Game {
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && cast_from.is_none_or(|zone| {
                         self.spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from == zone)
+                            .is_some_and(|spell| spell.cast_from == Some(zone))
                     })
                     && (!cast_outside_hand
                         || self
                             .spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from != ZoneType::Hand))
+                            .is_some_and(|spell| spell.cast_from != Some(ZoneType::Hand)))
                     && self.object_matches_predicate(
                         *object,
                         predicate,
@@ -4254,14 +4582,14 @@ impl Game {
             ) => {
                 turn_step(*started) == Some(*step)
                     && if *attached_controller {
-                        self.lookup_current_permanent(source_object)
-                            .ok()
-                            .and_then(|id| self.attached_permanent(id))
-                            .is_some_and(|host| {
-                                self.state.permanents[host]
-                                    .as_ref()
-                                    .is_some_and(|p| p.controller == self.active_player())
-                            })
+                        let host_controller = || {
+                            let aura = self.lookup_current_permanent(source_object).ok()?;
+                            let host = self.attached_permanent(aura)?;
+                            self.state.permanents[host].as_ref().map(|p| p.controller)
+                        };
+                        self.enchanted_player(source_object)
+                            .or_else(host_controller)
+                            == Some(self.active_player())
                     } else {
                         whose.includes(source_controller, self.active_player())
                     }
@@ -4323,9 +4651,9 @@ impl Game {
     /// The zone a cast spell was cast from, or a moved card came from.
     fn event_origin(&self, event: &GameEvent) -> Option<ZoneType> {
         match event {
-            GameEvent::SpellCast { object_id, .. } => {
-                self.spell_on_stack(*object_id).map(|spell| spell.cast_from)
-            }
+            GameEvent::SpellCast { object_id, .. } => self
+                .spell_on_stack(*object_id)
+                .and_then(|spell| spell.cast_from),
             GameEvent::CardMoved { from, .. } => *from,
             _ => None,
         }
@@ -4628,6 +4956,42 @@ impl Game {
                 }
                 _ => false,
             })
+    }
+
+    /// A spell on the stack as the subject of a "[subject] spell" trigger.
+    /// Relations only a permanent can bear never match.
+    fn subject_matches_spell(
+        &self,
+        subject: &TriggerSubject,
+        source_object: ObjectId,
+        source_controller: PlayerId,
+        object: ObjectId,
+    ) -> bool {
+        let Some(spell) = self.spell_on_stack(object) else {
+            return false;
+        };
+        match subject {
+            TriggerSubject::ThisOr(other) => {
+                object == source_object
+                    || self.subject_matches_spell(other, source_object, source_controller, object)
+            }
+            TriggerSubject::This => object == source_object,
+            TriggerSubject::Matching {
+                whose,
+                predicate,
+                another,
+            } => {
+                whose.matches(source_controller, spell.controller, || {
+                    Some(self.state[object].owner)
+                }) && !(*another && object == source_object)
+                    && self.object_matches_predicate(
+                        object,
+                        predicate,
+                        Asker::Source(source_object),
+                    )
+            }
+            _ => false,
+        }
     }
 
     fn subject_matches_permanent(

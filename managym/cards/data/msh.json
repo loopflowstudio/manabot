@@ -534,35 +534,32 @@
           "condition": {"when": "Chapter", "chapter": 1},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "DrawCards",
-                    "count": {
-                      "value": "Objects",
-                      "of": {
-                        "select": "Each",
-                        "clause": {
-                          "zones": ["Battlefield"],
-                          "whose": {"controlled_by": "You"},
-                          "card_type": "Artifact"
-                        }
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Artifact"
                       }
                     }
-                  },
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": "CardsDrawnThisWay",
-                      "op": "Ge",
-                      "right": 1
-                    },
-                    "then": [{"effect": "DrawCards", "who": "EachOpponent", "count": 1}]
                   }
-                ],
-                []
+                },
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "DrawCards", "who": "EachOpponent", "count": 1}]
+                }
               ]
             }
           ]
@@ -868,27 +865,24 @@
                   "player": "TargetController",
                   "effects": [
                     {
-                      "effect": "ChooseOne",
-                      "options": [
-                        [
-                          {
-                            "effect": "SelectCards",
-                            "from": {"Zone": "Library"},
-                            "predicate": {"supertype": "basic", "card_type": "Land"},
-                            "max": 1,
-                            "effects": [
-                              {
-                                "effect": "Move",
-                                "what": "Selected",
-                                "to": "Battlefield",
-                                "tapped": true
-                              },
-                              "ShuffleLibrary"
-                            ],
-                            "if_declined": ["ShuffleLibrary"]
-                          }
-                        ],
-                        []
+                      "effect": "May",
+                      "effects": [
+                        {
+                          "effect": "SelectCards",
+                          "from": {"Zone": "Library"},
+                          "predicate": {"supertype": "basic", "card_type": "Land"},
+                          "max": 1,
+                          "effects": [
+                            {
+                              "effect": "Move",
+                              "what": "Selected",
+                              "to": "Battlefield",
+                              "tapped": true
+                            },
+                            "ShuffleLibrary"
+                          ],
+                          "if_declined": ["ShuffleLibrary"]
+                        }
                       ]
                     }
                   ]
@@ -1184,7 +1178,7 @@
           {
             "effect": "MayCast",
             "from": {"CopiesOf": {"Paid": "Exiled"}},
-            "free": true,
+            "cost": "WithoutPayingManaCost",
             "max_casts": 3
           }
         ]
@@ -2349,7 +2343,7 @@
                   "right": 0
                 }
               },
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -2547,42 +2541,35 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": {
-                        "value": "Objects",
-                        "of": {
-                          "select": "Matching",
-                          "of": "Moved",
-                          "predicate": {"subtype": "Hero"}
-                        }
-                      },
-                      "op": "Ge",
-                      "right": 1
+              "effect": "May",
+              "effects": [
+                {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {"select": "Matching", "of": "Moved", "predicate": {"subtype": "Hero"}}
                     },
-                    "then": [
-                      {
-                        "effect": "ApplyContinuous",
-                        "affected": "This",
-                        "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
-                        "duration": "EndOfTurn"
-                      }
-                    ]
+                    "op": "Ge",
+                    "right": 1
                   },
-                  {
-                    "effect": "GrantPlay",
-                    "what": "Moved",
-                    "until": "ThisTurn",
-                    "terms": {"play_lands": true}
-                  }
-                ],
-                []
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "This",
+                      "modification": {"ModifyPt": {"power": 2, "toughness": 1}},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                },
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                }
               ]
             }
           ]
@@ -2991,7 +2978,7 @@
                         {
                           "effect": "MayCast",
                           "from": {"Objects": "Remembered"},
-                          "free": true,
+                          "cost": "WithoutPayingManaCost",
                           "max_casts": 2
                         }
                       ]
@@ -3717,7 +3704,7 @@
                           "to": "Battlefield",
                           "tapped": true,
                           "attacking": true,
-                          "with_counter": {"kind": "finality"}
+                          "with_counters": [{"kind": "finality"}]
                         }
                       ]
                     }
@@ -3989,7 +3976,7 @@
               "what": "This",
               "to": "Battlefield",
               "under": "Owner",
-              "with_counter": {"kind": "plus_one_plus_one"}
+              "with_counters": [{"kind": "plus_one_plus_one"}]
             },
             {
               "effect": "ApplyContinuous",
@@ -4683,10 +4670,9 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [{"effect": "CreateToken", "token": "token.wall_0_4_defender", "count": 1}],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "CreateToken", "token": "token.wall_0_4_defender", "count": 1}
               ]
             }
           ]
@@ -5953,9 +5939,7 @@
             },
             "per": "Batch"
           },
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
         }
       }
     ],
@@ -10176,7 +10160,7 @@
               "what": "Triggering",
               "to": "Battlefield",
               "under": "Owner",
-              "with_counter": {"kind": "finality"},
+              "with_counters": [{"kind": "finality"}],
               "entry_modifications": [{"AddSubtypes": ["Hero"]}]
             }
           ]
@@ -10952,7 +10936,7 @@
                   "effect": "Move",
                   "what": "Selected",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "plus_one_plus_one", "count": "X"}
+                  "with_counters": [{"kind": "plus_one_plus_one", "count": "X"}]
                 },
                 {
                   "effect": "If",
@@ -10981,7 +10965,7 @@
                   "effect": "Move",
                   "what": "Selected",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "plus_one_plus_one", "count": "X"}
+                  "with_counters": [{"kind": "plus_one_plus_one", "count": "X"}]
                 },
                 {
                   "effect": "If",
@@ -11009,7 +10993,7 @@
                       "effect": "Move",
                       "what": "Selected",
                       "to": "Battlefield",
-                      "with_counter": {"kind": "plus_one_plus_one", "count": "X"}
+                      "with_counters": [{"kind": "plus_one_plus_one", "count": "X"}]
                     },
                     {
                       "effect": "If",
@@ -11514,7 +11498,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           },
           {
             "effect": "Attach",

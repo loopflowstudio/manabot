@@ -1,8 +1,68 @@
 //! Estimate which printed costs the visible pool and untapped sources can cover.
 
-use super::{knowledge::profile, value, Board};
-use crate::state::card::Keyword;
-use crate::state::mana::{Color, ManaCost};
+use super::{
+    knowledge::{mana_bits, profile},
+    value,
+};
+use crate::agent::observation::PermanentData;
+use crate::state::card::{ActivatedAbilityDefinition, ActivationZone, Keyword};
+use crate::state::mana::{Color, Mana as ManaOutput, ManaCost};
+
+pub(super) fn battlefield_activations(
+    p: &PermanentData,
+) -> impl Iterator<Item = &ActivatedAbilityDefinition> {
+    let abilities = if p.abilities_lost {
+        p.remaining_activations.as_slice()
+    } else {
+        profile(p.registry_key, 0)
+            .map(|prof| prof.printed.activated_abilities.as_slice())
+            .unwrap_or_default()
+    };
+    abilities
+        .iter()
+        .filter(|a| a.zone == ActivationZone::Battlefield)
+}
+
+pub(super) fn permanent_mana_colors(p: &PermanentData) -> u8 {
+    if p.abilities_lost {
+        battlefield_activations(p)
+            .filter(|ability| ability.taps_source() && ability.mana_cost.mana_value == 0)
+            .filter_map(|ability| ability.mana_choices())
+            .flatten()
+            .fold(0, |bits, mana| bits | mana_bits(&mana))
+    } else {
+        profile(p.registry_key, 0).map_or(0, |prof| prof.mana_colors)
+    }
+}
+
+pub(super) fn can_pay_tap_cost(p: &PermanentData) -> bool {
+    !p.tapped && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.has(Keyword::Haste))
+}
+
+pub(super) fn fixed_mana_output(p: &PermanentData) -> Option<ManaOutput> {
+    if !can_pay_tap_cost(p) {
+        return None;
+    }
+    let mana = if p.abilities_lost {
+        let mut abilities = battlefield_activations(p).filter(|a| a.is_mana_ability());
+        let ability = abilities.next()?;
+        if abilities.next().is_some() || !ability.is_simple_mana_tap() {
+            return None;
+        }
+        let [mana] = <[ManaOutput; 1]>::try_from(ability.mana_choices()?).ok()?;
+        mana
+    } else {
+        let [ability] = profile(p.registry_key, 0)?
+            .printed
+            .mana_abilities
+            .as_slice()
+        else {
+            return None;
+        };
+        ability.mana.clone()
+    };
+    mana.classes().is_empty().then_some(mana)
+}
 
 #[derive(Default)]
 pub(super) struct Mana {
@@ -12,26 +72,15 @@ pub(super) struct Mana {
 }
 
 impl Mana {
-    pub(super) fn visible(board: &Board<'_>, own: bool) -> Self {
-        let player = if own {
-            &board.raw.agent
-        } else {
-            &board.raw.opponent
-        };
+    pub(super) fn visible(pool: [i32; 6], permanents: &[PermanentData]) -> Self {
         let mut available = Self {
-            total: player.mana.iter().sum(),
-            colors: player.mana,
+            total: pool.iter().sum(),
+            colors: pool,
             flexible: Vec::new(),
         };
-        for p in board.permanents(own).iter().filter(|p| {
-            !p.tapped
-                && !p.abilities_lost
-                && (!value::is_creature(p)
-                    || !p.is_summoning_sick
-                    || p.keywords.has(Keyword::Haste))
-        }) {
-            let colors = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
-            if colors != 0 || p.card_types.is_land {
+        for p in permanents.iter().filter(|p| can_pay_tap_cost(p)) {
+            let colors = permanent_mana_colors(p);
+            if colors != 0 || p.card_types.is_land && !p.abilities_lost {
                 available.total += 1;
                 match colors.count_ones() {
                     0 => {}

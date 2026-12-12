@@ -374,11 +374,14 @@ def _watch_cmd(
 def _replay_cmd(
     ctx: typer.Context,
     source: str = typer.Argument(
-        help="A file or directory of recorded games, an evaluation trace, or a recording id from Games"
+        help="An MTG Arena log, a file or directory of recorded games, or a recording id from History"
     ),
     game: str | None = typer.Option(
         None,
         help="A game within the file: zero-based position or a game_trace_sha256 prefix",
+    ),
+    cards: Path | None = typer.Option(
+        None, help="The cards.json table for an MTG Arena log"
     ),
     host: str | None = _HOST,
     port: int | None = _PORT,
@@ -387,7 +390,9 @@ def _replay_cmd(
     policies: list[Path] | None = _POLICIES,
 ) -> None:
     def prepare(running: Academy) -> str:
-        return running.replay(_path_or_name(source, _TRACE_SUFFIXES), game=game).url
+        return running.replay(
+            _path_or_name(source, _TRACE_SUFFIXES), game=game, cards=cards
+        ).url
 
     _run(
         _Shared(host, port, traces_dir, no_open, policies).over(_earlier(ctx)),
@@ -489,8 +494,9 @@ def _report(exc: AcademyLaunchError) -> None:
     header = f"  game  seed        stream  {'players':<{width}}  decisions  ended        digest"
     typer.echo(header, err=True)
     for row, names in zip(shown, players, strict=True):
+        seed = row.seed if row.seed is not None else "—"
         typer.echo(
-            f"  {row.index:4}  {row.seed:<10}  {row.stream:<6}  {names:<{width}}  "
+            f"  {row.index:4}  {seed:<10}  {row.stream:<6}  {names:<{width}}  "
             f"{row.decisions:<9}  {row.ended:<11}  {row.digest[:12]}",
             err=True,
         )

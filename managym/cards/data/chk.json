@@ -1,5 +1,24 @@
 [
   {
+    "key": "chk.glimpse_of_nature",
+    "scryfall_id": "1ddcd76b-a7a1-4ae6-bf4a-f929c6574bdc",
+    "name": "Glimpse of Nature",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}}
+        },
+        "frequency": "EachMatch",
+        "expiry": "ThisTurn",
+        "program": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell this turn, draw a card."
+  },
+  {
     "key": "chk.heartbeat_of_spring",
     "scryfall_id": "6be3ba05-dce0-463b-bfe6-d51df63cc1a8",
     "name": "Heartbeat of Spring",
@@ -74,7 +93,7 @@
             "what": "Remembered",
             "to": "Battlefield",
             "under": "Owner",
-            "with_counter": {"kind": "plus_one_plus_one"}
+            "with_counters": [{"kind": "plus_one_plus_one"}]
           }
         ]
       }

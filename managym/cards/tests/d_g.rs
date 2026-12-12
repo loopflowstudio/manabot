@@ -2,6 +2,8 @@ use managym_test_support as support;
 #[allow(unused_imports)]
 use managym_test_support::cards::*;
 
+#[path = "cards/ddn.rs"]
+mod ddn;
 #[path = "cards/dft.rs"]
 mod dft;
 #[path = "cards/dgm.rs"]
@@ -34,6 +36,8 @@ mod emn;
 mod eoe;
 #[path = "cards/eve.rs"]
 mod eve;
+#[path = "cards/exo.rs"]
+mod exo;
 #[path = "cards/frf.rs"]
 mod frf;
 #[path = "cards/fut.rs"]

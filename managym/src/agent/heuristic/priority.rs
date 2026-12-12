@@ -3,15 +3,12 @@
 use super::{
     impact::{development, predicate, uncertain_target, EffectContext},
     knowledge::{profile, Effects, Removal},
-    mana::{Mana, Price},
+    mana::{permanent_mana_colors, Mana, Price},
     value, Board,
 };
 use crate::{
-    agent::{
-        action::ActionType as Action,
-        continuation::{kind, ContinuationFrame},
-        observation::ActionOption,
-    },
+    agent::{action::ActionType as Action, observation::ActionOption},
+    decision_view::{DecisionProgram, ProgramHolder},
     state::{
         ability::EffectValue,
         card::{Keyword, ReplacementEffect},
@@ -32,11 +29,11 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
     if board.actions.len() == 1 {
         return Some(0);
     }
-    let mana = Mana::visible(board, true);
+    let mana = Mana::visible(board.agent.mana, board.agent_permanents);
     if let Some(index) = land(board, &mana) {
         return Some(index);
     }
-    let can_follow_up = board.main_phase() && board.raw.stack_objects.is_empty();
+    let can_follow_up = board.main_phase() && board.stack_objects.is_empty();
     let mut plays: Vec<_> = board
         .actions
         .iter()
@@ -128,7 +125,7 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
                 .filter(|p| {
                     !p.tapped
                         && (value::is_creature(p) || p.card_types.is_artifact)
-                        && !profile(p.registry_key, 0).is_some_and(|p| p.mana_colors != 0)
+                        && permanent_mana_colors(p) == 0
                 })
                 .count() as i32
         } else {
@@ -153,7 +150,7 @@ fn cast<'a>(board: &Board<'a>, mana: &Mana, index: usize, id: i32) -> Option<Pla
     }
 
     let effects = p.spell(kicked);
-    let (impact, wait_until_after_combat) = if let Some(top) = board.raw.stack_objects.first() {
+    let (impact, wait_until_after_combat) = if let Some(top) = board.stack_objects.first() {
         (ctx.response(effects, top), false)
     } else {
         if !ctx.playable_now(effects) {
@@ -292,20 +289,17 @@ fn prompt_context<'a, 'b>(
 ) -> Option<(
     EffectContext<'a, 'b>,
     &'a Effects,
-    Option<&'a ContinuationFrame>,
+    Option<&'a DecisionProgram>,
 )> {
-    let frame = board.raw.continuation.iter().rev().find(|f| {
-        matches!(
-            f.kind,
-            kind::ANNOUNCEMENT | kind::RESOLUTION | kind::PLACING_TRIGGER
-        ) && f.controller == board.raw.agent.player_index as usize
-    });
+    let frame = board.holder.program();
     let source_id = frame
         .and_then(|f| f.source.object)
-        .or_else(|| board.raw.action_space.focus.first().copied());
+        .or_else(|| board.focus.first().copied());
     let trigger = frame.is_some_and(|f| {
-        f.kind == kind::PLACING_TRIGGER
-            || (f.kind == kind::RESOLUTION && f.inherited_from.is_some() && f.ability.is_some())
+        f.holder == ProgramHolder::PlacingTrigger
+            || (f.holder == ProgramHolder::Resolution
+                && f.inherited_from.is_some()
+                && f.ability.is_some())
     });
     let key = frame
         .and_then(|f| {
@@ -319,7 +313,7 @@ fn prompt_context<'a, 'b>(
     let p = profile(key, frame.map_or(0, |f| f.spell_profile))?;
     let effects = match frame {
         Some(f) if trigger => p.trigger(f.ability)?,
-        Some(f) if f.kind == kind::RESOLUTION && f.ability.is_some() => p
+        Some(f) if f.holder == ProgramHolder::Resolution && f.ability.is_some() => p
             .ability(f.ability)
             .map(|a| &a.effects)
             .or_else(|| p.trigger(f.ability))?,
@@ -351,19 +345,13 @@ pub(super) fn announce_x(board: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn pay(board: &Board<'_>) -> Option<usize> {
-    let source = board
-        .raw
-        .action_space
-        .focus
-        .first()
-        .and_then(|&id| board.object(id));
+    let source = board.focus.first().and_then(|&id| board.object(id));
     if let Some((ctx, _, Some(frame))) = prompt_context(board) {
-        if frame.kind == kind::ANNOUNCEMENT
-            && frame.cost.is_none()
+        if frame.holder == ProgramHolder::Announcement
+            && frame.mana.is_none()
             && frame.ability.is_none()
-            && source.is_some_and(|c| {
-                c.zone != ZoneType::Battlefield && c.owner_id == board.raw.agent.id
-            })
+            && source
+                .is_some_and(|c| c.zone != ZoneType::Battlefield && c.owner_id == board.agent.id)
             && ctx
                 .profile
                 .printed
@@ -373,27 +361,24 @@ pub(super) fn pay(board: &Board<'_>) -> Option<usize> {
             return board.first(Action::DeclineChoice);
         }
     }
-    if source.is_some_and(|c| c.ward_life > 0 && c.ward_life >= board.raw.agent.life) {
+    if source.is_some_and(|c| c.ward_life > 0 && c.ward_life >= board.agent.life) {
         return board.first(Action::DeclineChoice);
     }
     board.first(Action::PayCost)
 }
 
 pub(super) fn trigger_order(board: &Board<'_>) -> Option<usize> {
-    board
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| {
-            let frame = board.raw.continuation.get(a.continuation_index?)?;
-            let p = profile(frame.ability_definition()?, 0)?;
+    (0..board.actions.len())
+        .filter_map(|i| {
+            let trigger = (*board.pending.offered_triggers.get(i)?)?;
+            let p = profile(trigger.definition?, 0)?;
             let ctx = EffectContext {
                 board,
                 profile: p,
                 source: None,
-                x: frame.x,
+                x: trigger.x,
             };
-            let impact = ctx.impact(p.trigger(frame.ability)?);
+            let impact = ctx.impact(p.trigger(Some(trigger.ability))?);
             Some((impact, i))
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
@@ -433,10 +418,9 @@ pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
         let mode = effects.modes.get(offer.mode_index?)?;
         Some(
             board
-                .raw
                 .stack_objects
                 .first()
-                .filter(|s| s.controller_id != board.raw.agent.id)
+                .filter(|s| s.controller_id != board.agent.id)
                 .map_or_else(
                     || ctx.impact(mode),
                     |s| ctx.response(mode, s).max(ctx.impact(mode) * 0.35),
@@ -446,7 +430,7 @@ pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
     // When every bullet can be taken, choosing a later one first would
     // discard all earlier benefits. Take the first useful bullet in print.
     let rule = frame
-        .filter(|f| f.kind == kind::ANNOUNCEMENT && f.ability.is_none())
+        .filter(|f| f.holder == ProgramHolder::Announcement && f.ability.is_none())
         .and_then(|_| ctx.profile.printed.spell_modes());
     if rule.is_some_and(
         |rule| matches!(rule.up_to, Some(EffectValue::Fixed(n)) if n as usize == rule.modes.len()),

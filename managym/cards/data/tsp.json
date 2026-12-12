@@ -1,5 +1,28 @@
 [
   {
+    "key": "tsp.angels_grace",
+    "scryfall_id": "580cb5be-fa59-4eb9-8808-7d2943fb6413",
+    "name": "Angel's Grace",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "keywords": ["split_second"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "CantLoseAndOpponentsCantWin",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "DamageLifeFloor",
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Split second\nYou can't lose the game this turn and your opponents can't win the game this turn. Until end of turn, damage that would reduce your life total to less than 1 reduces it to 1 instead."
+  },
+  {
     "key": "tsp.cancel",
     "scryfall_id": "b4e175f7-f649-451b-9ee5-ad1140b2e8a7",
     "name": "Cancel",
@@ -7,6 +30,98 @@
     "types": ["Instant"],
     "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
     "text_box": "Counter target spell."
+  },
+  {
+    "key": "tsp.empty_the_warrens",
+    "scryfall_id": "952bb27c-c58a-478a-b637-eb4f7e1e0ab4",
+    "name": "Empty the Warrens",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.goblin_1_1_r", "count": 2}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "Repeat",
+              "count": {"value": "SpellsCastBeforeTriggering"},
+              "then": "CopyTriggeringObject"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Create two 1/1 red Goblin creature tokens.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)"
+  },
+  {
+    "key": "tsp.gemstone_caverns",
+    "scryfall_id": "94d74254-4750-4fb3-9e53-473a5f98b315",
+    "name": "Gemstone Caverns",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "luck"}},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [
+              {
+                "effect": "ChooseOne",
+                "options": [
+                  [{"effect": "AddMana", "mana": "{W}"}],
+                  [{"effect": "AddMana", "mana": "{U}"}],
+                  [{"effect": "AddMana", "mana": "{B}"}],
+                  [{"effect": "AddMana", "mana": "{R}"}],
+                  [{"effect": "AddMana", "mana": "{G}"}]
+                ]
+              }
+            ],
+            "otherwise": [{"effect": "AddMana", "mana": "{C}"}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "BeginOnBattlefieldWith",
+        "not_starting_player": true,
+        "counter": "luck",
+        "exile_from_hand": true
+      }
+    ],
+    "text_box": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color."
+  },
+  {
+    "key": "tsp.living_end",
+    "scryfall_id": "3be0ff69-d9f3-4b81-b02f-1360e4064aff",
+    "name": "Living End",
+    "color_override": ["Black"],
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Graveyard"], "card_type": "Creature"}},
+        "to": "Exile"
+      },
+      {"effect": "Remember", "what": "Moved"},
+      {
+        "effect": "Sacrifice",
+        "who": "EachPlayer",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+    ],
+    "statics": [{"static": "Suspend", "time": 3, "cost": "{2}{B}{B}"}],
+    "text_box": "Suspend 3—{2}{B}{B}\nEach player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield."
   },
   {
     "key": "tsp.mystical_teachings",
@@ -45,9 +160,7 @@
       {
         "Triggered": {
           "condition": {"when": "Casts", "predicate": {"source_relation": "ChosenColor"}},
-          "program": [
-            {"effect": "ChooseOne", "options": [[{"effect": "GainLife", "amount": 1}], []]}
-          ]
+          "program": [{"effect": "May", "effects": [{"effect": "GainLife", "amount": 1}]}]
         }
       }
     ],
@@ -60,6 +173,119 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
     "text_box": "As this artifact enters, choose a color.\nWhenever a player casts a spell of the chosen color, you may gain 1 life.\n{T}: Add one mana of the chosen color."
+  },
+  {
+    "key": "tsp.paradox_haze",
+    "scryfall_id": "a7c74def-83e5-4420-989d-2304bf4743ae",
+    "name": "Paradox Haze",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "players": "AnyPlayer"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"FirstOfTurn": "Upkeep"},
+            "condition": {"when": "BeginningOf", "step": "Upkeep", "attached_controller": true}
+          },
+          "program": [{"effect": "AdditionalStep", "step": "Upkeep"}]
+        }
+      }
+    ],
+    "text_box": "Enchant player\nAt the beginning of enchanted player's first upkeep each turn, that player gets an additional upkeep step after this step."
+  },
+  {
+    "key": "tsp.smallpox",
+    "scryfall_id": "175d5a88-2597-4e85-aed6-7a65c0595fb4",
+    "name": "Smallpox",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "LoseLife", "player": "EachPlayer", "amount": 1},
+      {"effect": "Discard", "who": "EachPlayer"},
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      },
+      {
+        "effect": "EachPlayerChooses",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Each player loses 1 life, discards a card, sacrifices a creature of their choice, then sacrifices a land of their choice."
+  },
+  {
+    "key": "tsp.swarmyard",
+    "scryfall_id": "25bfe849-a508-4fa8-8999-909fe8ec34fa",
+    "name": "Swarmyard",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "subtypes_any": ["Insect", "Rat", "Spider", "Squirrel"]
+            },
+            "modification": {"Replacement": "Regenerate"},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Regenerate target Insect, Rat, Spider, or Squirrel. (The next time it would be destroyed this turn, instead tap it, remove it from combat, and heal all damage on it.)"
+  },
+  {
+    "key": "tsp.terramorphic_expanse",
+    "scryfall_id": "fd097ea2-0a1c-44a0-824b-d5373df513fb",
+    "name": "Terramorphic Expanse",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
   },
   {
     "key": "tsp.think_twice",

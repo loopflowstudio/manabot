@@ -49,6 +49,39 @@
     "text_box": "+1: Put a +1/+1 counter on up to one target creature.\n−3: Target creature gains flying and double strike until end of turn.\n−8: Create X 2/2 white Cat creature tokens, where X is your life total."
   },
   {
+    "key": "m13.archaeomancer",
+    "scryfall_id": "73c6d1be-55ad-4ee4-b044-88438e9b78cc",
+    "name": "Archaeomancer",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Instant", "Sorcery"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, return target instant or sorcery card from your graveyard to your hand."
+  },
+  {
     "key": "m13.crusader_of_odric",
     "scryfall_id": "295096bb-1857-4224-bc7b-307b38cfd338",
     "name": "Crusader of Odric",

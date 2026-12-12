@@ -482,3 +482,94 @@ fn take_up_the_shield_lifelink_gains_life_from_combat_damage() {
     assert_eq!(s.life(1), lives[1] - 3);
     assert_eq!(s.life(0), lives[0] + 3);
 }
+
+#[test]
+fn plaza_of_heroes_reads_legends_and_restricts_its_any_color_mana() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, mana::Mana, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Plaza of Heroes",
+        "Sram, Senior Edificer",
+        "Gray Ogre",
+        "Forest",
+    ]);
+    let plaza = s.force_permanent_on_battlefield(0, "Plaza of Heroes");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let among = |s: &crate::support::game::Scenario| {
+        s.game().characteristics(plaza).activated_abilities[2]
+            .mana_choices()
+            .unwrap()
+    };
+    assert_eq!(among(&s), [Mana::default()]);
+    let sram = s.force_permanent_on_battlefield(0, "Sram, Senior Edificer");
+    assert_eq!(among(&s), [Mana::parse("W")]);
+    let restricted = s.game().characteristics(plaza).activated_abilities[1]
+        .mana_choices()
+        .unwrap();
+    assert_eq!(restricted.len(), 5);
+    let (class, _) = restricted[0].amounts_by_class().nth(1).unwrap();
+    assert_eq!(
+        class.unwrap().restriction.as_ref().unwrap().describe(),
+        "legendary spells"
+    );
+
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Forest");
+    }
+    let card = card_of(&s, plaza);
+    assert!(crate::support::play::offers_ability(&mut s, plaza, 3));
+    activate(&mut s, plaza, 3);
+    assert!(s.choose_target(Target::Permanent(sram)));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let keywords = s.game().characteristics(sram).keywords;
+    assert!(keywords.has(managym::state::card::Keyword::Hexproof));
+    assert!(keywords.has(managym::state::card::Keyword::Indestructible));
+}
+
+/// Leaf-Crowned Visionary gives other Elves +1/+1 but not itself.
+#[test]
+fn leaf_crowned_visionary_pumps_other_elves_only() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Leaf-Crowned Visionary", "Llanowar Elves"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Leaf-Crowned Visionary");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    assert_eq!(s.game().characteristics(visionary).pt(), (1, 1));
+    assert_eq!(s.game().characteristics(elves).pt(), (2, 2));
+}
+
+/// The trigger resolves before the Elf spell and still draws for {G} when
+/// the Visionary has left the battlefield in response.
+#[test]
+fn leaf_crowned_visionary_trigger_pays_after_it_left_the_battlefield() {
+    use crate::support::{game::five_color_setup, inspect::card_of, play::cast};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Leaf-Crowned Visionary", "Llanowar Elves"]);
+    let visionary = s.force_permanent_on_battlefield(0, "Leaf-Crowned Visionary");
+    cast(&mut s, "Llanowar Elves");
+    crate::support::play::pay_rest(&mut s);
+    let object = card_of(&s, visionary);
+    s.game_mut().move_object(object, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    s.pass_priority();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::PayCost { .. })
+    });
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the Elf spell is still pending"
+    );
+}

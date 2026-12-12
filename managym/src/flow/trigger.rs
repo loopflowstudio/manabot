@@ -188,6 +188,10 @@ pub enum DelayedTriggerEvent {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         watched: ObjectId,
         or_exiled: bool,
+        /// Whose control it must leave from, relative to the watcher's
+        /// controller ("dies under your control").
+        #[serde(skip_serializing_if = "crate::state::ability::Actor::is_any")]
+        controller: crate::state::ability::Actor,
     },
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     Whenever(Box<crate::state::ability::TriggerCondition>),
@@ -336,10 +340,10 @@ impl serde::Serialize for PendingTrigger {
         if let Some(source) = &self.source_identity {
             map.serialize_entry("source_card", &source.object())?;
         }
-        map.serialize_entry("targets", &self.targets.chosen)?;
-        map.serialize_entry("target_req_indices", &self.targets.clauses)?;
-        if !self.targets.divisions.is_empty() {
-            map.serialize_entry("target_divisions", &self.targets.divisions)?;
+        map.serialize_entry("targets", &self.targets.answers.chosen)?;
+        map.serialize_entry("target_req_indices", &self.targets.answers.clauses)?;
+        if !self.targets.answers.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.targets.answers.divisions)?;
         }
         map.serialize_entry("requirement_index", &self.targets.clause)?;
         if self.source_identity.is_some() {

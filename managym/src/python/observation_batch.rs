@@ -8,7 +8,7 @@ use super::layout_bindings::{ObservationLayout, PackedTableLayout};
 use crate::agent::{
     env::{PublicGroupError, PublicGroupSlice},
     observation::Observation,
-    observation_encoder::{ActionOverflow, ObservationEncoderConfig},
+    observation_encoder::{relation_count, ActionOverflow, ObservationEncoderConfig},
     observation_rows::PackedRows,
 };
 use crate::policy_input::Table;
@@ -48,6 +48,8 @@ impl ObservationBatch {
     /// Reload a complete v11 batch after checking its physical layout and native joins.
     #[staticmethod]
     fn from_bytes(py: Python<'_>, data: &[u8]) -> PyResult<Self> {
+        // compatibility: remove in 0.4.0 (retire-v11-flat)
+        crate::agent::observation_limits::warn_retire_v11(py, "ObservationBatch")?;
         archive::decode(py, data)
     }
 
@@ -421,6 +423,8 @@ fn encode_observation_batch(
     layout: Py<ObservationLayout>,
     action_overflow: &str,
 ) -> PyResult<ObservationBatch> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "encode_observation_batch")?;
     let config = config(&layout.borrow(py), action_overflow)?;
     batch(
         py,
@@ -444,6 +448,16 @@ fn encode_observation_batch(
                 ))
             }
         }),
+    )
+}
+
+/// Relation rows the encoder will need for one observation.
+#[pyfunction]
+fn _relation_count(obs: PyRef<'_, PyObservation>) -> usize {
+    let permanents = obs.agent_permanents.iter().chain(&obs.opponent_permanents);
+    relation_count(
+        &obs.continuation,
+        permanents.map(|permanent| &permanent.data),
     )
 }
 
@@ -559,6 +573,7 @@ pub(super) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
         wrap_pyfunction!(_enable_public_facts, m)?,
     )?;
     m.setattr("_public_groups", wrap_pyfunction!(_public_groups, m)?)?;
+    m.setattr("_relation_count", wrap_pyfunction!(_relation_count, m)?)?;
     m.setattr(
         "_restore_observation_batch",
         wrap_pyfunction!(_restore_observation_batch, m)?,

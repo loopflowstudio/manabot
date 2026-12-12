@@ -8,7 +8,7 @@ boosters, so their rarity mix, land count and color spread test a collation.
     uv run python -m scripts.cards.validate_collation --refresh  # rewrite the fixture
     uv run python -m scripts.cards.validate_collation --table    # Markdown comparison
 
-`--refresh` caches `draft_data_public.<SET>.PremierDraft.csv.gz` under
+`--refresh` caches `draft_data_public.<SET>.<event>.csv.gz` under
 .cache/17lands/ and writes aggregates only (histograms, per-card counts) to
 tests/fixtures/collation/17lands_p1p1_sample.json. The data is CC BY 4.0.
 """
@@ -36,24 +36,34 @@ CACHE = ROOT / ".cache/17lands"
 FIXTURE = ROOT / "tests/fixtures/collation/17lands_p1p1_sample.json"
 URL = (
     "https://data.17landscapes.com/analysis_data/draft_data/"
-    "draft_data_public.{}.PremierDraft.csv.gz"
+    "draft_data_public.{}.{}.csv.gz"
 )
+# Through the Omenpaths had no Premier Draft.
+EVENTS = {"spm": "PickTwoDraft"}
 PACKS = 10_000
 OPENED_PACKS = 100_000
 SETS = collated_sets()
 METRICS = ["common", "uncommon", "rare", "mythic", "rare_or_mythic", "basic", "land"]
 
-# TLA's and TMT's files start Pack 1 at pick 1 (13 cards); Packs 2 and 3 start
-# at pick 0 with whole 14-card packs.
-FILTERS = {
-    "tla": {"pack_numbers": [1, 2], "pick_number": 0},
-    "tmt": {"pack_numbers": [1, 2], "pick_number": 0},
-}
-DEFAULT_FILTER = {"pack_numbers": [0], "pick_number": 0}
-
 
 def pack_filter(code: str) -> dict:
-    return FILTERS.get(code, DEFAULT_FILTER)
+    # These drafts first record pack 1 after a pick. Packs 2 and 3 start unopened.
+    packs = [1, 2] if code in {"ecl", "tla", "tmt"} else [0]
+    return {"pack_numbers": packs, "pick_number": 0}
+
+
+def source_url(code: str) -> str:
+    arena_set = load_collation(code).get("arena_set", code)
+    return URL.format(arena_set.upper(), EVENTS.get(code, "PremierDraft"))
+
+
+def canonical_names(collation: dict) -> dict[str, str]:
+    """17Lands column name to collation card name, where they differ."""
+    return CARD_NAMES | {
+        card["arena_name"]: card["name"]
+        for card in collation["cards"]
+        if "arena_name" in card
+    }
 
 
 def cards_by_name(collation: dict) -> dict[str, dict]:
@@ -69,11 +79,17 @@ def mythic_rate_counts(summary: dict) -> tuple[int, int]:
 
 
 def proportion_z(k_a: int, n_a: int, k_b: int, n_b: int) -> float:
+    """Two-sample z for copies per pack.
+
+    Above one copy per pack (a guaranteed bonus slot) the whole copies are
+    certain, so only the fractional part varies.
+    """
     if not n_a or not n_b:
         return 0.0
     p_a, p_b = k_a / n_a, k_b / n_b
     pooled = (k_a + k_b) / (n_a + n_b)
-    se = math.sqrt(pooled * (1 - pooled) * (1 / n_a + 1 / n_b))
+    spread = (pooled % 1) * (1 - pooled % 1)
+    se = math.sqrt(spread * (1 / n_a + 1 / n_b))
     return (p_a - p_b) / se if se else 0.0
 
 
@@ -127,19 +143,19 @@ def histogram_mean_var(histogram: dict[str, int]) -> tuple[float, float]:
 
 
 def fetch(code: str) -> Path:
-    path = CACHE / f"draft_data_public.{code.upper()}.PremierDraft.csv.gz"
+    url = source_url(code)
+    path = CACHE / url.rsplit("/", 1)[1]
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         # curl: framework Python lacks a CA bundle (managym/cards/AGENTS.md).
-        subprocess.run(
-            ["curl", "-sfL", "-o", str(path), URL.format(code.upper())], check=True
-        )
+        subprocess.run(["curl", "-sfL", "-o", str(path), url], check=True)
     return path
 
 
 def source_headers(code: str) -> dict:
+    url = source_url(code)
     out = subprocess.run(
-        ["curl", "-sfI", URL.format(code.upper())],
+        ["curl", "-sfI", url],
         check=True,
         capture_output=True,
         text=True,
@@ -149,7 +165,7 @@ def source_headers(code: str) -> dict:
         key, _, value = line.partition(":")
         headers[key.strip().lower()] = value.strip()
     return {
-        "url": URL.format(code.upper()),
+        "url": url,
         "last_modified": headers.get("last-modified"),
         "content_length": int(headers["content-length"]),
     }
@@ -157,16 +173,18 @@ def source_headers(code: str) -> dict:
 
 def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
     spec = pack_filter(code)
+    names = canonical_names(load_collation(code))
     packs = []
     with gzip.open(fetch(code), "rt", newline="") as handle:
         reader = csv.reader(handle)
         header = next(reader)
         pack_at, pick_at = header.index("pack_number"), header.index("pick_number")
-        card_at = [
-            (i, CARD_NAMES.get(name[len("pack_card_") :], name[len("pack_card_") :]))
+        columns = [
+            (i, name.removeprefix("pack_card_"))
             for i, name in enumerate(header)
             if name.startswith("pack_card_")
         ]
+        card_at = [(i, names.get(name, name)) for i, name in columns]
         for row in reader:
             if int(row[pick_at]) != spec["pick_number"]:
                 continue
@@ -178,9 +196,10 @@ def read_unopened_packs(code: str, limit: int = PACKS) -> list[dict[str, int]]:
     return packs
 
 
-def refresh() -> None:
-    sets = {}
-    for code in SETS:
+def refresh(codes: list[str] | None = None) -> None:
+    """Rewrite the fixture; ``codes`` replaces only those sets' samples."""
+    sets = json.loads(FIXTURE.read_text(encoding="utf-8"))["sets"] if codes else {}
+    for code in codes or SETS:
         collation = load_collation(code)
         packs = read_unopened_packs(code)
         sets[code] = {
@@ -189,6 +208,7 @@ def refresh() -> None:
             **summarize(packs, cards_by_name(collation)),
         }
         print(f"{code}: {len(packs)} packs", file=sys.stderr)
+    sets = dict(sorted(sets.items()))
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE.write_text(
         json.dumps(
@@ -196,7 +216,7 @@ def refresh() -> None:
                 "schema_version": 1,
                 "license": "CC BY 4.0, 17Lands (https://www.17lands.com/public_datasets)",
                 "retrieved": datetime.now(timezone.utc).date().isoformat(),
-                "sets": sets,
+                "sets": dict(sorted(sets.items())),
             },
             separators=(",", ":"),
         )
@@ -291,10 +311,12 @@ def main() -> None:
     parser.add_argument("--refresh", action="store_true")
     parser.add_argument("--table", action="store_true")
     parser.add_argument("--packs", type=int, default=OPENED_PACKS)
-    parser.add_argument("--set", type=str.lower, action="append", dest="sets")
+    parser.add_argument(
+        "--set", type=str.lower, choices=SETS, action="append", dest="sets"
+    )
     args = parser.parse_args()
     if args.refresh:
-        refresh()
+        refresh(args.sets)
     if args.table:
         print(table(args.packs, args.sets))
 

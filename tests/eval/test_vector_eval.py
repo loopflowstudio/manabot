@@ -39,6 +39,7 @@ from manabot.backends import inference
 from manabot.backends.torch import policy as torch_policy
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import (
@@ -84,6 +85,7 @@ from managym.recording import GameRecord, RecordedVectorEnv, read_record
 from managym.replay import replay_failure_inputs, walk
 from managym.search import Evaluate, RolloutValues, Root
 from tests.eval.policy_fixture import StubEvaluator, stub_evaluator
+from tests.fixtures.scene_checkpoint import save_scene_checkpoint
 
 
 @pytest.fixture
@@ -127,6 +129,10 @@ def _fixture_checkpoint(
         player_configs=setup,
         extra={"value_semantic": "signed_outcome"} if signed_values else None,
     )
+    return _checkpoint_ref(path, seed)
+
+
+def _checkpoint_ref(path: Path, seed: int) -> CheckpointRef:
     return CheckpointRef(
         experiment="fixture",
         job="vector",
@@ -295,8 +301,12 @@ def test_vector_benchmark_records_resident_forward_phases(
         assert timing.phases[f"time/{phase}"] > 0
 
 
+@pytest.mark.parametrize("policy_input", ["v11", "scene"])
 def test_local_update_pools_waiting_paired_legs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cpu_eval: None
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    cpu_eval: None,
+    policy_input: str,
 ) -> None:
     # Small decks keep a complete paired game cheap while exercising real
     # private draws, casting choices and both native seats.
@@ -309,8 +319,13 @@ def test_local_update_pools_waiting_paired_legs(
         ),
         decklists="open",
     )
-    space = ObservationSpace(ObservationConfig(mana_payment="auto"))
-    ref = _fixture_checkpoint(tmp_path, 83, space, signed_values=True)
+    if policy_input == "scene":
+        path = tmp_path / "scene.safetensors"
+        save_scene_checkpoint(path, DecisionSettings(mana_payment="auto"))
+        ref = _checkpoint_ref(path, 83)
+    else:
+        space = ObservationSpace(ObservationConfig(mana_payment="auto"))
+        ref = _fixture_checkpoint(tmp_path, 83, space, signed_values=True)
     pilot = checkpoint_player(ref)
     searcher = pilot.model_copy(
         update={
@@ -346,7 +361,7 @@ def test_local_update_pools_waiting_paired_legs(
         def count_forward(
             batch: managym.ObservationBatch,
         ) -> tuple[np.ndarray, np.ndarray]:
-            forwards.append(batch.batch_size)
+            forwards.append(len(batch.action_counts))
             return evaluate(batch)
 
         results = rollout(roots, count_forward, layout, **settings)
@@ -530,7 +545,7 @@ def test_quick_search_matches_academy_on_cpu(
 
 def test_scene_only_vector_opens_without_v11_layout() -> None:
     config = ObservationConfig(max_actions=1, action_overflow="first-legal")
-    space = SceneSpace.from_config(config)
+    space = SceneSpace(DecisionSettings.from_config(config))
     game = vector_runner.game_input(space, space, seat_mana=False)
     assert game.v11 is None
     settings = game.replay_config().model_dump()
@@ -595,7 +610,7 @@ def test_scene_and_v11_share_paired_tla_games(
     assert admission is not None and settings.scene is not None
     inputs = admission.inputs
     assert "policy_input" in inputs
-    space = SceneSpace.from_config(settings.observation)
+    space = settings.scene_space
     resume_setup(inputs, inputs, space)
     vocabulary = program_vocabulary()
     catalog = vocabulary.catalog

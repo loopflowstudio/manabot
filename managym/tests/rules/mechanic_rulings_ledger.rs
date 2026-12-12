@@ -8,6 +8,11 @@ use super::ledger_guard::{
 
 const SETS: &[(&str, &str, usize)] = &[
     (
+        "eoe",
+        "https://magic.wizards.com/en/news/feature/edge-of-eternities-release-notes",
+        26,
+    ),
+    (
         "ecl",
         "https://magic.wizards.com/en/news/feature/lorwyn-eclipsed-release-notes",
         34,
@@ -56,6 +61,11 @@ const SETS: &[(&str, &str, usize)] = &[
         "tmt",
         "https://magic.wizards.com/en/news/feature/teenage-mutant-ninja-turtles-release-notes",
         22,
+    ),
+    (
+        "tdm",
+        "https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes",
+        28,
     ),
     (
         "tla",

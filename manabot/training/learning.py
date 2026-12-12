@@ -143,6 +143,42 @@ class Kickstart(Strict):
         return (self.policy_weight * factor, self.value_weight * factor)
 
 
+class WsdSchedule(Strict):
+    """Warmup-Stable-Decay learning rate after warmup: a plateau, then decay.
+
+    Warmup stays `DampedPolicyLearning.warmup_updates`. Updates are one-based
+    and absolute; without a decay start the plateau never ends.
+    """
+
+    peak_lr: float = Field(gt=0, allow_inf_nan=False)
+    final_lr: float = Field(ge=0, allow_inf_nan=False)
+    decay_start_update: int | None = Field(default=None, ge=1, strict=True)
+    decay_updates: int | None = Field(default=None, ge=1, strict=True)
+    decay_kind: Literal["cosine", "linear"] = "cosine"
+
+    @model_validator(mode="after")
+    def valid_decay(self) -> "WsdSchedule":
+        if self.final_lr > self.peak_lr:
+            raise ValueError("final_lr exceeds peak_lr")
+        if (self.decay_start_update is None) != (self.decay_updates is None):
+            raise ValueError("set decay_start_update and decay_updates together")
+        return self
+
+    def at(self, iteration: int) -> float:
+        start, length = self.decay_start_update, self.decay_updates
+        if start is None or length is None or iteration < start:
+            return self.peak_lr
+        progress = (iteration - start + 1) / length
+        if progress >= 1:
+            return self.final_lr
+        remaining = (
+            0.5 * (1 + math.cos(math.pi * progress))
+            if self.decay_kind == "cosine"
+            else 1 - progress
+        )
+        return self.final_lr + (self.peak_lr - self.final_lr) * remaining
+
+
 class DampedPolicyLearning(Strict):
     """Unnormalized clipped policy update with reverse-KL regularization.
 
@@ -180,6 +216,9 @@ class DampedPolicyLearning(Strict):
     learning_rate_min: float = Field(default=5e-6, gt=0)
     learning_rate_max: float = Field(default=1e-4, gt=0)
     warmup_updates: int = Field(default=0, ge=0, strict=True)
+    # Replaces the learning rate only: the four `learning_rate_*` power-law
+    # fields are then unused, and tau keeps its schedule.
+    wsd_schedule: WsdSchedule | None = None
     tau_scale: float = Field(default=0.05, ge=0)
     tau_power: float = Field(default=0.3, ge=0)
     max_grad_norm: float = Field(default=0.267, gt=0)
@@ -204,6 +243,13 @@ class DampedPolicyLearning(Strict):
             raise ValueError("learning rate minimum exceeds maximum")
         if self.iteration_schedule is not None and self.decision_schedule is not None:
             raise ValueError("choose an iteration or learner-decision schedule")
+        wsd = self.wsd_schedule
+        if (
+            wsd is not None
+            and wsd.decay_start_update is not None
+            and wsd.decay_start_update <= self.warmup_updates
+        ):
+            raise ValueError("decay_start_update must follow warmup_updates")
         return self
 
     def rates(
@@ -213,7 +259,8 @@ class DampedPolicyLearning(Strict):
 
         `iteration` is the one-based collection/update iteration. A decision
         schedule reads `learner_transitions`, the decisions learned before it.
-        Warmup scales the clamped rate using the absolute update number.
+        Warmup scales the clamped power law, or `wsd_schedule`, using the
+        absolute update number.
         """
         if iteration < 1:
             raise ValueError("Damped policy iteration must be positive")
@@ -229,8 +276,11 @@ class DampedPolicyLearning(Strict):
                 if self.iteration_schedule is not None
                 else iteration
             )
-        rate = self.learning_rate_scale / position**self.learning_rate_power
-        rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))
+        if self.wsd_schedule is not None:
+            rate = self.wsd_schedule.at(iteration)
+        else:
+            rate = self.learning_rate_scale / position**self.learning_rate_power
+            rate = min(self.learning_rate_max, max(self.learning_rate_min, rate))
         if iteration <= self.warmup_updates:
             rate *= (iteration - 1) / self.warmup_updates
         return rate, self.tau_scale / position**self.tau_power
@@ -255,7 +305,9 @@ def recommended_training_precision(
     return "float32"
 
 
-def ema_decay(learning: Learning | DampedPolicyLearning, completed_updates: int) -> float:
+def ema_decay(
+    learning: Learning | DampedPolicyLearning, completed_updates: int
+) -> float:
     """Decay for the next EMA blend; warmup ramps from 0.1 over the EMA's own age."""
     if learning.ema is None:
         raise ValueError("EMA decay requires an EMA rate")

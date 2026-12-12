@@ -383,6 +383,7 @@ class LegacyCastPermissionView(ProtocolModel):
     follows_source_controller: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    harmonize: bool = Field(default=False, exclude_if=lambda value: not value)
     on_adventure: bool = Field(default=False, exclude_if=lambda value: not value)
     prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
@@ -447,6 +448,10 @@ class PlayerTurnHistoryView(ProtocolModel):
     cards_left_graveyard: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     cards_put_into_exile: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     tokens_created: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    dilemmas_faced: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    permanents_returned_to_hand: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     proliferated: bool = Field(default=False, exclude_if=lambda value: not value)
     counters_put_on_creatures: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -477,6 +482,9 @@ class LegacyCardView(ProtocolModel):
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     registry_key: UInt32
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     name: str
     zone: str
     owner_id: UInt32
@@ -485,6 +493,7 @@ class LegacyCardView(ProtocolModel):
     mana_value: Int32
     types: LegacyCardTypesView
     face_down: bool = Field(default=False, exclude_if=lambda value: not value)
+    drawn_this_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     cast_permissions: list[LegacyCastPermissionView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -497,6 +506,13 @@ class LegacyCardView(ProtocolModel):
     )
     chosen_creature_type: str | None = Field(
         default=None, exclude_if=lambda value: value is None
+    )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    effects: list["ContinuousEffectView"] = Field(
+        default_factory=list, exclude_if=lambda value: not value
     )
 
 
@@ -561,6 +577,8 @@ class PermanentRestriction(str, Enum):
     CANT_BECOME_UNTAPPED = "cant_become_untapped"
     MIN_BLOCKERS = "min_blockers"
     CANT_HAVE_COUNTERS_PUT_ON_IT = "cant_have_counters_put_on_it"
+    CANT_BE_SACRIFICED = "cant_be_sacrificed"
+    CANT_BE_BEAMED_UP = "cant_be_beamed_up"
 
 
 class RestrictionView(ProtocolModel):
@@ -570,6 +588,9 @@ class RestrictionView(ProtocolModel):
 
 
 class LegacyPermanentView(ProtocolModel):
+    definition_key: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -577,6 +598,9 @@ class LegacyPermanentView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     keyword_abilities: list[KeywordAbilityView] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    remaining_activated_abilities: list[KeywordAbilityView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
     attacks_despite_defender: bool = Field(
@@ -806,7 +830,12 @@ class LegacyPlayerView(ProtocolModel):
     spells_cast: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     spells_cast_last_turn: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     extra_turns: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    extra_turns_begun: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    cast_in_earlier_turn: bool = Field(default=False, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    additional_upkeep_steps: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     additional_end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
     no_maximum_hand_size: bool = Field(
@@ -885,8 +914,14 @@ class StackEntryView(ProtocolModel):
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
+    # The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The creature type chosen as the spell was cast.
     chosen_creature_type: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    # Effective colors when a global effect adds one (CR 613.1e).
+    colors: list[str] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
 
@@ -917,6 +952,9 @@ class ScheduleView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     additional_combats: list[CombatView]
+    additional_upkeep_steps: UInt32 = Field(
+        default=0, exclude_if=lambda value: not value
+    )
     additional_end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
 
 
@@ -1088,6 +1126,12 @@ class DrewPresentation(ProtocolModel):
     object: ObjectRenderId | None = Field(default=None, exclude_if=lambda v: v is None)
 
 
+class MillSkippedPresentation(ProtocolModel):
+    kind: Literal["mill_skipped"]
+    player: UInt8
+    count: UInt32
+
+
 class DiscardedPresentation(ProtocolModel):
     kind: Literal["discarded"]
     objects: list[ObjectRenderId]
@@ -1209,6 +1253,7 @@ PresentationKind: TypeAlias = Annotated[
     | TurnStartedPresentation
     | LandPlayedPresentation
     | DrewPresentation
+    | MillSkippedPresentation
     | DiscardedPresentation
     | RevealedPresentation
     | ActivatedPresentation
@@ -1239,6 +1284,7 @@ PresentationRule: TypeAlias = Literal[
     "zero_defense",
     "legend_rule",
     "unattached_aura",
+    "role_rule",
     "zero_life",
     "empty_library",
     "poison",

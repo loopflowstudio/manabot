@@ -6,6 +6,7 @@ use crate::support::{
     play::{cast_card, choose, choose_mode, resolve_top, settle},
 };
 use managym::state::ability::DamageKind;
+use managym::state::card::TextSwap;
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
@@ -711,7 +712,7 @@ fn teamwork_checks_the_land_type_after_tapping_the_creature() {
         .push(StaticAbility::SetsLandType(StaticLandType {
             predicate: CardPredicate::card_type(CardType::Land),
             subtype: "Mountain".into(),
-            condition: Condition::SourceTapped,
+            condition: Some(Condition::SourceTapped),
         }));
     go_nuts_at_tap_choice(&mut s, ordinary);
     assert!(offers_tap(&s, card_of(&s, ordinary)));
@@ -1426,7 +1427,7 @@ fn kang_ban_binds_the_granted_turn_not_kang_or_an_intervening_extra_turn() {
         } else {
             let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
             s.set_player_mana_pool(0, "4UUR");
-            cast_profile(&mut s, gambit, SpellProfile::Cleaved);
+            cast_profile(&mut s, gambit, SpellProfile::Swapped(TextSwap::Cleave));
             resolve_top(&mut s);
             settle(&mut s);
             // Newest extra turn first: Gambit's turn has no ban.
@@ -3600,6 +3601,8 @@ fn connive_counts_nonland_discard_replaced_with_exile() {
         .push(ReplacementEffect::DiscardedInstead {
             by: Actor::AnyPlayer,
             to: ZoneType::Exile,
+            yours: false,
+            optional: false,
         });
     let recruit = enter_and_settle(&mut s, "Red Room Recruit");
     let recruit = permanent_of(&s, recruit).unwrap();
@@ -12588,7 +12591,7 @@ fn repulsor_blast_teamwork_pays_with_a_pay_life_land_on_a_coupled_board() {
                 .push(StaticAbility::SetsLandType(StaticLandType {
                     predicate: CardPredicate::card_type(CardType::Land),
                     subtype: "Mountain".into(),
-                    condition: Condition::SourceTapped,
+                    condition: Some(Condition::SourceTapped),
                 }));
             vec![giant]
         },
@@ -12711,4 +12714,60 @@ fn teamwork_leaves_a_creature_to_waterbend() {
             offered
         },
     );
+}
+
+#[test]
+fn moloid_token_attack_mill_requires_a_card_in_library() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, plant_in_graveyard, put_onto_battlefield,
+            shorten_library,
+        },
+        play::{attack_with, choose, pass_until, settle},
+    };
+    use managym::{
+        experience::{PlayerId as Seat, PresentationKind},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    for library in [0, 1] {
+        let mut s = five_color_setup(&["Mole Man, Moloid Master", "Forest"]);
+        put_onto_battlefield(&mut s, 0, "Mole Man, Moloid Master");
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == forest),
+        );
+        settle(&mut s);
+        let moloid = s.battlefield_permanents_named(0, "Moloid")[0];
+        clear_summoning_sickness(&mut s, moloid);
+        shorten_library(&mut s, 0, library);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, moloid);
+        s.game_mut().enable_presentation();
+        resolve_top(&mut s);
+        let facts = s.game().presentation_facts(PlayerId(0));
+        assert_eq!(
+            facts
+                .iter()
+                .flat_map(|fact| &fact.lines)
+                .filter(|line| matches!(
+                    line.kind,
+                    PresentationKind::MillSkipped {
+                        player: Seat(0),
+                        count: 1
+                    }
+                ))
+                .count(),
+            usize::from(library == 0)
+        );
+        if library == 0 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+        } else {
+            choose_mode(&mut s, 0);
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), library);
+    }
 }

@@ -57,6 +57,11 @@ describe('perspective', () => {
     expect(perspectiveOf('chooser', { players: [] })).toBe('chooser');
     expect(perspectiveOf('0', { players: [] })).toBe(0);
   });
+  it('defaults a recorded viewer to the bottom even when neither seat is local', () => {
+    expect(perspectiveOf(null, { players: [], starting_human_seat: 1 })).toBe(1);
+    const players = [{ seat: 0, kind: 'human' }, { seat: 1, kind: 'human' }] as never;
+    expect(perspectiveOf(null, { players, starting_human_seat: 1 })).toBe(1);
+  });
   it('names the chooser only at its choice and keeps its hand out through the consequences', () => {
     const steps = [...positions, position('consequences', { actor: null, automatic: true }), position('state', { actor: null })];
     expect(steps.map((_, at) => choosingSeat(steps, at))).toEqual([1, null, 0, null, null]);
@@ -367,6 +372,19 @@ describe('an analysis read beside your choices', () => {
     const marks = analysedMarks(stripMarks(positions, 0), positions, new Map([[3, decision]]));
     expect(marks.map(mark => mark.value)).toEqual([0.6, null, null]);
     expect(marks[0].differs).toBe(true);
+  });
+
+  it('explains the unread decision without marking a policy choice', () => {
+    const evidence = analysedEvidence(frame, {
+      ...decision,
+      annotation: { probabilities: null, value: null },
+      semantic: null,
+      after: frame.offers.map(() => null),
+    }, frame.offers[1].id, 'Reader');
+    expect(evidence.summary).toEqual(["Board beyond Reader's capacity here"]);
+    expect(evidence.first).toBeNull();
+    expect(evidence.probability.size).toBe(0);
+    expect(evidence.estimate.size).toBe(0);
   });
 
   it('marks each of your moves same or differs, with both estimates', () => {

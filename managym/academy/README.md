@@ -78,8 +78,9 @@ pending choice with the same legal offers and permitted information.
 - **`numbers.py`**: a played game's numbers (`game_numbers`), reduced with
   `managym.statistics` over one re-execution and saved in
   `attempts.numbers_json` (cleared on append when a resumed game moves on).
-- **`card_art.py`**: Scryfall art and credits, fetched on first view into a
-  local cache and served from `/api/card-art/`
+- **`card_faces.py` / `card_art.py`**: catalog definition matching, printed
+  card faces (`/api/card-faces`), and Scryfall art and credits cached on first
+  view (`/api/card-art/`)
 - **`villain.py`**: opponent policies for the hero to face
 - **`opponent.py`**: the server-scoped registered policy catalog
   (`GET /api/opponents`), chosen by exact Policy ID and verified before play
@@ -116,16 +117,27 @@ commands below are for working on Academy from a checkout.
 ./scripts/verify-clean-machine   # the clean-machine proof
 ```
 
-Card art needs no command. The server resolves a card name to its Scryfall id
-through the content pool, fetches the image and its credit on first view into
-`ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`) and serves it
-same-origin under `/api/card-art/`; the browser never contacts Scryfall. It
-fetches only names a viewer's frame or deck list already holds and never
-warms the cache from a decklist, so a closed list causes no request. Missing
-art keeps the procedural card treatment, `ACADEMY_CARD_ART=off` disables
-fetching, and artist credits live in the Board's Settings → View and the setup
-screen. See
-[card art](../../docs/academy.md#card-art).
+In `decision_surface_view`, visible face-up cards and permanents carry
+`definition_key` when their catalog definition has a key. The white and red Monk
+Tokens share a label but resolve to different faces, images and credits:
+
+```http
+GET /api/card-faces?names=token.monk_1_1_w_prowess&names=token.monk&of=key
+GET /api/card-art/art/token.monk_1_1_w_prowess.jpg?of=key
+GET /api/card-art/art/token.monk.jpg?of=key
+GET /api/card-art/credits?keys=token.monk_1_1_w_prowess&keys=token.monk
+```
+
+Faces and credits are indexed by the requested string. A definition without a
+printing still returns its face and gives HTTP 204 for art. The battlefield
+supplies triggered abilities such as Prowess in `keyword_abilities`.
+Deck lists use `of=card`. Objects without a key, including older recordings
+and Arena Watch imports, use `of=object`. Face-down permanents omit the key
+and make no art request. Default `serialize_observation(obs)` omits the key.
+
+On first view, Academy caches the Scryfall image and credit under
+`ACADEMY_CARD_ART_DIR` (default `~/.cache/managym/card-art`) by printing ID.
+See [card art](../../docs/academy.md#card-art) for settings and attribution.
 
 The Learn demo opens `/?demo=learn`: click a Lesson in the tray to take it, an
 outlined hand card to discard it and draw, or **Decline Learn**. **Start game** repeats
@@ -184,24 +196,61 @@ control** and surface every priority window that offers a real choice
 (including empty combat and mana-only floats). Priority stop/F6 automation retains its
 Commands and is marked **auto** in the history; traces from before native
 skipping keep their recorded forced **Auto** steps. Training defaults,
-world identities, tensor inputs and frozen evidence are unchanged. Native
-`decision_context_json` summarizes already-observed choices and the current
-continuation; `decision_offer_subjects_json` binds the exact rule entity,
-incarnation and board display ID; `Env.decision` carries any viewer-visible
-folded copies on `Offer.aliases` (copied to `InteractionOffer.aliases` on the
-experience wire) so every copy on the board or in hand stays interactive and
-sends the canonical Command. Stack-target offers name the exact spell or
+world identities, tensor inputs and frozen evidence are unchanged.
+
+`decision_surface_view(env, viewer)` projects Academy's viewer-safe board,
+`decision_context`, stack entries, schedule, and effective battlefield details.
+The board and context come from the native decision view, with no v11
+`ContinuationFrame` rows, validated against `LegacyHeroObservation`
+(`protocol/experience-v1.schema.json`):
+
+```python
+import managym
+from managym.experience_projection import decision_surface_view
+
+game = managym.Env(seed=42)
+game.reset([
+    managym.PlayerConfig("Alice", {"Mountain": 20, "Gray Ogre": 20}),
+    managym.PlayerConfig("Bob", {"Forest": 20, "Llanowar Elves": 20}),
+])
+for _ in range(2):  # keep both opening hands
+    game.step(0)
+
+actor = game.current_agent_index()
+acting = decision_surface_view(game, actor)
+waiting = decision_surface_view(game, 1 - actor)
+print(
+    acting["turn"]["step"],
+    acting["decision_context"]["stage"],
+    waiting["opponent"]["hand"],
+)
+# PRECOMBAT_MAIN_STEP priority []
+```
+
+`decision_context_json` summarizes already-observed choices and the engine's
+current decision holder and pending programs.
+`decision_offer_subjects_json` binds the exact rule entity, incarnation and
+board display ID; `Env.decision` carries any viewer-visible folded copies on
+`Offer.aliases` (copied to `InteractionOffer.aliases` on the experience wire)
+so every copy on the board or in hand stays interactive and sends the canonical
+Command. Stack-target offers name the exact spell or
 ability entry by its stack ID, including when one permanent has several
 abilities on the stack. Keep names
 the inherited target by its exact reference or marks it unavailable when
 that appearance has left.
 
 `permanent_details_json` attaches effective
-battlefield details (Layer 6 keyword abilities, overridden Defender and active
+battlefield details (Layer 6 keyword abilities, surviving activated abilities
+after ability loss, overridden Defender and active
 combat/untap restrictions) by public permanent ID. Each keyword ability
 instance has a label and an optional `granted` flag, so a creature can carry
 two different Ward costs. A granted trigger carries the granting permanent’s
 public effective name in `source` or the resolved record’s `effect_timestamp`.
+When `abilities_lost` is set, `remaining_activated_abilities` lists every
+surviving effective activated ability in the same `KeywordAbilityView` shape
+(omitted when empty or when base abilities are intact): for example, **Dark
+Depths** under **Magus of the Moon** carries
+`{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}`.
 For evergreen keywords, `keyword_grants` maps each external grant to its
 `source`, `effect_timestamp` or `counter: true`. An empty map means the
 effective keywords come from the permanent itself, including its conditional
@@ -210,8 +259,10 @@ the permanent imposing it. For example, a creature that Void Winnower
 prevents from blocking shows a Can't block badge with Void Winnower as its
 source. Inspect combines these sources with recorded effects.
 Firebending X keeps its printed X because its trigger
-determines the amount on resolution. The details travel with `decision_surface_view` without altering
-`Observation` or default `serialize_observation()`. These read-only projections
+determines the amount on resolution. These provenance and detail fields travel
+with `decision_surface_view` without adding them to `Observation` (where
+`Permanent.remaining_activated_abilities` carries plain label strings only).
+These read-only projections
 introduce no legal actions or editable payment transaction. Other viewers
 receive only public ownership/kind and committed facts. Earlier recordings
 can omit these optional fields.
@@ -291,8 +342,9 @@ The target rounds up to whole worlds after pruning. Native physical-deal samplin
 rollouts (`managym.search.rollout_values`) and bound Commands remain
 authoritative; the two-KL numerical update (`regularized_update`) lives beside
 them in `managym.search`. Full legal probabilities, compatible signed values and
-a batched current-view `ObservationBatch` evaluator (`observation_layout()` and
-`evaluate(batch)`) are mandatory. Actions below the configured prior floor
+a batched current-view evaluator (`observation_layout()` returning an
+`ObservationLayout` or `DecisionFormat`, and `evaluate(batch)` over the
+matching `ObservationBatch` or `DecisionRows`) are mandatory. Actions below the configured prior floor
 (0.01 by default) are pruned with
 exact zero target weight (playing immediately without rollouts if only one
 clears the floor), and receipts retain the searched action set so Watch labels
@@ -425,17 +477,24 @@ admits it again. Unfinished played games can be analysed on explicit request
 (Review does not start analysis automatically while a game is unfinished); one
 analysis runs per game per process (`analysis_running`).
 
-At each of the seat's deliberate decisions (automation is skipped) the runner
-is called on the walk's observation and Env, its `BotDecision` kept as a
-`DecisionAnnotation` plus the value semantic, its sampled action discarded.
+At each of the seat's deliberate decisions (automation is skipped) `read_decision`
+calls `ask` on the walk's observation and Env, keeping the `BotDecision` as a
+`DecisionAnnotation` plus the value semantic and discarding its sampled action.
 The walk checks each step's actor and action description, not whole boards.
-Analysis steps each offer on a clone. One history-free `evaluate(batch)`
-call reads the next choosers' observations together. Opponent estimates use a
-world `determinize`d from the analysed seat's view and are converted back to
-that seat's perspective. With closed decklists, opponent estimates are absent.
-Terminal offers take the actual game result from the clone.
+`offer_estimates` steps each offer on a clone and encodes the next choosers'
+observations together for one history-free `evaluate(batch)` call. Opponent
+estimates use a world `determinize`d from the analysed seat's view and are
+converted back to that seat's perspective; with closed decklists, opponent
+estimates are absent. Terminal offers take the actual game result from the
+clone.
 
-A runner error or divergence stops the analysis with its reason; saved
+If an offer exceeds a policy's observation capacity, only its estimate is
+blank. Readable offers still share one evaluation. If the decision itself
+exceeds capacity, a stateless policy records an unread row with null
+probabilities, value, semantic and offer estimates, then resumes at the next
+decision. A recurrent policy stops because its state depends on each reading.
+
+Any other runner error or divergence stops the analysis with its reason; saved
 decisions stay. A `running` row whose process is gone reads as stopped.
 
 `POST /api/traces/{id}/analyses/{analysis}/line {"event": <analysed event>}`
@@ -443,13 +502,14 @@ decisions stay. A `running` row whose process is gone reads as stopped.
 analysing policy in the seat and the game's own opponent
 (`build_villain_policy`) in the other, plays the analysis's first choice on a
 copy and continues with the policy's first choice and the opponent's own
-choice to the end of the next turn (`LINE_TURNS`), the end of the game or
-`MAX_LINE_STEPS`. A recurrent policy is asked at each of its seat's earlier
-decisions so it has its history. Each step returns the seat's own
-`decision_surface_view`; the opponent's actions are named only for a complete
-game. The line is computed per request in the real game's world and never
-saved. Key moments are derived in the client from the analysis
-(`keyMoments`).
+choice to the end of the next turn (`LINE_TURNS`), the end of the game,
+`MAX_LINE_STEPS` (`end = "limit"`), or board capacity (`end = "capacity"`). A
+line request for an unread decision returns HTTP 409. A recurrent policy is asked at each of its seat's earlier decisions so it has its
+history (raising `AnalysisStop` if warmup hits capacity). Each step returns the
+seat's own `decision_surface_view`; the opponent's actions are named only for a
+complete game. The line is computed per request in the real game's world and
+never saved. Key moments are derived in the client from the analysis
+(`keyMoments`), never drawing a "moved" moment across an unread row.
 
 ### Resuming and playing on from a decision
 
@@ -528,13 +588,19 @@ Each reading goes to the active socket as its own
 `{"type": "analysis", "policy", "event", "revision", "annotation", "semantic",
 "after"}` message (or `{"stopped": reason}`), scheduled on the server loop
 without waiting. The client draws it only while its frame's revision matches.
-Once a send completes the event is `shown`, and committing that decision stores
-`analysis_shown: true` on its `TraceEvent`. The field is written only when true,
-so a game played without analysis saves the same row as before. Frames carry
-`analysis: {"policy"}` only while it is shown, so a reload reads the switch.
-`show_analysis {"shown": false}` closes the worker; a new game or a closed
-game closes it too. `GameNumbers.analysis_shown` counts the marked decisions
-and the Review position index exposes `analysis_shown` per choice.
+On a stateless policy, an over-capacity earlier decision during warmup adds no
+`history` point, and an over-capacity live decision publishes an unread reading
+(`annotation.probabilities = None`, `annotation.value = None`,
+`after = [None] * count`) for that revision without stopping; a recurrent
+policy sends `{"stopped": reason}` instead. Once a read send completes the
+event is `shown`, and committing that decision stores `analysis_shown: true` on
+its `TraceEvent`; unread sends never mark the event `shown`, so committing at
+an over-capacity decision leaves `analysis_shown` unset. The field is written
+only when true, so a game played without analysis saves the same row as before.
+Frames carry `analysis: {"policy"}` only while it is shown, so a reload reads
+the switch. `show_analysis {"shown": false}` closes the worker; a new game or a
+closed game closes it too. `GameNumbers.analysis_shown` counts the marked
+decisions and the Review position index exposes `analysis_shown` per choice.
 
 ### Open hands while you play
 

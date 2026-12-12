@@ -27,6 +27,7 @@ from experiments import mana_taps, native_heuristic_v4, tla_frontier
 from manabot.backends.torch.checkpoint import save_checkpoint, save_scene_policy
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.scene_policy import ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents, pairing
@@ -95,7 +96,7 @@ def fixture_scene_checkpoint(
     directory: Path, observation: ObservationConfig, *, card_frames: bool = False
 ) -> CheckpointRef:
     path = directory / "scene.safetensors"
-    space = SceneSpace.from_config(observation, card_frames=card_frames)
+    space = SceneSpace(DecisionSettings.from_config(observation), card_frames)
     save_scene_policy(
         ScenePolicy(16, 2, depth=1, space=space, card_frames=card_frames),
         space,

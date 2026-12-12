@@ -1029,26 +1029,23 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {
-                      "card_types_any": ["Artifact", "Creature", "Enchantment"],
-                      "max_mana_value": 1
-                    },
-                    "max": 2,
-                    "effects": [
-                      {"effect": "Reveal", "what": "Selected"},
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {
+                    "card_types_any": ["Artifact", "Creature", "Enchantment"],
+                    "max_mana_value": 1
+                  },
+                  "max": 2,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -1464,19 +1461,16 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"subtypes_any": ["Mount", "Vehicle"]},
-                    "max": 1,
-                    "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
-                  },
-                  "ShuffleLibrary"
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"subtypes_any": ["Mount", "Vehicle"]},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                },
+                "ShuffleLibrary"
               ]
             }
           ]
@@ -1826,7 +1820,7 @@
                   "effect": "Move",
                   "what": "Target",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 },
                 {
                   "effect": "ApplyContinuous",
@@ -3509,7 +3503,7 @@
             "effect": "Move",
             "what": "This",
             "to": "Battlefield",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -3766,12 +3760,8 @@
             "from": {"Zone": "Hand"},
             "max": 2,
             "effects": [
-              {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-              {
-                "effect": "If",
-                "condition": "Moved",
-                "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-              }
+              {"effect": "DiscardCards", "what": "Selected"},
+              {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
             ]
           },
           {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
@@ -4093,33 +4083,30 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"card_type": "Artifact"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Reveal", "what": "Selected"},
-                      {
-                        "effect": "If",
-                        "condition": {
-                          "if": "Compare",
-                          "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
-                          "op": "Le",
-                          "right": 2
-                        },
-                        "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
-                        "otherwise": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {
+                      "effect": "If",
+                      "condition": {
+                        "if": "Compare",
+                        "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
+                        "op": "Le",
+                        "right": 2
                       },
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+                      "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+                      "otherwise": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                    },
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -4766,12 +4753,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 2}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 2}
               ]
             }
           ]
@@ -5227,22 +5210,19 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {"supertype": "basic", "card_type": "Land"},
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -8240,7 +8220,9 @@
         "change": {"Increase": {"Generic": 2}}
       }
     ],
-    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "NonlandCardName"}],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
     "text_box": "Flying\nAs this Vehicle enters, choose a nonland card name.\nActivated abilities of sources with the chosen name cost {2} more to activate.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {
@@ -9244,27 +9226,20 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {
-                      "card_type": "Artifact",
-                      "min_mana_value": 4,
-                      "max_mana_value": 5
-                    },
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Reveal", "what": "Selected"},
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact", "min_mana_value": 4, "max_mana_value": 5},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]

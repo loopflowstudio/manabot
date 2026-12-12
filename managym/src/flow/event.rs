@@ -94,6 +94,15 @@ pub enum GameEvent {
         #[serde(skip)]
         exploiter: Option<ObjectId>,
     },
+    /// A champion ability exiled `championed` from the battlefield
+    /// (CR 702.72c); `champion` is the permanent whose ability did it.
+    PermanentChampioned {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        champion: ObjectId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        championed: ObjectId,
+        controller: PlayerId,
+    },
     /// Public definition reveal; outside/hidden copies have no public object identity.
     CardRevealed {
         owner: PlayerId,
@@ -151,6 +160,13 @@ pub enum GameEvent {
         /// Cumulative mana spent casting by the payer before and after payment.
         spend_before: u32,
         spend_after: u32,
+    },
+    /// A copy of a spell was put onto the stack without being cast
+    /// (CR 707.10).
+    SpellCopied {
+        #[serde(rename = "card")]
+        object_id: ObjectId,
+        controller: PlayerId,
     },
     SpellResolved {
         #[serde(rename = "card")]
@@ -240,6 +256,13 @@ pub enum GameEvent {
         by: Target,
         by_controller: PlayerId,
     },
+    /// A spell on the stack became the target of a spell or ability
+    /// (CR 115.1).
+    SpellTargeted {
+        spell: ObjectId,
+        by: Target,
+        by_controller: PlayerId,
+    },
     /// A player became the target of a spell or ability (CR 115.1).
     PlayerTargeted {
         player: PlayerId,
@@ -296,6 +319,9 @@ pub enum GameEvent {
         /// that creature trained (CR 702.149c).
         #[serde(skip)]
         trained: bool,
+        /// The first counters put on this permanent this turn (CR 122.6).
+        #[serde(skip)]
+        first_this_turn: bool,
     },
     /// `by` put `count` (> 0) `kind` counters on a player (CR 122.6).
     PlayerCountersPut {
@@ -325,6 +351,10 @@ pub enum GameEvent {
     },
     /// A player proliferated.
     Proliferated {
+        player: PlayerId,
+    },
+    /// A player chose one or more modes for a spell or ability (CR 700.17).
+    FacedDilemma {
         player: PlayerId,
     },
     /// A player finished surveilling, even with an empty library (CR 701.25).
@@ -383,8 +413,9 @@ pub enum GameEvent {
     LandPlayed {
         player: PlayerId,
         land: ObjectId,
-        /// The zone the land was played from (CR 305.1), read before it moves.
-        from: ZoneType,
+        /// The zone the land was played from (CR 305.1), read before it moves;
+        /// `None` from outside the game (CR 400.11).
+        from: Option<ZoneType>,
     },
     /// Each permanent that dealt combat damage in one combat damage step,
     /// to any recipients, with its total (CR 510.2): a trailing trample
@@ -463,12 +494,14 @@ const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventKind {
     PermanentSacrificed,
+    PermanentChampioned,
     CardRevealed,
     CardMoved,
     DamageDealt,
     LifeChanged,
     SpellCast,
     SpellResolved,
+    SpellCopied,
     SpellCountered,
     AbilityCountered,
     AbilityTriggered,
@@ -476,6 +509,7 @@ pub enum EventKind {
     PermanentTapped,
     PermanentTargeted,
     PlayerTargeted,
+    SpellTargeted,
     AttackersDeclared,
     CombatAttackersDeclared,
     BlockersDeclared,
@@ -495,6 +529,7 @@ pub enum EventKind {
     Surveilled,
     Connived,
     Proliferated,
+    FacedDilemma,
     CardsLeftGraveyard,
     PermanentDealtDamage,
     ExiledCardPlayed,
@@ -529,6 +564,7 @@ impl GameEvent {
     pub fn kind(&self) -> EventKind {
         match self {
             GameEvent::PermanentSacrificed { .. } => EventKind::PermanentSacrificed,
+            GameEvent::PermanentChampioned { .. } => EventKind::PermanentChampioned,
             GameEvent::CardRevealed { .. } => EventKind::CardRevealed,
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
             GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
@@ -541,6 +577,7 @@ impl GameEvent {
             GameEvent::LifeChanged { .. } => EventKind::LifeChanged,
             GameEvent::SpellCast { .. } => EventKind::SpellCast,
             GameEvent::SpellResolved { .. } => EventKind::SpellResolved,
+            GameEvent::SpellCopied { .. } => EventKind::SpellCopied,
             GameEvent::SpellCountered { .. } => EventKind::SpellCountered,
             GameEvent::AbilityCountered { .. } => EventKind::AbilityCountered,
             GameEvent::AbilityTriggered { .. } => EventKind::AbilityTriggered,
@@ -557,6 +594,7 @@ impl GameEvent {
             GameEvent::DayNightChanged { .. } => EventKind::DayNightChanged,
             GameEvent::PermanentTargeted { .. } => EventKind::PermanentTargeted,
             GameEvent::PlayerTargeted { .. } => EventKind::PlayerTargeted,
+            GameEvent::SpellTargeted { .. } => EventKind::SpellTargeted,
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::CardCycled { .. } => EventKind::CardCycled,
@@ -572,6 +610,7 @@ impl GameEvent {
             GameEvent::Surveilled { .. } => EventKind::Surveilled,
             GameEvent::Connived { .. } => EventKind::Connived,
             GameEvent::Proliferated { .. } => EventKind::Proliferated,
+            GameEvent::FacedDilemma { .. } => EventKind::FacedDilemma,
             GameEvent::LibrarySearched { .. } => EventKind::LibrarySearched,
             GameEvent::CoinFlipped { .. } => EventKind::CoinFlipped,
             GameEvent::CombatDamageToPlayers { .. } => EventKind::CombatDamageToPlayers,

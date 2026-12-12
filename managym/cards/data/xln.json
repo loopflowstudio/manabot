@@ -253,22 +253,19 @@
         "player": "Target",
         "effects": [
           {
-            "effect": "ChooseOne",
-            "options": [
-              [
-                {
-                  "effect": "SelectCards",
-                  "from": {"Zone": "Library"},
-                  "predicate": {"supertype": "basic", "card_type": "Land"},
-                  "max": {"value": "Objects", "of": "Moved"},
-                  "effects": [
-                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
-                    "ShuffleLibrary"
-                  ],
-                  "if_declined": ["ShuffleLibrary"]
-                }
-              ],
-              []
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": {"value": "Objects", "of": "Moved"},
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
             ]
           }
         ]
@@ -290,7 +287,7 @@
       }
     ],
     "replacement_effects": [
-      {"replace": "AsEntersChoose", "kind": "CardName", "look_at_opponent_hand": true}
+      {"replace": "AsEntersChoose", "kind": {"CardName": {}}, "look_at_opponent_hand": true}
     ],
     "text_box": "As this artifact enters, look at an opponent's hand, then choose any card name.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
   },

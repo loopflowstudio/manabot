@@ -156,7 +156,6 @@ impl StaticPlay {
     managym_state_derive::Authoring,
     managym_state_derive::CatalogBin,
     Clone,
-    Copy,
     Debug,
     PartialEq,
     Eq,
@@ -188,6 +187,22 @@ pub enum PlayScope {
         counter: CounterKind,
         owner: Actor,
     },
+    /// A card the permitted player owns that is outside the game (CR 400.11):
+    /// in this engine, one still in their sideboard.
+    OutsideGame,
+    /// One permission over several places, so that it has one usage limit:
+    /// "from outside the game or from your graveyard" (CR 601.3).
+    AnyOf(Vec<PlayScope>),
+}
+
+impl PlayScope {
+    /// The single places this scope names, none of them `AnyOf`.
+    pub fn places(&self) -> &[PlayScope] {
+        match self {
+            Self::AnyOf(places) => places,
+            place => std::slice::from_ref(place),
+        }
+    }
 }
 
 #[derive(
@@ -265,10 +280,19 @@ pub enum PlayKeyword {
     Warp,
     /// Evoke (CR 702.74a): the spell was cast for its evoke cost.
     Evoke,
+    /// Harmonize (CR 702.180a): cast from the graveyard, optionally tapping a
+    /// creature to reduce the generic cost by its power.
+    Harmonize,
+    /// Beam me up (CR 702.196a): cast from the graveyard for an alternative
+    /// cost that returns a creature you control to its owner's hand.
+    BeamMeUp,
+    /// Suspend (CR 702.62a): the spell was cast as its last time counter was
+    /// removed, so a creature has haste while its caster controls it.
+    Suspend,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 13] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -279,6 +303,9 @@ impl PlayKeyword {
         Self::Escape,
         Self::Warp,
         Self::Evoke,
+        Self::Harmonize,
+        Self::BeamMeUp,
+        Self::Suspend,
     ];
 }
 
@@ -341,6 +368,9 @@ pub enum PlayCost {
     OwnManaCost,
     WithoutPayingManaCost,
     Mana(ManaCost),
+    /// A miracle cost (CR 702.94a): paid like `Mana`, and the fact that the
+    /// optional step revealing the card is a miracle reveal.
+    Miracle(ManaCost),
     /// Sneak (CR 702.190a) granted to a card: this mana and an unblocked
     /// attacker returned, in place of its mana cost. `None` is the card's own
     /// printed sneak cost, so a card with its own sneak ability and a granted
@@ -353,6 +383,12 @@ pub enum PlayCost {
     /// "Pay life equal to its mana value rather than pay its mana cost"
     /// (CR 118.9, 119.4). Additional costs and cost increases still apply.
     PayLifeManaValue,
+    /// Beam me up (CR 702.196a): this mana and a creature you control
+    /// returned to its owner's hand, in place of its mana cost.
+    BeamMeUp(ManaCost),
+    /// Beam me up (CR 702.196a) granted to a card: its own mana cost and a
+    /// creature returned, so a card with its own beam me up is cast through either.
+    GrantedBeamMeUp,
 }
 
 impl PlayCost {
@@ -362,7 +398,11 @@ impl PlayCost {
 
     /// The non-mana cost this alternative pays with its mana.
     pub fn nonmana(&self) -> Option<crate::ability::PaymentCost> {
-        matches!(self, Self::Sneak(_)).then(crate::card::AlternativeCost::sneak_return)
+        matches!(
+            self,
+            Self::Sneak(_) | Self::BeamMeUp(_) | Self::GrantedBeamMeUp
+        )
+        .then(crate::card::AlternativeCost::creature_return)
     }
 }
 

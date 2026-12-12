@@ -212,9 +212,15 @@ ETUDE_OUTPUT_DIR="$PWD/.runs/tla-frontier-evaluation" uv run --extra artifacts -
 
 ## Library API
 
-Use `manabot` as a Python library to build an `ActorCritic`, collect native
-self-play rollouts, run your own Torch update loop, and save or load portable
-checkpoints:
+> **0.3.4 deprecation notice:** The policy input v11 / flat observation,
+> layout, decision-memory prefix, and model APIs in the table below emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`, when
+> the Scene library surface is published. Existing v11 code and checkpoints keep
+> working on `0.3.x`.
+
+Use `manabot` as a Python library to build an `ActorCritic` (deprecated v11
+surface on `0.3.x`), collect native self-play rollouts, run your own Torch
+update loop, and save or load portable checkpoints:
 
 ```python
 from pathlib import Path
@@ -302,14 +308,14 @@ installed wheel names the same boundary as this table:
 
 | Module | Published surface |
 | --- | --- |
-| `manabot.infra.config` | `ObservationConfig`, `MatchConfig`, `ModelConfig`, `RewardConfig`, `UnsupportedPolicyInput`, `PolicyInputVersion`, `POLICY_INPUT_VERSION` |
-| `manabot.env.observation` | `ObservationSpace`, `column`, `columns`, `column_names`, `width`, `encode_policy_batch` |
+| `manabot.infra.config` | `MatchConfig`, `RewardConfig`; deprecated (removed in 0.4.0): `ObservationConfig`, `ModelConfig`, `UnsupportedPolicyInput`, `PolicyInputVersion`, `POLICY_INPUT_VERSION` |
+| `manabot.env.observation` | Deprecated (removed in 0.4.0): `ObservationSpace`, `column`, `columns`, `column_names`, `width`, `encode_policy_batch` |
 | `manabot.env.match` | `Match`, `Reward` |
-| `manabot.env.memory_store` | `MemoryArchive`, `MemoryCapacities`, `Prefix`, `archive_memory`, `restore_memory` |
+| `manabot.env.memory_store` | Deprecated (removed in 0.4.0): `MemoryArchive`, `MemoryCapacities`, `Prefix`, `archive_memory`, `restore_memory` |
 | `manabot.training.decks` | `UniformDecks` |
-| `manabot.backends.torch.policy` | `ActorCritic`, `PolicyInference` |
-| `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint` |
-| `manabot.backends.torch.bot` | `evaluate_observation` |
+| `manabot.backends.torch.policy` | Deprecated (removed in 0.4.0): `ActorCritic`, `PolicyInference` |
+| `manabot.backends.torch.checkpoint` | Deprecated (removed in 0.4.0): `load_checkpoint`, `save_checkpoint` |
+| `manabot.backends.torch.bot` | Deprecated (removed in 0.4.0): `evaluate_observation` |
 | `manabot.backends.torch.arrays` | `on_device` |
 | `manabot.backends.torch.collection` | `CollectionSession` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
@@ -319,8 +325,13 @@ installed wheel names the same boundary as this table:
 | `manabot.training.state.game_errors` | `GameErrorPolicy`, `GameAttempt`, `GameErrorState`, `GameErrorLimit`, `GameOutcome`, `settle` |
 
 `managym`'s top-level API is defined by [`managym/__init__.pyi`](../managym/__init__.pyi)
-(for example `managym.Env`, `managym.Deck`, `managym.ObservationLimits`,
-`managym.catalog_tokens()`).
+(for example `managym.Env`, `managym.Deck`, `managym.ObservationCapacity`,
+`managym.catalog_tokens()`). `managym`'s v11 flat-layout bindings
+(`ObservationLimits`, `ObservationLayout`, `observation_layout`,
+`ObservationBatch`, `encode_observation_batch`, `ObservationRead`,
+`record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, and
+flat-layout methods on `VectorEnv` and `RolloutPool`) are likewise deprecated
+in `0.3.4` for removal in `0.4.0`.
 
 `RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
 and the native `observation_selection`, including retained decision memory.
@@ -375,7 +386,8 @@ player, observation_space = make_player(
 )
 ```
 
-This constructs a `LocalUpdatePlayer` and its checkpoint's observation space;
+This constructs a `LocalUpdatePlayer` and its checkpoint's policy space
+(`ObservationSpace` for v11 or `SceneSpace` for Scene, on Torch CPU);
 it does not start a game. Use it through the simulation player lifecycle, which
 starts viewer history and advances it after each transition. The checkpoint
 must match the match's world, use observation-only inputs, and supply either a
@@ -386,8 +398,10 @@ Search requires open decklists.
 search (v4 receipts) use `managym.search.rollout_values` and
 `managym.search.regularized_update`. Academy accepts up to 1024 explicit
 worlds per offer or a total rollout target per decision. Its
-`SearchPolicySession` supplies the observation layout and evaluates a batch
-of acting-seat observations. The manabot baseline records the selected device,
+`SearchPolicySession` supplies either a `managym.ObservationLayout` or a
+`managym.search.DecisionFormat` and evaluates the matching batch of acting-seat
+decisions (`ObservationBatch` or `DecisionRows`). Both v11 and Scene
+checkpoints search on Torch and Apple Silicon MLX. The manabot baseline records the selected device,
 precision and inference layout in its runner identity. The hosted width-64
 policy uses MLX float32 on Apple Silicon. Wider policies can use bf16 on MLX or supported
 CUDA hardware. Automatic selection falls back to CPU float32, and
@@ -423,7 +437,9 @@ playing-strength gain or a fixed latency.
 
 `managym.search.rollout_values` accepts pre-built worlds and weights from any
 sampler (`determinize`, `materialize_sampled_hand`, `BeliefSpace.materialize`,
-or closed-deck `hypothesized_worlds` with `DeckSample.weight`):
+or closed-deck `hypothesized_worlds` with `DeckSample.weight`), and steps any
+`managym.ObservationLayout` or `managym.search.DecisionFormat` (such as a Scene
+checkpoint's `SceneSpace`):
 
 ```python
 import numpy as np
@@ -514,17 +530,19 @@ relabels an existing experiment's receipts or registrations.
 ### Native frontier encoding
 
 Compact-evidence search (`rollout_evidence="compact"`, the default) steps and
-encodes all live branches directly inside `managym.VectorEnv` via
-`load_slots_into_buffers` and `step_into_buffers`, returning one packed
-`ObservationBatch` per ply. Full-evidence search (`rollout_evidence="full"`,
-`v3` receipts) retains `SelectedBranchRuntime(audit=True)` for per-Command
-native witnesses and actor viewer hashes, passing its live branches to
-`managym.encode_observation_batch(envs, space.layout)`. In both paths, the
-returned batch owns immutable typed rows and their int32 offsets in frontier
-order. Both backends bind the checkpoint's vocabulary and apply its saved
-readings to these rows through the shared host preparation. The teacher reads
-each branch's legal support from `batch.action_counts`. Search requires every
-legal action to fit the checkpoint's layout.
+encodes all live branches directly inside `managym.VectorEnv` — via
+`load_slots_into_buffers` and `step_into_buffers` returning one packed
+`ObservationBatch` per ply for v11, or via `DecisionFormat.read` returning
+`SceneRows` directly per ply for Scene checkpoints without v11 encoding.
+Full-evidence search (`rollout_evidence="full"`, `v3` receipts) retains
+`SelectedBranchRuntime(audit=True)` for per-Command native witnesses and actor
+viewer hashes, encoding its live branches through the checkpoint's format. In
+both paths, the returned batch owns immutable typed rows and their int32
+offsets in frontier order. Both backends bind the checkpoint's vocabulary and
+apply its saved readings to these rows through the shared host preparation. The
+teacher reads each branch's legal support from `batch.action_counts`. Search
+requires every legal action to fit the checkpoint's layout (in Academy, Scene
+reads complete legal offers at every ply).
 
 A teacher owns its search state, so only one search may use it at a time; give
 each concurrent search its own teacher. Recorded search specs that set
@@ -957,7 +975,7 @@ Belief input is opt-in: schema-bound checkpoints load through the ordinary
 `checkpoint` player and update belief before each policy/value decision.
 `belief-demo` keeps the opening hands, then compares the same in-game choice
 under two beliefs about whether the opponent holds Lightning Bolt. It reports the
-change in each legal action’s probability. `belief-learn-demo` trains a belief scorer on one scripted population and holds
+change in each legal action’s probability and in the value. `belief-learn-demo` trains a belief scorer on one scripted population and holds
 out whole episodes. Neither demonstrates strategic strength or opponent
 transfer. The generic PPO trainer does not yet produce the
 semantic belief inputs required to train a belief-enabled policy. Historical
@@ -976,10 +994,10 @@ foreign-opponent calibration or search strength.
 `local_update` player kind; exact-history search rejects unsupported Rules
 likelihood events. Search receipts and simulation replay retain this distinction.
 
-The existing `agent_puct` player accepts flat checkpoints;
-see [PUCT policy/value compatibility](../README.md#beside-the-loop)
-for critic units and evaluation registration. This is a search
-compatibility path, not a calibrated strength preset.
+The `agent_puct` player accepts v11 and Scene checkpoints on Torch CPU; see
+[PUCT policy/value compatibility](../README.md#beside-the-loop) for critic
+units and evaluation registration. This is a search compatibility path, not a
+calibrated strength preset.
 
 Declare training comparisons with [typed Python experiments](../docs/experiments.md#declaring-a-comparison).
 
@@ -1047,8 +1065,8 @@ and [the calibration command](../docs/experiments.md#freeze-step-targets).
 
 ## Shared effect inputs
 
-The policy input encodes each resolved effect once, before per-holder fact
-expansion. The `effects` (18 columns), `effect_details` (3 columns) and
+The policy input encodes each active continuous effect once (resolved records
+plus functioning static player protection), before per-holder fact expansion. The `effects` (18 columns), `effect_details` (3 columns) and
 `effect_members` (2 columns) tables take their row capacities from
 [`ObservationConfig`](../docs/observation-and-model.md#observation-limits-and-compatibility)
 (`max_effects`, `max_effect_details`, `max_effect_members`; defaults 128, 4,096
@@ -1083,8 +1101,10 @@ Context fields print in full initially and thereafter when they change.
 ## Policy action capacity
 
 `ObservationConfig.max_actions` bounds the legal offers encoded for one
-decision. `evaluate_observation` widens that capacity when scoring every
-offer. [Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
+decision, and `max_relations` bounds the continuation and turn-history relation
+rows. Live serving
+widens both to the complete offer.
+[Observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)
 
 Observation overflow raises `managym.ObservationCapacity` by default. The TLA pilot explicitly uses
 `ObservationConfig(max_actions=64, action_overflow="first-legal")` to keep the
@@ -1426,7 +1446,11 @@ with different layouts, backbones, or program encoders. It chooses a common devi
 `mlx` on Apple Silicon with `--extra mlx`, `mps`, or `cpu`) for each deal and
 records the backend and device in the batch results. On Apple Silicon, Academy
 sessions also run Scene checkpoints through MLX (`bf16` at `width >= 160`,
-`float32` below) while keeping Scene search disabled.
+`float32` below). Search and closed-deck Expert Iteration (`search_exit`)
+accept every Scene card-frame layout and program encoder. `agent_puct`,
+`policy_prior_puct` and `local_update` players run on Torch CPU. The
+`RolloutPool` players (`value_greedy`, `value_search`, `policy_search`) are
+v11-only.
 All-Scene game receipts record the shared decision settings.
 
 Pass the configuration as `SelfPlay.scene` with history-free observation
@@ -1540,7 +1564,15 @@ executing the ordinary Command. A cloned Env needs its own capture. Retained
 JSON can be rendered with `render_decision` but cannot authorize submission.
 Capture/text v4 labels each ordered target’s retained “Legal when resolution
 began” fact; historical v3 captures retain unknown eligibility. The policy input
-uses the same native fact, separately from current object presence.
+uses the same native fact, separately from current object presence. When a
+permanent has lost its base abilities (`abilities_lost`) and still has
+surviving activated abilities (`remaining_activated_abilities`), its
+battlefield line replaces `has lost all abilities` with
+`has lost base abilities; remaining activated ability <label>` (`abilities`
+when more than one) — for example, `Dark Depths` under `Magus of the Moon`
+reads `has lost base abilities; remaining activated ability {T}: Add {R}`,
+while a stripped permanent with no surviving activated abilities keeps
+`has lost all abilities`.
 
 Run the local response-stub proof with
 `uv run python -m manabot.verify.text_observation --out .runs/text-observation`.

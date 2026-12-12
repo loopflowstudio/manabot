@@ -176,7 +176,7 @@
                   "effect": "SelectCards",
                   "from": {"Zone": "Hand"},
                   "max": 1,
-                  "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}],
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}],
                   "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 5}]
                 }
               ]

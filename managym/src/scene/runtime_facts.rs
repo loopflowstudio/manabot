@@ -67,8 +67,10 @@ pub(super) fn stack_object_programs(
 ) -> Result<(), SceneReadError> {
     match item {
         StackObject::Spell(spell) => {
-            if game.state[spell.object].is_card() && spell.cast_from != ZoneType::Hand {
-                programs.push(fact(TextTerm::CastFrom, program(&spell.cast_from)?));
+            if let Some(zone) = spell.cast_from.filter(|&zone| zone != ZoneType::Hand) {
+                if game.state[spell.object].is_card() {
+                    programs.push(fact(TextTerm::CastFrom, program(&zone)?));
+                }
             }
             let spent = &spell.spent;
             if let Some(keyword) = spent.cast_keyword() {
@@ -154,6 +156,17 @@ pub(super) fn player_programs(
         }
         programs.extend(hits);
     }
+    if turn.extra_turns_begun[seat.0] > 0 {
+        programs.push(fact(
+            TextTerm::ExtraTurnsBegun,
+            number(i32::from(turn.extra_turns_begun[seat.0])),
+        ));
+    }
+    flag(
+        programs,
+        turn.casts.cast_in_earlier_turn[seat.0],
+        TextTerm::CastInEarlierTurn,
+    );
     let extra_turns = turn
         .extra_turns
         .iter()
@@ -172,6 +185,12 @@ pub(super) fn player_programs(
                 (combat.attackers.is_some() || combat.follows_main()).then_some(combat)
             }),
         )?;
+        if turn.additional_upkeep_steps > 0 {
+            programs.push(fact(
+                TextTerm::AdditionalUpkeepSteps,
+                number(turn.additional_upkeep_steps as i32),
+            ));
+        }
         if turn.additional_end_steps > 0 {
             programs.push(fact(
                 TextTerm::AdditionalEndSteps,
@@ -275,6 +294,8 @@ fn player_history(
     count!(CardsLeftGraveyard);
     count!(CardsPutIntoExile);
     count!(TokensCreated);
+    count!(DilemmasFaced);
+    count!(PermanentsReturnedToHand);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [
@@ -368,6 +389,7 @@ pub(super) fn permanent_programs(
                     PermanentHistoryFlag::DealtCombat => TextTerm::DealtCombatDamage,
                     PermanentHistoryFlag::DealtThisTurn => TextTerm::HasDealtDamageThisTurn,
                     PermanentHistoryFlag::TappedThisTurn => TextTerm::TappedThisTurn,
+                    PermanentHistoryFlag::DealtDamage => TextTerm::HasDealtDamage,
                 };
                 programs.push(vec![term.word()]);
             }
@@ -454,7 +476,8 @@ pub(super) fn permanent_programs(
                     .triggered_abilities
                     .iter()
                     .find(|trigger| {
-                        trigger.acquired == Some(grant) && trigger.ability_index == index
+                        trigger.acquired.is_some_and(|held| held.key == grant)
+                            && trigger.slot == index
                     })
                     .map(|trigger| &trigger.ability),
             };

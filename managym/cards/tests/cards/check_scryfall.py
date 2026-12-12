@@ -235,6 +235,9 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
     row, definition = entry.row, entry.definition
     layout = card["layout"]
     faces = card.get("card_faces") or []
+    # Scryfall calls a token card with two Roles on one face a flip card.
+    if row["kind"] == "token" and layout == "flip":
+        layout = "double_faced_token"
     out = []
     if card["id"] != row["scryfall_id"]:
         out.append(f"printing id is {card['id']!r}, expected {row['scryfall_id']!r}")

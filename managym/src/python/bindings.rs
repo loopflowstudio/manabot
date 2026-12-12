@@ -1017,7 +1017,13 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub extra_turns: u32,
     #[pyo3(get, set)]
+    pub extra_turns_begun: u32,
+    #[pyo3(get, set)]
+    pub cast_in_earlier_turn: bool,
+    #[pyo3(get, set)]
     pub additional_combats: u32,
+    #[pyo3(get, set)]
+    pub additional_upkeep_steps: u32,
     #[pyo3(get, set)]
     pub additional_end_steps: u32,
     #[pyo3(get, set)]
@@ -1289,7 +1295,10 @@ impl From<PlayerData> for PyPlayer {
             spells_cast: value.spells_cast,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
+            extra_turns_begun: value.extra_turns_begun,
+            cast_in_earlier_turn: value.cast_in_earlier_turn,
             additional_combats: value.additional_combats,
+            additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
@@ -1340,7 +1349,10 @@ impl From<PyPlayer> for PlayerData {
             spells_cast: value.spells_cast,
             spells_cast_last_turn: value.spells_cast_last_turn,
             extra_turns: value.extra_turns,
+            extra_turns_begun: value.extra_turns_begun,
+            cast_in_earlier_turn: value.cast_in_earlier_turn,
             additional_combats: value.additional_combats,
+            additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
@@ -1729,6 +1741,16 @@ impl PyCard {
     fn set_discarded_this_turn(&mut self, value: bool) {
         self.data.discarded_this_turn = value;
     }
+
+    #[getter]
+    fn drawn_this_turn(&self) -> bool {
+        self.data.drawn_this_turn
+    }
+
+    #[setter]
+    fn set_drawn_this_turn(&mut self, value: bool) {
+        self.data.drawn_this_turn = value;
+    }
     /// The creature type an emblem was created with.
     #[getter]
     fn chosen_creature_type(&self) -> Option<String> {
@@ -1737,6 +1759,15 @@ impl PyCard {
     #[setter]
     fn set_chosen_creature_type(&mut self, value: Option<String>) {
         self.data.chosen_creature_type = value;
+    }
+    /// Effective colors when a global effect adds one (CR 613.1e).
+    #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
+    }
+    #[setter]
+    fn set_colors(&mut self, value: Option<Vec<String>>) {
+        self.data.colors = value;
     }
     /// Counters on the card off the battlefield, by kind name.
     #[getter]
@@ -1786,6 +1817,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub flashback: bool,
     #[pyo3(get)]
+    pub harmonize: bool,
+    #[pyo3(get)]
     pub on_adventure: bool,
     #[pyo3(get)]
     pub prepared: bool,
@@ -1827,6 +1860,7 @@ impl From<CastPermissionData> for PyCastPermission {
             foretold: value.foretold,
             follows_source_controller: value.follows_source_controller,
             flashback: value.flashback,
+            harmonize: value.harmonize,
             on_adventure: value.on_adventure,
             prepared: value.prepared,
             face_down: value.face_down,
@@ -2107,6 +2141,7 @@ impl PyPermanent {
             ValueChoice::BasicLandType(s) => format!("basic land type {s}"),
             ValueChoice::Opponent(player) => format!("opponent (seat {})", player.0 + 1),
             ValueChoice::Number(number) => format!("number {number}"),
+            ValueChoice::AnchorWord(word) => word.clone(),
             // Never projected here: see `chosen_permanents`.
             ValueChoice::Objects(_) => "creatures".into(),
             ValueChoice::Parity(parity) => match parity {
@@ -2186,6 +2221,14 @@ impl PyPermanent {
     #[getter]
     fn protection_from(&self) -> Vec<String> {
         self.data.protection_from.clone()
+    }
+    #[getter]
+    fn remaining_activated_abilities(&self) -> Vec<String> {
+        self.data.remaining_activated_abilities.clone()
+    }
+    #[setter]
+    fn set_remaining_activated_abilities(&mut self, value: Vec<String>) {
+        self.data.remaining_activated_abilities = value;
     }
     #[getter]
     fn abilities_lost(&self) -> bool {
@@ -2763,6 +2806,10 @@ impl PyStackObject {
         self.data.chosen_creature_type.clone()
     }
     #[getter]
+    fn colors(&self) -> Option<Vec<String>> {
+        self.data.colors.clone()
+    }
+    #[getter]
     fn announced_x(&self) -> Option<i32> {
         self.data
             .spell
@@ -2892,6 +2939,14 @@ pub struct PyObservation {
     pub recent_events: Vec<PyEventData>,
     pub decision_memory: crate::agent::decision_memory::DecisionLog,
     pub policy_history: crate::agent::policy_history::HistoryWindow,
+    /// `Observation::decision`, kept so a live observation can still be
+    /// handed to the built-in heuristic.
+    decision: Option<
+        Box<(
+            managym_engine::decision_view::DecisionHolder,
+            managym_engine::decision_view::PendingPrograms,
+        )>,
+    >,
 }
 
 impl From<Observation> for PyObservation {
@@ -2935,6 +2990,7 @@ impl From<Observation> for PyObservation {
             policy_history: value.policy_history,
             decision_memory: value.decision_memory,
             continuation: value.continuation,
+            decision: value.decision,
             recent_events: value
                 .recent_events
                 .into_iter()
@@ -2985,6 +3041,7 @@ impl From<PyObservation> for Observation {
                 .collect(),
             policy_history: value.policy_history,
             decision_memory: value.decision_memory,
+            decision: value.decision,
             continuation: value.continuation,
             recent_events: value
                 .recent_events
@@ -4168,6 +4225,18 @@ impl PyEnv {
             .map_err(map_agent_err)
     }
 
+    /// The decision view's board for the Academy surface projection.
+    #[pyo3(name = "_decision_board")]
+    fn decision_board(&self, viewer: usize) -> PyResult<PyObservation> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        Ok(PyObservation::from(
+            env.decision_board(viewer).map_err(map_agent_err)?,
+        ))
+    }
+
     /// Return a fixed-viewer projection even when another player now acts.
     fn observation_for_player(&self, player_index: usize) -> PyResult<PyObservation> {
         let env = self
@@ -5006,8 +5075,12 @@ fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> 
 /// State in `obs` the policy input cannot represent, if any (see
 /// `observation_encoder::unrepresentable_state`); every encoder refuses it.
 #[pyfunction]
-fn unrepresentable_state(obs: PyObservation) -> Option<String> {
-    crate::agent::observation_encoder::unrepresentable_state(&Observation::from(obs))
+fn unrepresentable_state(py: Python<'_>, obs: PyObservation) -> PyResult<Option<String>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "unrepresentable_state")?;
+    Ok(crate::agent::observation_encoder::unrepresentable_state(
+        &Observation::from(obs),
+    ))
 }
 
 fn authored_setup(name: &str) -> PyResult<&'static crate::cards::setups::AuthoredSetup> {
@@ -5132,8 +5205,10 @@ type RecordNameRow = (&'static str, String, i32, Option<u16>, Option<i32>);
 /// Every name the fact and shared-effect encoders hash; the token is the
 /// learning token card text uses for the same concept, or `None`.
 #[pyfunction]
-fn record_vocabulary() -> Vec<RecordNameRow> {
-    crate::agent::record_vocabulary::record_names()
+fn record_vocabulary(py: Python<'_>) -> PyResult<Vec<RecordNameRow>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "record_vocabulary")?;
+    Ok(crate::agent::record_vocabulary::record_names()
         .into_iter()
         .map(|name| {
             (
@@ -5144,7 +5219,7 @@ fn record_vocabulary() -> Vec<RecordNameRow> {
                 name.token.map(|(_, value)| value),
             )
         })
-        .collect()
+        .collect())
 }
 
 /// Runtime program tokens, as (kind, name, value).
@@ -5158,8 +5233,10 @@ fn runtime_tokens() -> Vec<(u16, String, i32)> {
 
 /// Decision-memory names and their stable hashes in the token namespace.
 #[pyfunction]
-fn decision_memory_names() -> Vec<(String, i32)> {
-    crate::agent::decision_memory::decision_memory_names()
+fn decision_memory_names(py: Python<'_>) -> PyResult<Vec<(String, i32)>> {
+    // compatibility: remove in 0.4.0 (retire-v11-flat)
+    crate::agent::observation_limits::warn_retire_v11(py, "decision_memory_names")?;
+    Ok(crate::agent::decision_memory::decision_memory_names())
 }
 
 /// The world pool by its public name (`"world"`, the only pool).
@@ -5290,7 +5367,7 @@ fn parse_continuation_frames_json(
     if frames.iter().enumerate().any(|(index, frame)| {
         !(1..=15).contains(&frame.kind)
             || (frame.kind == 15
-                && (!(1..=5).contains(&frame.decision)
+                && (!(1..=crate::agent::continuation::MAX_OPENING_CODE).contains(&frame.decision)
                     || frame.parent.is_some()
                     || !frame.mode.is_some_and(|mulligans| mulligans <= 7)
                     || (frame.decision == 4) != frame.active_clause.is_some()

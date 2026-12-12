@@ -32,12 +32,17 @@ from manabot.backends.torch.rl import policy_logs
 from manabot.backends.torch.rollout import AdmittedRollout
 from manabot.backends.torch.runtime import create_scene_policy
 from manabot.backends.torch.scene_policy import SceneInference, ScenePolicy
+from manabot.env.decision_settings import DecisionSettings
 from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.infra.config import ModelConfig, RewardConfig
+from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.profiler import Profiler
-from manabot.policy.checkpoint import LEARNER_KIND, read_safetensors
+from manabot.policy.checkpoint import (
+    LEARNER_KIND,
+    read_safetensors,
+    write_safetensors,
+)
 from manabot.recipes import tla_trophy
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.recipes.tla_trophy_pools import POOLS, corpus_input, corpus_path
@@ -119,6 +124,8 @@ def test_scene_publishes_and_forks_from_learner_milestones(
         "workers": 1,
         "transitions": 4,
         "checkpoint_every": 1,
+        # Scene has no combat probe, so a due cadence is skipped.
+        "run_settings": base.run_settings.model_copy(update={"combat_probe_every": 1}),
     }
     settings = SelfPlay.model_validate(values)
     dumped = settings.model_dump()
@@ -1455,7 +1462,7 @@ def test_scene_trains_on_complete_tla_games(
         errors = GameErrorPolicy(unreadable_threshold=0.01, recover_capacity=True)
         ledger, _ = open_ledger(tmp_path / "attempts.jsonl", errors)
         collector = open_collector(
-            SceneSpace.from_config(settings.observation),
+            settings.scene_space,
             Match(root_match(settings)),
             Reward(RewardConfig()),
             num_envs=settings.streams,
@@ -1751,3 +1758,45 @@ def test_scene_exact_quota_bootstraps_resumes_and_probes_combat(
     )
     assert isinstance(restored, ScenePolicy)
     assert isinstance(space, SceneSpace)
+
+
+# compatibility: remove in 0.4.0 (retire-v11-flat)
+def test_scene_resumes_a_run_recorded_with_observation_settings(
+    tmp_path: Path,
+) -> None:
+    base = gray_ogre_self_play(horizon=4)
+    values = base.model_dump(exclude={"model"}) | {
+        "scene": SceneConfig(16, 2, depth=1, encoder="gru"),
+        "learning": DampedPolicyLearning(gradient="damped_policy", min_advantage=0),
+        "workers": 1,
+        "transitions": 4,
+        "checkpoint_every": 1,
+    }
+    settings = SelfPlay.model_validate(values)
+    assert settings.observation is None and settings.decisions == DecisionSettings()
+    recorded = resolved_settings(settings)
+    assert "observation" not in recorded and "decisions" in recorded
+
+    train(tmp_path, settings, updates=1)
+    _record_as_observation(tmp_path)
+    train(tmp_path, settings, updates=2, resume=True)
+    assert latest(tmp_path).record.at["updates"] == 2
+
+
+def _record_as_observation(root: Path) -> None:
+    """Rewrite a Scene run's records into the shape before `decisions`."""
+    old = ObservationConfig().model_dump(mode="json")
+    records = list(root.rglob("_training/attempts/*.json"))
+    records += root.rglob("_training/config.json")
+    assert records
+    for path in records:
+        attempt_record = json.loads(path.read_bytes())
+        del attempt_record["settings"]["decisions"]
+        attempt_record["settings"]["observation"] = old
+        path.write_text(json.dumps(attempt_record))
+    saved = latest(root)
+    learner_file = saved.path / "learner.safetensors"
+    arrays, header = read_safetensors(learner_file)
+    del header["decisions"]
+    header["observation"] = json.dumps(old, sort_keys=True, separators=(",", ":"))
+    write_safetensors(learner_file, arrays, header)

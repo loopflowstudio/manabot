@@ -2,6 +2,7 @@
 //! full mana costs and its list of applied effects. Packed rows need only the
 //! printed mana value and use the board's shared-effect table.
 use super::{CardTypeData, ContinuousEffectData, CopyData, Game, KeywordData, ManaCost};
+use crate::state::card::ActivatedAbilityDefinition;
 use crate::state::game_object::PermanentId;
 use std::{collections::BTreeMap, fmt::Debug, sync::Arc};
 
@@ -183,6 +184,13 @@ pub struct PermanentData<D: Detail> {
     /// It has lost all abilities (CR 613.1f), until end of turn or while an
     /// Aura sets its characteristics.
     pub abilities_lost: bool,
+    /// Labels of the activated abilities still had after losing abilities
+    /// (CR 613.1f); empty while the printed ones apply or nothing survives.
+    pub remaining_activated_abilities: Vec<String>,
+    /// Typed source of `remaining_activated_abilities` on a live projection.
+    /// Lost by serialization.
+    #[doc(hidden)]
+    pub remaining_activations: Vec<ActivatedAbilityDefinition>,
     pub hexproof_from: Vec<String>,
     pub protection_from: Vec<String>,
     /// Face down (CR 708.2): a manifest, even one an effect names. A face-up

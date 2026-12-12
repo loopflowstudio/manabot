@@ -22,5 +22,17 @@
       }
     ],
     "text_box": "Enchant creature\nWhen enchanted creature dies, return that card to the battlefield under your control."
+  },
+  {
+    "key": "all.force_of_will",
+    "scryfall_id": "9a879b60-4381-447d-8a5a-8e0b6a1d49ca",
+    "name": "Force of Will",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {"Pay": {"cost": {"All": [{"Life": 1}, {"cost": "ExileFromHand", "colors_any": ["Blue"]}]}}}
+    ],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "You may pay 1 life and exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target spell."
   }
 ]

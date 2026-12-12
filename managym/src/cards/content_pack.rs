@@ -23,6 +23,7 @@ use super::names::{NameCandidate, NameVocabulary};
 #[cfg(any(feature = "python", test))]
 use super::tokens::{definition_tokens_unchecked, name_value, TokenKind};
 use crate::agent::observation::KeywordData;
+use crate::allocator::immortal;
 use crate::state::{
     ability::{Ability, PaymentCost},
     card::{
@@ -100,7 +101,7 @@ fn card_sets() -> CardSets {
 
 /// The process-wide catalog every match, authored setup and search fork reads.
 pub fn default_content_pack() -> &'static ContentPack {
-    DEFAULT_CONTENT_PACK.get_or_init(ContentPack::default)
+    DEFAULT_CONTENT_PACK.get_or_init(|| immortal(ContentPack::default))
 }
 
 #[cfg(test)]
@@ -220,6 +221,7 @@ impl ContentPack {
             let mut names = BTreeMap::new();
             let mut artifacts = BTreeSet::new();
             let mut nonlands = BTreeSet::new();
+            let mut lands = BTreeSet::new();
             for (id, row) in self.rows() {
                 let nameable = match row.kind {
                     // Retain fixture back faces to preserve recorded name-choice indices.
@@ -232,20 +234,23 @@ impl ContentPack {
                 }
                 let card = &row.definition;
                 names.insert(card.name.clone(), Some(id));
-                if !row.fixture && card.types.is_artifact() {
-                    artifacts.insert(card.name.as_str());
-                }
-                if !row.fixture && !card.types.is_land() {
-                    nonlands.insert(card.name.as_str());
-                }
-                if let Some(inset) = &card.inset {
-                    let face = inset.characteristics();
+                let inset = card.inset.as_ref().map(|inset| inset.characteristics());
+                if let Some(face) = inset {
                     names.entry(face.name.clone()).or_insert(None);
-                    if !row.fixture && face.types.is_artifact() {
-                        artifacts.insert(face.name.as_str());
+                }
+                if row.fixture {
+                    continue;
+                }
+                let faces = std::iter::once((&card.name, &card.types))
+                    .chain(inset.map(|face| (&face.name, &face.types)));
+                for (name, types) in faces {
+                    if types.is_artifact() {
+                        artifacts.insert(name.as_str());
                     }
-                    if !row.fixture && !face.types.is_land() {
-                        nonlands.insert(face.name.as_str());
+                    if types.is_land() {
+                        lands.insert(name.as_str());
+                    } else {
+                        nonlands.insert(name.as_str());
                     }
                 }
             }
@@ -256,6 +261,7 @@ impl ContentPack {
                     .collect(),
                 &artifacts,
                 &nonlands,
+                &lands,
             )
         }))
     }
@@ -590,7 +596,7 @@ impl ContentPack {
     }
 
     /// The printed spell a departed card was cast as, from the base it
-    /// retains (`definition`, `printing`): its inset Adventure, Omen or cleaved text, or
+    /// retains (`definition`, `printing`): its inset Adventure, Omen or changed text, or
     /// its back face. The base already is that spell when it is the back
     /// face itself or a spell copy's own printing.
     pub fn recorded_spell<'a>(
@@ -601,7 +607,10 @@ impl ContentPack {
     ) -> &'a PrintedCharacteristics {
         match profile {
             SpellProfile::Front => printing,
-            SpellProfile::Adventure | SpellProfile::Omen | SpellProfile::Cleaved => printing
+            SpellProfile::Adventure
+            | SpellProfile::Omen
+            | SpellProfile::Swapped(_)
+            | SpellProfile::FaceDown => printing
                 .inset_definition(profile)
                 .map_or(printing, |spell| &**spell),
             SpellProfile::BackFace => self

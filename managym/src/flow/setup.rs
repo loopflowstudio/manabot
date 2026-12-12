@@ -173,8 +173,15 @@ impl Game {
             HistoryReads::ALL
         };
 
+        let pool_morph_or_suspend = !disclosure.is_open()
+            || objects.iter().any(|object| {
+                let (_, printed) = object.retained_definition();
+                printed.may_morph_or_suspend()
+            });
+
         Self {
             pool_history_reads,
+            pool_morph_or_suspend,
             derived: Default::default(),
             payment_cache: Default::default(),
             staged_announced: Default::default(),

@@ -13,6 +13,7 @@ import pytest
 
 from experiments import tla_corpus
 from experiments.tla_corpus import Corpus, Source, build_corpus, main, prefetch
+from experiments.tla_pools import derive_pools
 from manabot import data
 from manabot.infra.identity import file_sha256
 from manabot.pools import PoolCorpus
@@ -133,7 +134,7 @@ def test_seven_wins_after_three_losses_is_not_a_trophy(tmp_path: Path) -> None:
     for row in rows:
         row["match_number"] = str(int(row["match_number"]) + 3)
     path, source = _source(tmp_path, losses + rows)
-    with pytest.raises(ValueError, match="three recorded losses"):
+    with pytest.raises(ValueError, match="3 recorded losses"):
         build_corpus(path, source)
 
 
@@ -264,6 +265,33 @@ def test_mangled_source_names_are_repaired(tmp_path: Path) -> None:
     [trophy] = build_corpus(path, source, target=1).trophies
     assert "1 Bespoke Bō" in trophy.decklist.source
     assert "Bespoke B?" not in trophy.decklist.source
+
+
+def test_a_name_that_only_a_token_prints_stays_in_its_pool(tmp_path: Path) -> None:
+    # 17Lands names real cards, so this is an unbuilt card, not a bad list.
+    path, source = _source(tmp_path, _event("a", "sideboard") + _event("b"))
+    source_path = tmp_path / "source.json"
+    corpus = build_corpus(path, source, target=2)
+    source_path.write_text(corpus.model_dump_json())
+    pools = {pool.id: pool for pool in derive_pools(source_path, held_out=1).pools}
+    assert pools["a"].cards["Ally Token"] == 1
+
+
+@pytest.mark.parametrize(("copies", "admitted"), [("2.0", True), ("1.5", False)])
+def test_source_counts_may_be_written_as_whole_floats(
+    tmp_path: Path, copies: str, admitted: bool
+) -> None:
+    rows = _event("a")
+    for row in rows:
+        row["deck_Plains"] = copies
+    path, source = _source(tmp_path, rows)
+    if not admitted:
+        with pytest.raises(ValueError, match="bad source count"):
+            build_corpus(path, source, target=1)
+        return
+    [trophy] = build_corpus(path, source, target=1).trophies
+    assert trophy.deck is not None
+    assert trophy.deck.main["Plains"] == 2
 
 
 def _fake_curl(monkeypatch, body: bytes, declared: int) -> None:
@@ -402,3 +430,55 @@ def test_replayed_match_leaves_the_whole_event_out(
     )
     with pytest.raises(ValueError, match="unexpected game result"):
         build_corpus(path, source, target=2)
+
+
+def test_pick_two_trophy_is_four_wins_within_five_matches(tmp_path: Path) -> None:
+    def event(name: str, results: str) -> list[dict[str, str]]:
+        return [
+            dict(
+                _event(name)[0],
+                event_type="PickTwoDraft",
+                match_number=str(n),
+                won=str(result == "W"),
+            )
+            for n, result in enumerate(results, 1)
+        ]
+
+    rows = event("clean", "WLWWW") + event("late", "LLWWWW") + event("short", "WWW")
+    path, source = _source(tmp_path, rows)
+    corpus = build_corpus(path, source, target=None, event_type="PickTwoDraft")
+    assert corpus.selection == "complete-pick-two-trophies-v1"
+    assert [t.event_id for t in corpus.trophies] == ["clean"]
+    with pytest.raises(ValueError, match="unexpected population"):
+        build_corpus(path, source, target=None)
+
+
+def test_cli_applies_the_retained_name_map(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rows = [dict(row, **{"deck_Not A Card": "1"}) for row in _event("a")]
+    path, source = _source(tmp_path, rows)
+    path.with_name("source.json").write_text(source.model_dump_json())
+    path.with_name("name_map.json").write_text('{"Not A Card": "Llanowar Elves"}')
+    output = tmp_path / "derived"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["tla_corpus", str(output), "--source-dir", str(tmp_path), "--all-trophies"],
+    )
+    main()
+    corpus = Corpus.model_validate_json((output / "corpus.json").read_bytes())
+    [trophy] = corpus.eligible
+    assert trophy.deck is not None and trophy.deck.main["Llanowar Elves"] == 1
+
+
+@pytest.mark.parametrize(
+    ("name_map", "error"),
+    [({"Not A Card": "Plains"}, "merges"), ({"Absent": "Plains"}, "not source")],
+)
+def test_name_map_must_match_the_source_header(
+    tmp_path: Path, name_map: dict[str, str], error: str
+) -> None:
+    path, source = _source(tmp_path, _event("a"))
+    with pytest.raises(ValueError, match=error):
+        build_corpus(path, source, name_map=name_map)

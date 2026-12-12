@@ -89,6 +89,234 @@
     "text_box": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate."
   },
   {
+    "key": "mh2.power_depot",
+    "scryfall_id": "032eba04-0a63-4823-85e1-64861330a8d7",
+    "name": "Power Depot",
+    "types": ["Land", "Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_type": "Artifact",
+                  "card_types_any": ["Creature"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "Target",
+                      "kind": "plus_one_plus_one",
+                      "amount": {
+                        "value": "Property",
+                        "of": "Triggering",
+                        "property": {"Counters": "plus_one_plus_one"}
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"card_type": "Artifact"}},
+                              {
+                                "Activated": {
+                                  "source": {"card_type": "Artifact"},
+                                  "permanent": true
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "{W}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"card_type": "Artifact"}},
+                              {
+                                "Activated": {
+                                  "source": {"card_type": "Artifact"},
+                                  "permanent": true
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "{U}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"card_type": "Artifact"}},
+                              {
+                                "Activated": {
+                                  "source": {"card_type": "Artifact"},
+                                  "permanent": true
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "{B}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"card_type": "Artifact"}},
+                              {
+                                "Activated": {
+                                  "source": {"card_type": "Artifact"},
+                                  "permanent": true
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "{R}"
+                      ]
+                    ]
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": {
+                    "mana": "",
+                    "classes": [
+                      [
+                        {
+                          "restriction": {
+                            "Only": [
+                              {"Spell": {"card_type": "Artifact"}},
+                              {
+                                "Activated": {
+                                  "source": {"card_type": "Artifact"},
+                                  "permanent": true
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "{G}"
+                      ]
+                    ]
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "This land enters tapped.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast artifact spells or activate abilities of artifacts.\nModular 1 (This land enters with a +1/+1 counter on it. When it's put into a graveyard from the battlefield, you may put its +1/+1 counters on target artifact creature.)"
+  },
+  {
+    "key": "mh2.prismatic_ending",
+    "scryfall_id": "825969b9-3c70-4fca-8cab-696e9ca7cdb2",
+    "name": "Prismatic Ending",
+    "mana_cost": "{X}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+              "op": "Le",
+              "right": "ColorsSpentToCast"
+            },
+            "then": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Converge — Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell."
+  },
+  {
     "key": "mh2.tireless_provisioner",
     "scryfall_id": "5c5be54d-660e-42ab-b5ea-5e1cf3bad0bc",
     "name": "Tireless Provisioner",

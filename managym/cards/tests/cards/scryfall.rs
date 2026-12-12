@@ -318,7 +318,7 @@ fn every_vow_definition_is_in_the_vow_booster_pool() {
 
 #[test]
 fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
-    for set in ["acr", "plst", "spg", "tle", "sos", "msh"] {
+    for set in ["acr", "plst", "spg", "tle"] {
         assert!(
             cards_printed_in(set).is_some(),
             "missing printings for {set}"
@@ -369,7 +369,9 @@ fn unnamed_tokens_are_named_for_their_subtypes() {
 
 #[test]
 fn collations_are_well_formed() {
-    const CLOSED_COLLATIONS: &[&str] = &["fdn", "fra", "hob", "tla", "tmt", "vow"];
+    const CLOSED_COLLATIONS: &[&str] = &[
+        "ecl", "eoe", "fdn", "fra", "hob", "sos", "tdm", "tla", "tmt", "vow",
+    ];
     let collated: BTreeSet<_> = collations().iter().map(|collation| collation.set).collect();
     assert!(CLOSED_COLLATIONS.iter().all(|set| collated.contains(set)));
     for collation in collations() {

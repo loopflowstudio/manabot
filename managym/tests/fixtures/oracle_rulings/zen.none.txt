@@ -1,3 +1,8 @@
 zen.day_of_judgment
 zen.spell_pierce
 zen.vampire_nighthawk
+zen.arid_mesa
+zen.marsh_flats
+zen.misty_rainforest
+zen.scalding_tarn
+zen.verdant_catacombs

@@ -1,5 +1,24 @@
 [
   {
+    "key": "lci.bitter_triumph",
+    "scryfall_id": "05bdd22c-3e11-4c29-bdfa-d3dfc0e90a9f",
+    "name": "Bitter Triumph",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"AnyOf": ["Discard", {"Life": 3}]}}],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, discard a card or pay 3 life.\nDestroy target creature or planeswalker."
+  },
+  {
     "key": "lci.eaten_by_piranhas",
     "scryfall_id": "b0c504ef-2382-4174-9b1d-5f38e12a28fc",
     "notes": ["One effect across layers 4, 5, 6 and 7b; the name is unchanged."],
@@ -28,6 +47,45 @@
       }
     ],
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nEnchant creature\nEnchanted creature loses all abilities and is a black Skeleton creature with base power and toughness 1/1. (It loses all other colors, card types, and creature types.)"
+  },
+  {
+    "key": "lci.echoing_deeps",
+    "scryfall_id": "244c06b3-532d-426e-8bee-ee9461d092a6",
+    "name": "Echoing Deeps",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Graveyard"], "card_type": "Land"}},
+        "tapped": true,
+        "exceptions": [{"AddSubtypes": ["Cave"]}]
+      }
+    ],
+    "text_box": "You may have this land enter tapped as a copy of any land card in a graveyard, except it's a Cave in addition to its other types.\n{T}: Add {C}."
+  },
+  {
+    "key": "lci.helping_hand",
+    "scryfall_id": "b8aa7126-5df3-42dd-b4a3-0d0ea59eeebd",
+    "name": "Helping Hand",
+    "mana_cost": "{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature",
+          "max_mana_value": 3
+        },
+        "to": "Battlefield",
+        "tapped": true
+      }
+    ],
+    "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield tapped."
   },
   {
     "key": "lci.mischievous_pup",
@@ -86,5 +144,36 @@
       }
     ],
     "text_box": "Create a token that's a copy of target creature you control.\nFlashback {3}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
+    "key": "lci.sunken_citadel",
+    "scryfall_id": "3e1c9b1a-e306-47bb-9f68-2083660319c0",
+    "name": "Sunken Citadel",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddOneColorManaValue", "amount": 1, "chosen_color": true}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddOneColorManaValue",
+            "amount": 2,
+            "chosen_color": true,
+            "restriction": {"Only": [{"Activated": {"source": {"card_type": "Land"}}}]}
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersTapped", "on": "This"},
+      {"replace": "AsEntersChoose", "kind": "Color"}
+    ],
+    "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
   }
 ]

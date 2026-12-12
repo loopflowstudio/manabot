@@ -5,8 +5,10 @@ with EFFECT_EXECUTION_EVIDENCE set. It records constructed positions, not a
 training receipt or an admitted replay world.
 """
 
+from dataclasses import fields, is_dataclass, replace
 import json
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 from pydantic import BaseModel, JsonValue, TypeAdapter
@@ -92,18 +94,42 @@ def test_real_fetch_search_encodes_its_pending_selection_frame() -> None:
     assert encoded["actions_valid"].sum() == len(observation.action_space.actions)
 
 
+def _as_double[T](value: T) -> T:
+    if isinstance(value, torch.Tensor):
+        return cast(T, value.double() if value.is_floating_point() else value)
+    if is_dataclass(value) and not isinstance(value, type):
+        return cast(
+            T,
+            replace(
+                value,
+                **{f.name: _as_double(getattr(value, f.name)) for f in fields(value)},
+            ),
+        )
+    if isinstance(value, tuple):
+        children = tuple(_as_double(item) for item in value)
+        return cast(
+            T,
+            type(value)(*children) if hasattr(type(value), "_fields") else children,
+        )
+    return value
+
+
 def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
     torch.set_num_threads(1)
     torch.manual_seed(241)
     space = ObservationSpace(
         ObservationConfig(max_permanents_per_player=40, max_relations=64)
     )
-    model = ActorCritic(space, ModelConfig(hidden_dim=16))
+    # The `selected`/`iteration` pairs distinguish two identical Gray Ogres
+    # only by timestamp rank (1/128), which attenuates through `historical_mean`
+    # to ~1e-10 (below a float32 ULP). Run representability in float64 so
+    # platform FMA rounding and catalog-size RNG drift cannot collapse the gap.
+    model = ActorCritic(space, ModelConfig(hidden_dim=16)).double()
     # Facts deliberately start with zero output weights. A fixed nonzero
     # readout tests representability without fitting weights or running training.
     with torch.no_grad():
         model.facts.output.weight.copy_(
-            torch.eye(model.facts.output.weight.shape[0]) * 0.01
+            torch.eye(model.facts.output.weight.shape[0], dtype=torch.float64) * 0.01
         )
     records = _evidence()
     for start in range(0, len(records), 2):
@@ -136,7 +162,9 @@ def test_effect_execution_pairs_reach_actual_model_and_text() -> None:
             assert "effect execution:" in text
             texts.append(text)
         assert texts[0] != texts[1]
-        prepared = device_input(model, encode_policy_batch(space, observations))
+        prepared = _as_double(
+            device_input(model, encode_policy_batch(space, observations))
+        )
         logits, values = model(prepared)
         assert torch.isfinite(values).all()
         assert not torch.equal(values[0], values[1]), records[start].case

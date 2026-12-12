@@ -26,9 +26,10 @@
    * toward its target and tilts a few degrees; a target of something on the
    * stack has a dashed edge in the damage colour.
    */
-  import { artUrl, loadArt } from '$lib/card-art';
-  import { cardFace, frameColors, nameRequest } from '$lib/card-faces.svelte';
+  import { cardArt, cardRef } from '$lib/card-art';
+  import { cardFace, frameColors } from '$lib/card-faces.svelte';
   import { badgeReading, badgesOf, chipWidth, fitBadges } from './badges';
+  import ManaText from './ManaText.svelte';
   import type { StopDelta } from './beats';
   import type { CardState, PermanentState } from '$lib/types';
   import { getContext, onMount } from 'svelte';
@@ -118,9 +119,8 @@
   const creature = $derived(permanent ? permanent.types?.is_creature ?? permanent.power !== null : card?.types.is_creature ?? false);
   const power = $derived(permanent?.power ?? card?.power ?? null);
   const toughness = $derived(permanent?.toughness ?? card?.toughness ?? null);
-  // A known card in hand is its deck entry; anything else may share its name.
-  const of = $derived(nameRequest(card, permanent));
-  const face = $derived(cardFace(permanent?.copy_of?.name ?? name, of));
+  const object = $derived(permanent ?? card);
+  const face = $derived(cardFace(cardRef(name, object, 'face')));
   // Type comes from the six sizes of DESIGN.md, each with its line height.
   // Battlefield names are 12 px at every size: a crowded row wraps them.
   const LINE: Record<number, number> = { 12: 16, 14: 20 };
@@ -173,19 +173,12 @@
     return `--bar: linear-gradient(90deg, ${stops.join(', ')}); ${ink}`;
   });
 
-  const url = $derived(artUrl(name, 'art', of));
-  let loaded = $state<string | null>(null);
-  $effect(() => {
-    const requested = url;
-    let active = true;
-    void loadArt(requested, name, of).then(ok => { if (active && ok) loaded = requested; });
-    return () => { active = false; };
-  });
-  const art = $derived(loaded === url ? url : null);
+  const art = $derived(cardArt(cardRef(name, object), name));
 
   const enchantingLabel = $derived(enchanting ? `enchanting ${enchanting}` : '');
   const facts = $derived([
     ...badges.map(badgeReading),
+    !permanent && card?.drawn_this_turn ? 'drawn this turn' : '',
     dealt ? `dealt ${dealt} since your last move` : '',
     enchantingLabel,
     paid ? `committed to this cost: ${paid}` : '',
@@ -265,8 +258,8 @@
       {/if}
     </span>
     <span class="art" aria-hidden="true" bind:clientHeight={artHeight}>
-      <span class="picture" style:background-image={art ? `url('${art}')` : undefined}>
-        {#if !art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
+      <span class="picture" style:background-image={$art ? `url('${$art}')` : undefined}>
+        {#if !$art}<span class="no-art">{face?.type_line ?? ''}</span>{/if}
       </span>
       <span class="corner">
         {#if showCost && face?.cost}<span class="cost"><Pips cost={face.cost} size={pip} /></span>{/if}
@@ -284,7 +277,7 @@
                         <title>Summoning sick</title>
                         <path d="M8 8c.9-1 2.4-.2 2.1 1.1-.4 1.9-3.2 2.2-4.5.5-1.9-2.4 0-5.9 3-6 3.6-.2 6.1 3.5 4.5 7.1-1.8 4-7.2 4.4-10 1"/>
                       </svg>
-                    {:else}{boardLabel}{/if}
+                    {:else}<ManaText text={boardLabel} size={11} />{/if}
                   </i>
                 {:else}
                   <i class="chip overflow" title={overflowTitle}>{boardLabel}</i>

@@ -402,11 +402,11 @@ fn trigger_mode_needs_as_many_legal_targets_as_its_clause_minimum() {
         program: Program::Modes(Modes {
             modes: vec![
                 vec![Effect::TargetClause {
-                    requirement: TargetRequirement {
+                    requirement: Box::new(TargetRequirement {
                         min: 2,
                         max: 2,
                         ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
-                    },
+                    }),
                     effects: Vec::new(),
                 }],
                 vec![Effect::gain_life(1)],
@@ -541,7 +541,9 @@ fn granted_targeted_trigger_spends_on_firing_even_if_it_does_not_resolve() {
         2,
     );
     let effects = vec![Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+        requirement: Box::new(TargetRequirement::one(
+            TargetSpec::creature_opponent_controls(),
+        )),
         effects: vec![Effect::OnNthResolutionThisTurn {
             n: 1,
             effect: Box::new(Effect::put_counters(
@@ -651,9 +653,9 @@ fn delayed_modal_trigger_places_and_projects_its_chosen_mode_and_target() {
                 vec![Effect::gain_life(1)],
                 vec![
                     Effect::TargetClause {
-                        requirement: TargetRequirement::one(
+                        requirement: Box::new(TargetRequirement::one(
                             TargetSpec::creature_opponent_controls(),
-                        ),
+                        )),
                         effects: vec![Effect::put_counters(
                             ObjectSelector::target(TargetSpec::creature_opponent_controls()),
                             CounterKind::PlusOnePlusOne,
@@ -910,10 +912,10 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
             condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
             intervening_if: None,
             program: vec![Effect::TargetClause {
-                requirement: TargetRequirement::up_to(1, spec.clone()),
+                requirement: Box::new(TargetRequirement::up_to(1, spec.clone())),
                 effects: vec![
                     Effect::If {
-                        condition: Condition::target_matches(CardPredicate::creature()),
+                        condition: Box::new(Condition::target_matches(CardPredicate::creature())),
                         then: vec![Effect::gain_life(4)],
                         otherwise: vec![],
                     },

@@ -9,8 +9,10 @@ use rand::{seq::SliceRandom, Rng};
 use crate::{
     agent::action::AgentError,
     flow::{
-        decision::Decision, game::Game, selection_sampling::HiddenCommitments,
-        statics::LibraryTopAccess,
+        decision::Decision,
+        game::Game,
+        selection_sampling::HiddenCommitments,
+        statics::{BoardFeature, LibraryTopAccess},
     },
     state::{
         card::CardDefId,
@@ -29,6 +31,7 @@ pub(crate) enum Announcement {
     Mana,
     Land,
     Foretell,
+    Suspend,
     TurnFaceUp,
 }
 
@@ -317,7 +320,7 @@ impl Game {
     /// Retain evidence after a complete rules instruction, before the next
     /// instruction can change the exposed cards or remove access.
     pub(crate) fn refresh_visible_cards(&mut self) {
-        let has_grant = self.may_have_visibility_statics();
+        let has_grant = self.may_have_board_feature(BoardFeature::Visibility);
         if has_grant {
             for owner in [PlayerId(0), PlayerId(1)] {
                 if !self
@@ -339,17 +342,21 @@ impl Game {
     /// Sampling refreshes the branch's library facts without recording a
     /// sampled hand as real evidence for its other seat.
     pub(crate) fn refresh_visible_library_tops(&mut self) {
-        self.reconcile_library_tops(self.may_have_visibility_statics());
+        self.reconcile_library_tops(self.may_have_board_feature(BoardFeature::Visibility));
     }
 
     fn reconcile_library_tops(&mut self, has_grant: bool) {
-        if self.state.library_top_announcement.is_some() {
+        if let Some(announcement) = &self.state.library_top_announcement {
             let tops = self.library_tops();
-            let announcement = self.state.library_top_announcement_mut().as_mut().unwrap();
-            for (seat, top) in tops.into_iter().enumerate() {
-                if announcement.tops[seat] != top {
-                    announcement.changed |= 1 << seat;
-                }
+            let changed = (0..tops.len())
+                .filter(|&seat| announcement.tops[seat] != tops[seat])
+                .fold(0, |changed, seat| changed | 1 << seat);
+            if changed & !announcement.changed != 0 {
+                self.state
+                    .library_top_announcement_mut()
+                    .as_mut()
+                    .unwrap()
+                    .changed |= changed;
             }
         }
         let access = if has_grant {

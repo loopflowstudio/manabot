@@ -4,6 +4,7 @@ use super::{
     AnswerLabel, AskTerm, EdgeKind, EventWord, NodeData, Program, Projection, SceneReadError,
     TextTerm, Word,
 };
+use crate::state::card::NameFilter;
 use crate::{
     agent::action::Action,
     cards::{
@@ -101,7 +102,9 @@ impl Projection<'_> {
             ValueChoice::Color(color) => (ValueChoiceKind::Color, program(color)?),
             ValueChoice::CreatureType(kind) => (ValueChoiceKind::CreatureType, program(kind)?),
             ValueChoice::CardName(name) => (
-                ValueChoiceKind::CardName,
+                ValueChoiceKind::CardName {
+                    filter: NameFilter::Any,
+                },
                 vec![name_word(name, &default_content_pack().name_candidates())],
             ),
             ValueChoice::Opponent(seat) => {
@@ -112,8 +115,18 @@ impl Projection<'_> {
             ValueChoice::Parity(parity) => (ValueChoiceKind::Parity, program(parity)?),
             ValueChoice::CardType(t) => (ValueChoiceKind::NoncreatureCardType, program(t)?),
             ValueChoice::BasicLandType(s) => (ValueChoiceKind::BasicLandType, program(s)?),
-            // Number is resolution-only; Objects links permanents in standing_edges.
-            ValueChoice::Number(_) | ValueChoice::Objects(_) => return Ok(()),
+            ValueChoice::AnchorWord(word) => {
+                (ValueChoiceKind::AnchorWord(Vec::new()), program(word)?)
+            }
+            ValueChoice::Number(number) => {
+                let kind = ValueChoiceKind::Number { min: 0, max: 0 };
+                let mut terms = program(&kind)?;
+                terms.extend(super::number(*number as i32));
+                self.nodes[node].programs.push(terms);
+                return Ok(());
+            }
+            // Objects link permanents in standing_edges.
+            ValueChoice::Objects(_) => return Ok(()),
         };
         let mut terms = program(&kind)?;
         terms.extend(value);
@@ -200,7 +213,7 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::Manifested => {}
+            EntryFace::Front | EntryFace::FaceDown => {}
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
@@ -397,7 +410,13 @@ impl Projection<'_> {
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
-            ProposedEvent::Destroy { .. } | ProposedEvent::Sacrifice { .. } => {
+            ProposedEvent::Destroy { target, cause, .. } => (
+                EventWord::Destroy,
+                program(cause)?,
+                Some(self.card(*target)?),
+                frame.source(),
+            ),
+            ProposedEvent::Sacrifice { .. } => {
                 return Err(SceneReadError::projection("unnormalized replacement event"));
             }
         };
@@ -513,7 +532,7 @@ impl Projection<'_> {
             let Action::ChooseMode { mode, player } = action else {
                 return Err(unsupported(action));
             };
-            let operand = match (kind, scope.option(*mode)) {
+            let operand = match (&kind, scope.option(*mode)) {
                 (ValueChoiceKind::Color, Some(NameOption::Name(row))) => {
                     program(&Color::COLORS[row])?
                 }
@@ -533,7 +552,7 @@ impl Projection<'_> {
                     return Ok((Program::new(), Some(opponent)));
                 }
                 (ValueChoiceKind::Number { min, .. }, Some(NameOption::Name(row))) => {
-                    number(i32::from(min) + row as i32)
+                    number(i32::from(*min) + row as i32)
                 }
                 (ValueChoiceKind::LifeToPay, Some(NameOption::Name(row))) => number(row as i32),
                 (ValueChoiceKind::NoncreatureCardType, Some(NameOption::Name(row))) => {
@@ -556,6 +575,9 @@ impl Projection<'_> {
                     Some(TextTerm::Group.word()),
                     [number(group.start as i32), number((group.end - 1) as i32)].concat(),
                 ),
+                (ValueChoiceKind::AnchorWord(words), Some(NameOption::Name(row))) => {
+                    program(&words[row])?
+                }
                 _ => return Err(unsupported(action)),
             };
             Ok((operand, None))

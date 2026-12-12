@@ -61,7 +61,7 @@
     "keywords": ["flying"],
     "statics": [
       "CantBeCountered",
-      {"static": "PlayerHas", "modification": "ProtectionFromOpponents"}
+      {"static": "PlayerHas", "modification": {"GrantStatic": {"Protection": "Opponents"}}}
     ],
     "text_box": "This spell can't be countered.\nFlying\nYou have protection from each of your opponents. (You can't be dealt damage, enchanted, or targeted by anything controlled by your opponents.)"
   },
@@ -1348,7 +1348,7 @@
                   "right": 1
                 }
               },
-              "free": true
+              "cost": "WithoutPayingManaCost"
             }
           ]
         }
@@ -2173,7 +2173,7 @@
                 "effect": "MayCast",
                 "from": {"ExiledWithSource": {}},
                 "any_number": true,
-                "free": true,
+                "cost": "WithoutPayingManaCost",
                 "play_lands": true
               }
             ]
@@ -3248,44 +3248,41 @@
         "effects": [
           {"effect": "MillCards", "count": 2},
           {
-            "effect": "ChooseOne",
-            "options": [
-              [
-                {"effect": "Sacrifice", "what": "This"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [
-                    {
-                      "effect": "WhenYouDo",
-                      "program": [
-                        {
-                          "effect": "TargetClause",
-                          "requirement": {
-                            "spec": {
-                              "zones": ["Graveyard"],
-                              "whose": {"owned_by": "You"},
-                              "card_types_any": [
-                                "Artifact",
-                                "Battle",
-                                "Creature",
-                                "Enchantment",
-                                "Land",
-                                "Planeswalker"
-                              ]
-                            },
-                            "min": 1,
-                            "max": 1,
-                            "another": true
+            "effect": "May",
+            "effects": [
+              {"effect": "Sacrifice", "what": "This"},
+              {
+                "effect": "If",
+                "condition": "Moved",
+                "then": [
+                  {
+                    "effect": "WhenYouDo",
+                    "program": [
+                      {
+                        "effect": "TargetClause",
+                        "requirement": {
+                          "spec": {
+                            "zones": ["Graveyard"],
+                            "whose": {"owned_by": "You"},
+                            "card_types_any": [
+                              "Artifact",
+                              "Battle",
+                              "Creature",
+                              "Enchantment",
+                              "Land",
+                              "Planeswalker"
+                            ]
                           },
-                          "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ],
-              []
+                          "min": 1,
+                          "max": 1,
+                          "another": true
+                        },
+                        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+                      }
+                    ]
+                  }
+                ]
+              }
             ]
           }
         ]
@@ -3479,7 +3476,7 @@
             "to": "Battlefield",
             "transformed": true,
             "under": "Owner",
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -3622,7 +3619,7 @@
             "effect": "Move",
             "what": "Targets",
             "to": "Battlefield",
-            "with_counter": {"kind": "plus_one_plus_one", "count": 2}
+            "with_counters": [{"kind": "plus_one_plus_one", "count": 2}]
           }
         ]
       }
@@ -4585,12 +4582,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]
@@ -5744,12 +5737,8 @@
               "from": {"Zone": "Hand"},
               "max": 2,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
               ]
             }
           ]
@@ -7495,6 +7484,7 @@
           {"cost": "Object", "what": "This", "how": "Tapped"},
           {"cost": "Object", "what": "This", "how": "Exiled"}
         ],
+        "modal": true,
         "mana_cost": "{1}{W}",
         "effects": [
           {
@@ -7516,6 +7506,7 @@
           {"cost": "Object", "what": "This", "how": "Tapped"},
           {"cost": "Object", "what": "This", "how": "Exiled"}
         ],
+        "modal": true,
         "mana_cost": "{1}{W}",
         "effects": [
           {
@@ -8121,7 +8112,7 @@
             "what": "This",
             "to": "Battlefield",
             "tapped": true,
-            "with_counter": {"kind": "finality"}
+            "with_counters": [{"kind": "finality"}]
           }
         ]
       }
@@ -8527,22 +8518,19 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {"effect": "DrawCards", "count": 1},
-                  {
-                    "effect": "If",
-                    "condition": {
-                      "if": "Compare",
-                      "left": "CardsDrawnThisWay",
-                      "op": "Ge",
-                      "right": 1
-                    },
-                    "then": [{"effect": "Discard"}]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": "CardsDrawnThisWay",
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [{"effect": "Discard"}]
+                }
               ]
             }
           ]
@@ -8658,12 +8646,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": 1}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": 1}
               ]
             }
           ]
@@ -8689,7 +8673,7 @@
                 "effect": "Move",
                 "what": "Targets",
                 "to": "Battlefield",
-                "with_counter": {"kind": "finality"}
+                "with_counters": [{"kind": "finality"}]
               },
               {
                 "effect": "ApplyContinuous",
@@ -9020,24 +9004,21 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "SelectCards",
-                    "from": {"Zone": "Library"},
-                    "predicate": {
-                      "any_of": [{"subtype": "Bird"}, {"supertype": "basic", "card_type": "Land"}]
-                    },
-                    "max": 1,
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      "ShuffleLibrary"
-                    ],
-                    "if_declined": ["ShuffleLibrary"]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {
+                    "any_of": [{"subtype": "Bird"}, {"supertype": "basic", "card_type": "Land"}]
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
               ]
             }
           ]
@@ -9188,7 +9169,7 @@
                 {
                   "effect": "MayCast",
                   "from": {"Objects": "Target"},
-                  "free": true,
+                  "cost": "WithoutPayingManaCost",
                   "leave_stack": "ExileInsteadOfGraveyard"
                 }
               ]
@@ -11262,12 +11243,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
               ]
             }
           ]
@@ -11282,12 +11259,8 @@
               "from": {"Zone": "Hand"},
               "max": 1,
               "effects": [
-                {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-                {
-                  "effect": "If",
-                  "condition": "Moved",
-                  "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-                }
+                {"effect": "DiscardCards", "what": "Selected"},
+                {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
               ]
             }
           ]
@@ -12358,7 +12331,7 @@
             },
             "to": "Battlefield",
             "tapped": true,
-            "with_counter": {"kind": "plus_one_plus_one", "count": 2}
+            "with_counters": [{"kind": "plus_one_plus_one", "count": 2}]
           }
         ]
       }
@@ -12665,7 +12638,7 @@
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "mana_cost": "{2}",
         "effects": [
-          "FlipCoin",
+          {"effect": "FlipCoins", "count": 1},
           {
             "effect": "If",
             "condition": "WonFlip",
@@ -14951,7 +14924,7 @@
             {
               "effect": "If",
               "condition": {"FirstOfTurn": "EndStep"},
-              "then": ["AdditionalEndStep"]
+              "then": [{"effect": "AdditionalStep", "step": "End"}]
             }
           ]
         }
@@ -14989,7 +14962,7 @@
                   "effect": "Move",
                   "what": "Targets",
                   "to": "Battlefield",
-                  "with_counter": {"kind": "finality"}
+                  "with_counters": [{"kind": "finality"}]
                 }
               ]
             }

@@ -8,8 +8,8 @@ use crate::support::{
     game::{
         self, clear_summoning_sickness, controlled_permanents_named, five_color_setup,
         five_color_unfunded_setup, force_lands, force_new_card_in_hand, inject_ability, move_card,
-        move_from_library, pin_top, plant_in_graveyard, player_effect, response_priority_setup,
-        set_counters, until_end_of_turn, Scenario,
+        move_from_library, pin_top, plant_in_graveyard, player_effect, protection,
+        response_priority_setup, set_counters, until_end_of_turn, Scenario,
     },
     inspect::{
         self, can_activate, can_activate_card, card_of, counters, counters_of, current_object,
@@ -24,6 +24,8 @@ use crate::support::{
 };
 use managym::state::ability::DamageKind;
 use managym::state::ability::Program;
+use managym::state::card::SourceQuality;
+use managym::state::card::TextSwap;
 use managym::state::card::{DamageRecipient, DamageSource, DamageTransform};
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -1039,7 +1041,7 @@ fn voltaic_visionary_transforms_when_its_exiled_modal_creature_is_cast() {
     )));
     cast_card(&mut s, mimic);
     assert_eq!(top_spell(&s).profile, SpellProfile::Front);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     resolve_top(&mut s);
     assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
     assert_eq!(stack_len(&s), 1, "Glasspool Mimic is still on the stack");
@@ -1750,9 +1752,11 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
     s.game_mut().state[villager]
         .replacement_effects
         .push(ReplacementEffect::EntersAsCopy {
+            tapped: false,
             on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
+            copied_counters: false,
             then: Vec::new(),
         });
     while s.action_space().kind == ActionSpaceKind::Modal {
@@ -1997,11 +2001,13 @@ fn a_bite_names_only_the_creature_it_damaged_this_way() {
         ogre,
         vec![
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature_you_control()),
+                requirement: Box::new(TargetRequirement::one(TargetSpec::creature_you_control())),
                 effects: vec![],
             },
             Effect::TargetClause {
-                requirement: TargetRequirement::one(TargetSpec::creature_opponent_controls()),
+                requirement: Box::new(TargetRequirement::one(
+                    TargetSpec::creature_opponent_controls(),
+                )),
                 effects: vec![],
             },
             Effect::deal_damage(
@@ -3759,8 +3765,8 @@ fn olivia_returns_a_creature_tapped_and_attacking_that_leaves_with_the_last_lege
     let lki = waiting.source_lki.as_ref().unwrap();
     assert_eq!(lki.object, ogre_now);
     assert_eq!(lki.granted_abilities.as_ref(), std::slice::from_ref(grant));
-    assert_eq!(waiting.acquired, grant.acquired);
-    assert_eq!(waiting.ability_index, grant.ability_index);
+    assert_eq!(waiting.acquired, grant.acquired.map(|grant| grant.key));
+    assert_eq!(waiting.ability_index, grant.slot);
     assert_eq!(waiting.program, grant.program);
     assert_eq!(waiting.inline.as_ref().unwrap().body, rule.shown(None));
 
@@ -3963,7 +3969,7 @@ fn olivias_distinct_grants_survive_a_choice_restore_and_ability_loss() {
     let [grant] = view.triggered_abilities.as_slice() else {
         panic!("one grant from Olivia")
     };
-    let acquired = grant.acquired;
+    let acquired = grant.acquired.map(|grant| grant.key);
     let ability = grant.ability.clone();
     let spell = game::move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![
@@ -4123,7 +4129,7 @@ fn returning_attacking_outside_combat_just_enters() {
             ),
             intervening_if: None,
             program: vec![Effect::TargetClause {
-                requirement: TargetRequirement::one(spec.clone()),
+                requirement: Box::new(TargetRequirement::one(spec.clone())),
                 effects: vec![Effect::Move {
                     unrevealed: false,
                     face_down: false,
@@ -4134,9 +4140,10 @@ fn returning_attacking_outside_combat_just_enters() {
                     transformed: false,
                     attacking: true,
                     under: None,
-                    with_counter: None,
+                    with_counters: Vec::new(),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    optional: false,
                     attacking_player: None,
                     attach_to: None,
                 }],
@@ -4235,7 +4242,7 @@ fn reveal_one_of_two_looked_at(nested: bool) -> (Scenario, ObjectId) {
         random: false,
         may: false,
         from,
-        predicate: CardPredicate::default(),
+        predicate: Box::new(CardPredicate::default()),
         max_total_mana_value: None,
         exact_mana_value: None,
         slots: Vec::new(),
@@ -5392,14 +5399,14 @@ fn blood_from_a_targeted_spell_requires_at_least_one_legal_target() {
         .effects_mut()
         .unwrap();
     effects[0] = Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::permanent(
+        requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
             CardPredicate::creature_or_planeswalker(),
-        )),
+        ))),
         effects: vec![Effect::destroy(ObjectSelector::ClauseTarget(0))],
     };
     effects.push(Effect::TargetClause {
-        requirement: TargetRequirement::one(TargetSpec::permanent(CardPredicate::card_type(
-            CardType::Artifact,
+        requirement: Box::new(TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::card_type(CardType::Artifact),
         ))),
         effects: vec![Effect::tap(ObjectSelector::ClauseTarget(1))],
     });
@@ -7050,6 +7057,31 @@ fn mirrorhall_mimic_copies_as_a_spirit_then_disturbs_into_ghastly_mimicry() {
     assert!(!s.game().characteristics(ogre).has_subtype("Spirit"));
 }
 
+/// CR 608.2h, 707.2: Ghastly Mimicry's trigger still copies its host after
+/// that creature has left.
+#[test]
+fn mirrorhall_mimicry_copies_a_departed_host() {
+    let mut s = five_color_setup(&["Mirrorhall Mimic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let mimic = plant_in_graveyard(&mut s, 0, "Mirrorhall Mimic");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    play::cast_profile(&mut s, mimic, SpellProfile::BackFace);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().state.stack_objects.is_empty(), "trigger waiting");
+    let card = card_of(&s, ogre);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(ogres.len(), 1);
+    assert!(s.game().characteristics(ogres[0]).has_subtype("Spirit"));
+}
+
 #[test]
 fn mirrorhall_mimic_copies_a_token_then_another_mimics_copy() {
     let mut s = five_color_setup(&[
@@ -7435,7 +7467,7 @@ fn sinners_judgment_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7532,7 +7564,7 @@ fn curse_of_hospitality_falls_off_a_player_with_protection_from_everything() {
     player_effect(
         &mut s,
         1,
-        Modification::ProtectionFromEverything,
+        protection(SourceQuality::Everything),
         EffectDuration::EndOfTurn,
     );
     s.advance_to_active_step(0, StepKind::BeginningOfCombat);
@@ -7649,7 +7681,7 @@ fn radiant_restraints_returned_without_an_attachment_chooses_a_player() {
             player_effect(
                 &mut s,
                 0,
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             );
         }
@@ -10628,7 +10660,7 @@ fn reckless_impulse_exile_respects_costs_and_normal_timing() {
     assert!(!castable(&mut s, divination), "still costs {{2}}{{U}}");
     s.set_player_mana_pool(0, "2U");
     cast_card(&mut s, divination);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.mana().len(), 3);
     settle(&mut s);
     play_exiled_land(&mut s, land);
@@ -10664,7 +10696,7 @@ fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
     s.set_player_mana_pool(0, "4RW");
     assert_eq!(
         cast_profiles(&mut s, flare),
-        [SpellProfile::Front, SpellProfile::Cleaved]
+        [SpellProfile::Front, SpellProfile::Swapped(TextSwap::Cleave)]
     );
     let labels = inspect::offer_labels(&s);
     assert!(
@@ -10672,7 +10704,7 @@ fn lantern_flare_cleave_announces_x_keeps_mana_value_and_casts_from_exile() {
             == "Cast Lantern Flare for its cleave cost {X}{W}{R} using Reckless Impulse"),
         "{labels:?}"
     );
-    play::cast_profile(&mut s, flare, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, flare, SpellProfile::Swapped(TextSwap::Cleave));
     choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::Permanent(angel)));
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
@@ -10698,10 +10730,10 @@ fn wash_away_counters_a_hand_cast_spell_only_when_cleaved() {
     s.set_player_mana_pool(0, "1UU");
     assert_eq!(
         cast_profiles(&mut s, wash),
-        [SpellProfile::Cleaved],
+        [SpellProfile::Swapped(TextSwap::Cleave)],
         "no spell on the stack was cast from somewhere other than its owner's hand"
     );
-    play::cast_profile(&mut s, wash, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, wash, SpellProfile::Swapped(TextSwap::Cleave));
     assert_eq!(offered_targets(&s), [Target::StackSpell(ogre)]);
     s.step_action(0);
     resolve_top_and_settle(&mut s);
@@ -10763,7 +10795,7 @@ fn a_free_cast_is_never_cleaved() {
     let omni = card_of(&s, omni);
     let idea = force_new_card_in_hand(&mut s, 0, "Inspired Idea");
     s.set_player_mana_pool(0, "4UU");
-    assert!(cast_profiles(&mut s, idea).contains(&SpellProfile::Cleaved));
+    assert!(cast_profiles(&mut s, idea).contains(&SpellProfile::Swapped(TextSwap::Cleave)));
     let free: Vec<_> = s
         .action_space()
         .actions
@@ -10809,10 +10841,10 @@ fn cleave_is_available_with_normal_cost_and_exile_on_departure() {
         [
             SpellProfile::Front,
             SpellProfile::Front,
-            SpellProfile::Cleaved
+            SpellProfile::Swapped(TextSwap::Cleave)
         ],
     );
-    play::cast_profile(&mut s, idea, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, idea, SpellProfile::Swapped(TextSwap::Cleave));
     resolve_top_and_settle(&mut s);
     assert_eq!(zone_of(&s, idea), Some(ZoneType::Exile));
 }
@@ -10871,10 +10903,10 @@ fn cleave_removes_each_bracketed_targeting_restriction() {
         s.set_player_mana_pool(0, &format!("{mana}{cleave_mana}"));
         assert_eq!(
             cast_profiles(&mut s, spell),
-            [SpellProfile::Cleaved],
+            [SpellProfile::Swapped(TextSwap::Cleave)],
             "{card}"
         );
-        play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+        play::cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Cleave));
         assert!(
             offered_targets(&s).contains(&Target::Permanent(ogre)),
             "{card}"
@@ -10902,7 +10934,7 @@ fn cleave_removes_each_bracketed_targeting_restriction() {
 fn path_of_peril_destroys_small_creatures_unless_cleaved() {
     for (profile, mana, survivors) in [
         (SpellProfile::Front, "1BB", 1),
-        (SpellProfile::Cleaved, "4WB", 0),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4WB", 0),
     ] {
         let mut s = five_color_setup(&["Path of Peril", "Llanowar Elves", "Gray Ogre"]);
         s.force_permanent_on_battlefield(1, "Llanowar Elves");
@@ -10926,7 +10958,7 @@ fn path_of_peril_destroys_small_creatures_unless_cleaved() {
 fn winged_portent_counts_fliers_unless_cleaved() {
     for (profile, mana, drawn) in [
         (SpellProfile::Front, "1UU", 1),
-        (SpellProfile::Cleaved, "4GU", 2),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4GU", 2),
     ] {
         let mut s = five_color_setup(&["Winged Portent", "Serra Angel", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, "Serra Angel");
@@ -10946,7 +10978,7 @@ fn winged_portent_counts_fliers_unless_cleaved() {
 fn dread_fugue_takes_any_nonland_card_only_when_cleaved() {
     for (profile, mana, choices) in [
         (SpellProfile::Front, "B", 1),
-        (SpellProfile::Cleaved, "2B", 2),
+        (SpellProfile::Swapped(TextSwap::Cleave), "2B", 2),
     ] {
         let mut s = five_color_setup(&["Dread Fugue", "Serra Angel", "Llanowar Elves"]);
         game::clear_hand(&mut s, 1);
@@ -10971,7 +11003,7 @@ fn dread_fugue_takes_any_nonland_card_only_when_cleaved() {
 fn dig_up_finds_any_card_only_when_cleaved() {
     for (profile, mana, any) in [
         (SpellProfile::Front, "G", false),
-        (SpellProfile::Cleaved, "1BBG", true),
+        (SpellProfile::Swapped(TextSwap::Cleave), "1BBG", true),
     ] {
         let mut s = five_color_setup(&["Dig Up", "Gray Ogre"]);
         let dig = force_new_card_in_hand(&mut s, 0, "Dig Up");
@@ -11171,7 +11203,7 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
         assert_eq!(casts(&s, top), [(allowed, None)]);
         cast_card(&mut s, top);
         assert_eq!(top_spell(&s).profile, allowed);
-        assert_eq!(top_spell(&s).cast_from, ZoneType::Library);
+        assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Library));
         settle(&mut s);
         assert_eq!(zone_of(&s, top), Some(destination));
         if allowed == SpellProfile::Adventure {
@@ -11541,7 +11573,7 @@ fn advance_to_next_turn_step(s: &mut Scenario, step: StepKind) {
 fn alchemists_gambit_extra_turn_prevents_no_damage_and_loses_unless_cleaved() {
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let mut s = five_color_setup(&[
             "Alchemist's Gambit",
@@ -11595,7 +11627,7 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
     let mut s = five_color_setup(&["Alchemist's Gambit"]);
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let gambit = force_new_card_in_hand(&mut s, 0, "Alchemist's Gambit");
         s.set_player_mana_pool(0, mana);
@@ -11622,7 +11654,7 @@ fn alchemists_gambit_end_step_loss_belongs_to_its_own_extra_turn() {
 fn alchemists_gambit_end_step_loss_expires_if_its_end_step_is_skipped() {
     for (profile, mana) in [
         (SpellProfile::Front, "1RR"),
-        (SpellProfile::Cleaved, "4UUR"),
+        (SpellProfile::Swapped(TextSwap::Cleave), "4UUR"),
     ] {
         let mut s = five_color_setup(&["Alchemist's Gambit", "Sundial of the Infinite"]);
         let sundial = s.force_permanent_on_battlefield(0, "Sundial of the Infinite");
@@ -11684,7 +11716,7 @@ fn alchemists_gambit_goes_to_graveyard_if_countered() {
 fn inspired_idea_lowers_maximum_hand_size_unless_cleaved() {
     for (profile, mana, maximum) in [
         (SpellProfile::Front, "2U", 1),
-        (SpellProfile::Cleaved, "3UU", 7),
+        (SpellProfile::Swapped(TextSwap::Cleave), "3UU", 7),
     ] {
         let mut s = five_color_setup(&["Inspired Idea", "Gray Ogre"]);
         for _ in 0..2 {
@@ -12210,7 +12242,7 @@ fn chandra_untargeted_first_ability_can_be_responded_to() {
     activate(&mut s, chandra, 0);
     choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     assert_eq!(stack_len(&s), 1);
-    assert_eq!(inspect::top_activation(&s).targets.len(), 0);
+    assert_eq!(inspect::top_activation(&s).answers.chosen.len(), 0);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 
     s.pass_priority();
@@ -12259,7 +12291,7 @@ fn chandra_middle_checks_the_exiled_card_and_keeps_normal_casting_rules() {
             cast_card(&mut s, dragon);
             assert!(s.choose_target(Target::StackSpell(consider)));
             assert_eq!(top_spell(&s).profile, SpellProfile::Omen);
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
             assert_eq!(top_spell(&s).spent.mana().len(), 2);
             let hand_size = hand(&s, 0).len();
             settle(&mut s);
@@ -12566,7 +12598,7 @@ fn thalia_taxes_cleave_and_manaform_hellkite_counts_the_tax() {
         "{{5}}{{W}} plus {{1}}"
     );
     s.set_player_mana_pool(0, "6W");
-    play::cast_profile(&mut s, spell, SpellProfile::Cleaved);
+    play::cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Cleave));
     assert!(s.choose_target(Target::Permanent(ogre)));
     spend_colorless(&mut s);
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
@@ -13298,7 +13330,7 @@ fn boarded_window_exiles_after_four_damage_not_life_loss() {
             Case::Prevented => player_effect(
                 &mut s,
                 1,
-                Modification::ProtectionFromEverything,
+                protection(SourceQuality::Everything),
                 EffectDuration::EndOfTurn,
             ),
             Case::LifeLossOnly => {
@@ -14695,4 +14727,58 @@ fn undying_malice_returns_the_owners_card_tapped_with_a_counter_once() {
     move_card(&mut s, card, ZoneType::Graveyard);
     stack_departures(&mut s);
     assert!(s.game().state.stack_objects.is_empty());
+}
+
+/// CR 701.17b: "you may mill two" isn't offered with fewer than two cards.
+#[test]
+fn crawling_infestation_offers_no_mill_from_a_short_library() {
+    use managym::experience::{PlayerId as Seat, PresentationKind};
+
+    for library in [0, 1, 2] {
+        let mut s = five_color_setup(&["Crawling Infestation"]);
+        s.force_permanent_on_battlefield(0, "Crawling Infestation");
+        s.advance_to_active_step(1, StepKind::Main);
+        game::shorten_library(&mut s, 0, library);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().enable_presentation();
+        resolve_top(&mut s);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let facts = s.game().presentation_facts(viewer);
+            let skipped: Vec<_> = facts
+                .iter()
+                .filter(|fact| {
+                    fact.lines
+                        .iter()
+                        .any(|line| matches!(line.kind, PresentationKind::MillSkipped { .. }))
+                })
+                .collect();
+            assert_eq!(skipped.len(), usize::from(library < 2));
+            if let [fact] = skipped.as_slice() {
+                assert_eq!(fact.rule, None);
+                assert!(matches!(
+                    fact.lines[0].kind,
+                    PresentationKind::MillSkipped {
+                        player: Seat(0),
+                        count: 2
+                    }
+                ));
+                assert!(facts.iter().any(|parent| {
+                    Some(parent.id) == fact.cause
+                        && parent.lines.iter().any(|line| {
+                            matches!(line.kind, PresentationKind::AbilityResolved { .. })
+                        })
+                }));
+            }
+        }
+        if library < 2 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.zone_size(0, ZoneType::Library), library);
+            assert!(s.battlefield_permanents_named(0, "Insect").is_empty());
+            continue;
+        }
+        choose_mode(&mut s, 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
 }

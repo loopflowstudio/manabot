@@ -88,6 +88,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
         "foretold",
         "flashback",
         "follows_source_controller",
+        "harmonize",
         "on_adventure",
         "prepared",
         "face_down",
@@ -142,6 +143,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
         announced_x = card.x
         if card.face_down:
             details["face_down"] = True
+        if card.drawn_this_turn:
+            details["drawn_this_turn"] = True
         permissions = [
             _serialize_cast_permission(grant) for grant in card.cast_permissions
         ]
@@ -154,6 +157,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["counters"] = {kind: int(n) for kind, n in card.counters.items()}
         if card.chosen_creature_type:
             details["chosen_creature_type"] = card.chosen_creature_type
+        if card.colors:
+            details["colors"] = list(card.colors)
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
     if announced_x is not None:
@@ -306,6 +311,8 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "cards_left_graveyard": history.cards_left_graveyard,
         "cards_put_into_exile": history.cards_put_into_exile,
         "tokens_created": history.tokens_created,
+        "dilemmas_faced": history.dilemmas_faced,
+        "permanents_returned_to_hand": history.permanents_returned_to_hand,
         "plus_one_counters_put_on_creatures": history.plus_one_counters_put_on_creatures,
         "counters_put_on_creatures": history.counters_put_on_creatures,
         "searched_library": history.searched_library,
@@ -347,6 +354,26 @@ def _effects(effects: list[managym.ContinuousEffect]) -> list[dict[str, Any]]:
         }
         out.append({key: value for key, value in values.items() if value is not None})
     return out
+
+
+def _attach_card_effects(data: dict[str, Any], obs: managym.Observation) -> None:
+    """Show public effects that follow a card outside the battlefield, such as
+    suspend granted to an exiled spell, on that card's own view."""
+    by_card: dict[int, list[tuple[int, managym.ContinuousEffect]]] = {}
+    for shared in obs.shared_effects or []:
+        for member in shared.members:
+            if member.target.object_id is not None:
+                by_card.setdefault(int(member.target.object_id), []).append(
+                    (int(member.order), shared.effect)
+                )
+    if not by_card:
+        return
+    for side in ("agent", "opponent"):
+        for zone in ("graveyard", "exile", "command"):
+            for card in data[side].get(zone, []):
+                if ordered := by_card.get(card["id"]):
+                    ordered.sort(key=lambda item: item[0])
+                    card["effects"] = _effects([effect for _, effect in ordered])
 
 
 def object_records(
@@ -500,8 +527,23 @@ def _serialize_player(
         ),
         **({"extra_turns": player.extra_turns} if player.extra_turns else {}),
         **(
+            {"extra_turns_begun": player.extra_turns_begun}
+            if player.extra_turns_begun
+            else {}
+        ),
+        **(
+            {"cast_in_earlier_turn": True}
+            if player.cast_in_earlier_turn
+            else {}
+        ),
+        **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
+            else {}
+        ),
+        **(
+            {"additional_upkeep_steps": player.additional_upkeep_steps}
+            if player.additional_upkeep_steps
             else {}
         ),
         **(
@@ -595,6 +637,7 @@ def serialize_observation(
     ]
     if inspected:
         data["agent"].setdefault("inspected", []).extend(inspected)
+    _attach_card_effects(data, obs)
     # Native projection supplies the viewer’s own copies and any public choices.
     data["agent"]["sideboard"] = [
         {
@@ -628,29 +671,58 @@ def _definitions_known_to_viewer(observation: managym.Observation) -> set[int]:
 def decision_surface_view(env: managym.Env, viewer: int) -> dict[str, Any]:
     """Current viewer projection for play and recorded decisions.
 
-    The native fixed-viewer observation owns inspection visibility; the native
-    continuation owns explanatory context. Default historical serialization is
-    deliberately separate and unchanged.
+    The native decision view owns inspection visibility and explanatory
+    context. Its board carries no continuation frames or history. Default
+    historical serialization is deliberately separate and unchanged.
     """
-    observation = env.observation_for_player(viewer)
+    observation = env._decision_board(viewer)
     data = serialize_observation(observation, include_details=True)
     details = json.loads(env.permanent_details_json(viewer))
-    for side in ("agent", "opponent"):
-        for permanent in data[side]["battlefield"]:
+    definitions = env.content_pack_manifest()["definitions"]
+    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
+    for side, permanents in (
+        ("agent", observation.agent_permanents),
+        ("opponent", observation.opponent_permanents),
+    ):
+        for permanent, observed in zip(
+            data[side]["battlefield"], permanents, strict=True
+        ):
             permanent.update(details[str(permanent["id"])])
+            if not observed.face_down and (key := keys.get(observed.registry_key)):
+                permanent["definition_key"] = key
     data["player_controls"] = json.loads(env.player_controls_json())
     data["schedule"] = json.loads(env.public_schedule_json())
     context = json.loads(env.decision_context_json(viewer))
     if context is not None:
         data["decision_context"] = context
-    names = definition_names(env)
+    names = {row["card_def_id"]: row["registry_name"] for row in definitions}
     data["stack_objects"] = stack_entries(env, observation, names)
     visible = _definitions_known_to_viewer(observation)
     visible.update(observation.opponent.main_counts or {})
     visible.update(observation.opponent.sideboard_counts or {})
     data["definition_names"] = {str(key): names[key] for key in visible if key in names}
     redact_observation(data)
+    for side in ("agent", "opponent"):
+        for zone in ("hand", "graveyard", "exile", "command", "stack", "inspected"):
+            _attach_card_definition_keys(data[side].get(zone, []), keys)
     return LegacyHeroObservation.model_validate(data).model_dump(mode="json")
+
+
+def _attach_card_definition_keys(
+    cards: list[dict[str, Any]], keys: dict[int, str]
+) -> list[dict[str, Any]]:
+    for card in cards:
+        if not card.get("face_down") and (key := keys.get(card["registry_key"])):
+            card["definition_key"] = key
+    return cards
+
+
+def seat_hand_view(env: managym.Env, seat: int) -> list[dict[str, Any]]:
+    """`seat`'s face-up hand rows with catalog `definition_key` attached."""
+    definitions = env.content_pack_manifest()["definitions"]
+    keys = {row["card_def_id"]: row["key"] for row in definitions if row["key"]}
+    hand = serialize_observation(env.observation_for_player(seat))["agent"]["hand"]
+    return _attach_card_definition_keys(hand, keys)
 
 
 def stack_entries(
@@ -697,19 +769,27 @@ def stack_entries(
             if entry.sneak_defender is not None
             else None,
             "from_prepared": entry.from_prepared,
-            "flashback": entry.flashback,
+            "flashback": entry.flashback and entry.cast_with != "BeamMeUp",
+            "cast_with": entry.cast_with,
             "chosen_creature_type": entry.chosen_creature_type,
+            "colors": list(entry.colors) if entry.colors else None,
         }
         for entry in entries
     ]
 
 
-def label_target_offers(
+def label_offers_in_context(
     offers: list[dict[str, Any]], context: dict[str, Any] | None
 ) -> None:
-    """Name exact stack choices and inherited targets from native offer subjects."""
+    """Name exact stack choices and inherited targets from native offer subjects,
+    and keep a miracle reveal from reading as a payment (CR 702.94a)."""
     assignment = context.get("retarget") if context is not None else None
+    miracle = context is not None and context.get("stage") == "miracle"
     for offer in offers:
+        # The reveal is a zero-mana PAY_COST. A "pay" verb would make it the
+        # offer a client submits by default, showing the card unasked.
+        if miracle and offer["action_type"] == "PAY_COST":
+            offer["verb"] = "choose"
         keep = (
             offer["action_type"] == "DECLINE_CHOICE"
             and assignment is not None

@@ -1207,12 +1207,40 @@
             "null"
           ]
         },
+        "colors": {
+          "description": "Effective colors when a global effect adds one (CR 613.1e).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
+        },
         "counters": {
           "description": "Counters on the card off the battlefield (\"with a stash counter on it\").",
           "type": "object",
           "additionalProperties": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "definition_key": {
+          "description": "Stable catalog key for the visible printed face.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "drawn_this_turn": {
+          "description": "A recorded draw visible to this hand card's viewer.",
+          "type": "boolean"
+        },
+        "effects": {
+          "description": "Public continuous effects on the card off the battlefield (CR 611.2c), such as\nthe haste a suspended creature will have.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContinuousEffectView"
           }
         },
         "face_down": {
@@ -1338,6 +1366,9 @@
           "type": "boolean"
         },
         "foretold": {
+          "type": "boolean"
+        },
+        "harmonize": {
           "type": "boolean"
         },
         "lands_enter_tapped": {
@@ -1696,6 +1727,13 @@
           "description": "It was dealt damage this turn.",
           "type": "boolean"
         },
+        "definition_key": {
+          "description": "Stable catalog key for the visible printed face.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "designations": {
           "description": "Designations held (CR 701.60, 701.64, 723.3), by lowercase name.",
           "type": "array",
@@ -1835,6 +1873,13 @@
             "type": "string"
           }
         },
+        "remaining_activated_abilities": {
+          "description": "Activated abilities still had after losing abilities (CR 613.1f);\nabsent while the printed ones apply or nothing survives.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeywordAbilityView"
+          }
+        },
         "restrictions": {
           "type": "array",
           "items": {
@@ -1914,11 +1959,21 @@
           "format": "uint32",
           "minimum": 0
         },
+        "additional_upkeep_steps": {
+          "description": "Additional upkeep steps still to come this turn.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "battlefield": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/LegacyPermanentView"
           }
+        },
+        "cast_in_earlier_turn": {
+          "description": "Whether this player has cast a spell in an earlier turn of the game.",
+          "type": "boolean"
         },
         "combat_damage_sources": {
           "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
@@ -1981,6 +2036,12 @@
         },
         "extra_turns": {
           "description": "Extra turns this player will take after this one.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "extra_turns_begun": {
+          "description": "Extra turns this player has begun this game.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2437,7 +2498,9 @@
         "cant_attack",
         "cant_become_untapped",
         "min_blockers",
-        "cant_have_counters_put_on_it"
+        "cant_have_counters_put_on_it",
+        "cant_be_sacrificed",
+        "cant_be_beamed_up"
       ]
     },
     "PlayerControlView": {
@@ -2542,6 +2605,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "dilemmas_faced": {
+          "description": "Dilemmas this player faced (CR 700.17).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "end_steps": {
           "description": "End steps begun during this player's turn (CR 500.8, 513.1).",
           "type": "integer",
@@ -2615,6 +2684,12 @@
           "minimum": 0
         },
         "permanents_left": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "permanents_returned_to_hand": {
+          "description": "Permanents put into this player's hand from the battlefield (CR 400.3).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3061,6 +3136,33 @@
           "required": [
             "kind",
             "player"
+          ]
+        },
+        {
+          "description": "An optional mill skipped because the library was too short (CR 701.17b).",
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "mill_skipped"
+            },
+            "player": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "player",
+            "count"
           ]
         },
         {
@@ -3567,6 +3669,7 @@
         "zero_defense",
         "legend_rule",
         "unattached_aura",
+        "role_rule",
         "zero_life",
         "empty_library",
         "poison",
@@ -3892,7 +3995,13 @@
           }
         },
         "additional_end_steps": {
-          "description": "Additional end steps to follow the current one (CR 500.8).",
+          "description": "Additional end steps to follow the current one (CR 500.9).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "additional_upkeep_steps": {
+          "description": "Additional upkeep steps to follow the current one (CR 500.9).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -3979,6 +4088,13 @@
           "format": "uint32",
           "minimum": 0
         },
+        "cast_with": {
+          "description": "The keyword whose alternative cost paid for the spell, such as `Harmonize`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "chosen_creature_type": {
           "description": "The creature type chosen as the spell was cast.",
           "type": [
@@ -3993,6 +4109,16 @@
           ],
           "format": "uint32",
           "minimum": 0
+        },
+        "colors": {
+          "description": "Effective colors when a global effect adds one (CR 613.1e).",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          }
         },
         "combat_damage_to_players": {
           "type": "array",

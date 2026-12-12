@@ -1,7 +1,7 @@
 // damage.rs
 // Damage application, life changes, and cleanup.
 
-use super::history_reads::PlayerHistoryFact;
+use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::{
     flow::{
         event::{CombatPlayerHit, DamageTarget, EventSubject, GameEvent},
@@ -13,17 +13,25 @@ use crate::{
     state::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
-        effect::Modification,
-        game_object::{ObjectId, PermanentId, PlayerId},
+        effect::{Affected, Modification},
+        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::CardPredicate,
+        stack_object::StackObject,
+        zone::ZoneType,
     },
 };
 
+/// CR 120.3d: this source's damage to a creature is `-1/-1` counters.
+fn deals_damage_as_counters(keywords: Keywords) -> bool {
+    keywords.has(Keyword::Wither) || keywords.has(Keyword::Infect)
+}
+
 impl Game {
     /// The consequences a batch's surviving damage proposes once its
-    /// replacements settle: CR 702.80a wither `-1/-1` counters on damaged
-    /// creatures, then CR 119.9 / 120.3f lifelink gains (one per source across
+    /// replacements settle: CR 120.3d wither and infect `-1/-1` counters on
+    /// damaged creatures, CR 120.3b infect poison counters on damaged
+    /// players, then CR 119.9 / 120.3f lifelink gains (one per source across
     /// simultaneous recipients). Proposing them after prevention and doubling
     /// but before committing any member lets counter and life replacements
     /// apply, and a gain's replacement choice also suspends the damage.
@@ -47,26 +55,34 @@ impl Game {
                 continue;
             }
             let keywords = self.source_keywords(source);
-            let withered = match target {
-                ProposedDamageTarget::Object(target) if keywords.has(Keyword::Wither) => self
-                    .lookup_current_permanent(target)
-                    .is_ok_and(|id| self.layer_view(id).is_creature())
-                    .then_some(target),
+            let placed = match target {
+                // One set of counters from a source with both (CR 702.90e).
+                ProposedDamageTarget::Object(target)
+                    if deals_damage_as_counters(keywords)
+                        && self
+                            .lookup_current_permanent(target)
+                            .is_ok_and(|id| self.layer_view(id).is_creature()) =>
+                {
+                    Some((Affected::Object(target), CounterKind::MinusOneMinusOne))
+                }
+                ProposedDamageTarget::Player(player) if keywords.has(Keyword::Infect) => {
+                    Some((Affected::Player(player), CounterKind::Poison))
+                }
                 _ => None,
             };
-            if let Some(target) = withered {
-                let cause = if combat {
-                    super::proposed_event::EventCause::TurnAction
-                } else {
-                    super::proposed_event::EventCause::Effect
-                };
-                counters.push(ProposedEvent::CounterChange {
-                    provenance: super::proposed_event::CounterProvenance::new(cause),
-                    target,
-                    kind: CounterKind::MinusOneMinusOne,
-                    delta: amount,
-                    by: self.source_controller(source),
-                });
+            if let Some((recipient, kind)) = placed {
+                // CR 120.3: the source's controller places them.
+                if let Some(mut placement) = self
+                    .source_controller(source)
+                    .and_then(|by| ProposedEvent::put_counters(recipient, kind, amount, by))
+                {
+                    if let (true, ProposedEvent::CounterChange { provenance, .. }) =
+                        (combat, &mut placement)
+                    {
+                        provenance.cause = super::proposed_event::EventCause::TurnAction;
+                    }
+                    counters.push(placement);
+                }
             }
             if !keywords.has(Keyword::Lifelink) {
                 continue;
@@ -145,13 +161,21 @@ impl Game {
                 // Damage is still dealt to a player whose life total can't
                 // change; only the life loss doesn't happen (CR 119.7).
                 self.player_damage_capture(source, player, amount);
-                let locked = self.life_total_cant_change(player);
+                // CR 120.3b: infect gives poison instead of losing life.
+                let locked = keywords.has(Keyword::Infect) || self.life_total_cant_change(player);
+                let floored = self.player_has(player, &Modification::DamageLifeFloor);
                 let Some(life) = self.state.life_mut(player) else {
                     return result;
                 };
                 let old_life = *life;
                 if !locked {
-                    *life = life.saturating_sub(amount);
+                    // The floor holds only a life total still at 1 or more.
+                    let floor = if floored && old_life >= 1 {
+                        1
+                    } else {
+                        i32::MIN
+                    };
+                    *life = life.saturating_sub(amount).max(floor);
                 }
                 let new_life = *life;
                 let history = self.state.record_player(
@@ -228,7 +252,7 @@ impl Game {
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
                 }
-                if view.is_creature() && keywords.has(Keyword::Wither) {
+                if view.is_creature() && deals_damage_as_counters(keywords) {
                     self.state
                         .mark_wither_damage(permanent_id, source_has_deathtouch);
                 } else if view.is_creature() {
@@ -262,6 +286,9 @@ impl Game {
         if let Some(source) = source {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
+                if self.pool_history_reads.reads(HistoryReads::SOURCE_DAMAGE) {
+                    self.state.record_damage_ever_dealt(permanent);
+                }
             }
         }
         if let Some(source) = source.filter(|_| combat) {
@@ -346,20 +373,80 @@ impl Game {
         self.state.source_base(source).1.keywords
     }
 
+    /// The sources of damage a player may choose (CR 609.7a), as `(offered,
+    /// source)`: permanents, spells on the stack, command-zone objects, and
+    /// whatever a stacked, delayed or waiting ability or prevention effect
+    /// refers to. A referred source that has left its zone is offered as its
+    /// card's public appearance; a departed token or a card now hidden has
+    /// nothing to offer.
+    pub(super) fn damage_source_choices(&self) -> Vec<(ObjectId, ObjectId)> {
+        let permanents = [PlayerId(0), PlayerId(1)]
+            .into_iter()
+            .flat_map(|player| self.battlefield_permanents(player))
+            .filter_map(|id| self.permanent_object(id));
+        let stacked = self
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|item| match item {
+                StackObject::Spell(spell) => Some(spell.object),
+                StackObject::ActivatedAbility(ability) => Some(ability.source_object),
+                StackObject::TriggeredAbility(ability) => {
+                    ability.source_identity.map(AbilitySource::object)
+                }
+            });
+        let emblems = self.emblems().map(|(_, object)| object);
+        let waiting = self
+            .state
+            .pending_triggers
+            .iter()
+            .filter_map(|trigger| trigger.source_identity)
+            .chain(
+                self.state
+                    .delayed_triggers
+                    .iter()
+                    .map(|trigger| trigger.source_identity),
+            )
+            .map(AbilitySource::object)
+            .chain(
+                self.state
+                    .effects
+                    .iter()
+                    .filter(|record| matches!(record.modification, Modification::Replacement(_)))
+                    .filter_map(|record| record.source_object),
+            );
+        let mut choices: Vec<(ObjectId, ObjectId)> = Vec::new();
+        for source in permanents.chain(stacked).chain(emblems).chain(waiting) {
+            let offered = match self.state.live(source) {
+                Some(live) => live,
+                None => {
+                    let Some(card) = self.state.card_id(source) else {
+                        continue;
+                    };
+                    let current = self.state.object_of(card);
+                    match self.state.zones.zone_of(current) {
+                        Some(ZoneType::Graveyard | ZoneType::Exile | ZoneType::Command)
+                            if !self.hides_face_down_exile(current, PlayerId(0))
+                                && !self.hides_face_down_exile(current, PlayerId(1)) =>
+                        {
+                            current
+                        }
+                        _ => continue,
+                    }
+                }
+            };
+            if !choices.iter().any(|(taken, _)| *taken == offered) {
+                choices.push((offered, source));
+            }
+        }
+        choices
+    }
+
     pub(crate) fn source_controller(&self, source: ObjectId) -> Option<PlayerId> {
         if let Ok(id) = self.lookup_current_permanent(source) {
             return Some(self.state.permanents[id].as_ref()?.controller);
         }
-        if let Some(controller) = self
-            .spell_on_stack(source)
-            .map(|spell| spell.controller)
-            .or_else(|| {
-                self.state
-                    .spell_lki
-                    .get(&source)
-                    .map(|spell| spell.controller)
-            })
-        {
+        if let Some(controller) = self.spell_controller(source) {
             return Some(controller);
         }
         self.object_lki(source)

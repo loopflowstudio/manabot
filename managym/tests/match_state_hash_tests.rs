@@ -371,15 +371,13 @@ fn stack_identity_is_typed_while_legacy_serialization_is_preserved() {
     let mut spell = SpellOnStack {
         profile: Default::default(),
         leave_stack: managym::state::permission::LeaveStack::Normal,
-        cast_from: managym::state::zone::ZoneType::Hand,
+        cast_from: Some(managym::state::zone::ZoneType::Hand),
         from_prepared: false,
         id: PublicId(101),
         object: make_game(23).state.zones.latest().nth(3).unwrap(),
         controller: PlayerId(0),
         source_definition_id: CardDefId(7),
-        targets: Vec::new(),
-        target_req_indices: Vec::new(),
-        target_divisions: Vec::new(),
+        answers: Default::default(),
         kicked: false,
         x: 0,
         replicate: 0,
@@ -504,6 +502,26 @@ fn match_state_hash_distinguishes_graveyard_arrival_origins() {
 }
 
 #[test]
+fn retained_links_are_outside_serialized_copy_effects() {
+    use managym::state::{ability::AbilitySet, effect::CopyEffect};
+
+    let plain = CopyEffect {
+        of: CardDefId(7),
+        exceptions: Vec::new(),
+        linked_sets: Vec::new(),
+    };
+    let linked = CopyEffect {
+        linked_sets: vec![(0, AbilitySet::Printed(CardDefId(7)))],
+        ..plain.clone()
+    };
+    assert_ne!(plain, linked);
+    assert_eq!(
+        serde_json::to_value(&plain).unwrap(),
+        serde_json::to_value(&linked).unwrap()
+    );
+}
+
+#[test]
 fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     use managym::{
         flow::trigger::{PendingTrigger, TriggerId},
@@ -533,9 +551,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         source_definition_id: CardDefId(7),
         source_object: object,
         ability_index: 0,
-        targets: Vec::new(),
-        target_req_indices: Vec::new(),
-        target_divisions: Vec::new(),
+        answers: Default::default(),
         attached: None,
         x: 0,
         linked_set: None,
@@ -580,9 +596,7 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
         source_lki: None,
         source_definition_id: Some(CardDefId(7)),
         ability_index: 0,
-        targets: Vec::new(),
-        target_req_indices: Vec::new(),
-        target_divisions: Vec::new(),
+        answers: Default::default(),
         context: None,
         departed: None,
         player: None,
@@ -634,12 +648,15 @@ fn printed_ability_carriers_and_effective_trigger_tokens_omit_grant_identity() {
     let acquired_eff = EffectiveTrigger {
         inherited_from: None,
         origin: AbilityOrigin::Permanent(PermanentId(2)),
-        acquired: Some(key),
-        ability_index: 3,
+        acquired: Some(AbilityGrant {
+            key,
+            attachment: None,
+        }),
+        slot: 3,
         ability: once_ability,
         program: false,
     };
     let eff_json = serde_json::to_value(&acquired_eff).unwrap();
     assert!(eff_json.get("acquired").is_none());
-    assert!(eff_json.get("ability_index").is_none());
+    assert!(eff_json.get("slot").is_none());
 }

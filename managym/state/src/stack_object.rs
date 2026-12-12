@@ -7,11 +7,58 @@ use crate::binding::ObjectBinding;
 use crate::card::SpellProfile;
 use crate::payment::PaymentReceipt;
 
+/// The target, clause and division answers of one announcement (CR 601.2c-d),
+/// held the same way while it is being announced and once it is on the stack.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
+pub struct TargetAnswers {
+    /// In selection order.
+    pub chosen: Vec<Target>,
+    /// The targeting clause each entry of `chosen` answers. An activated
+    /// ability on the stack leaves it empty when every target is clause 0.
+    pub clauses: Vec<usize>,
+    /// Announced divided amounts aligned with `chosen`; empty when undivided.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub divisions: Vec<i32>,
+}
+
+impl TargetAnswers {
+    /// The keys a spell or triggered ability on the stack has always recorded.
+    fn serialize_stacked<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("targets", &self.chosen)?;
+        map.serialize_entry("target_req_indices", &self.clauses)?;
+        if !self.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.divisions)?;
+        }
+        map.end()
+    }
+
+    /// An activated ability omits its clause indices when they are empty.
+    pub fn serialize_activated<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut map = serializer.serialize_map(None)?;
+        map.serialize_entry("targets", &self.chosen)?;
+        if !self.clauses.is_empty() {
+            map.serialize_entry("target_req_indices", &self.clauses)?;
+        }
+        if !self.divisions.is_empty() {
+            map.serialize_entry("target_divisions", &self.divisions)?;
+        }
+        map.end()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
-    pub cast_from: super::zone::ZoneType,
+    /// The zone it was cast from (CR 601.2a); `None` from outside the game
+    /// (CR 400.11), which is no zone.
+    pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
@@ -25,14 +72,10 @@ pub struct SpellOnStack {
     /// legacy-compatible for benchmark snapshots and observation adapters.
     #[serde(rename = "source_card_registry_key")]
     pub source_definition_id: CardDefId,
-    pub targets: Vec<Target>,
-    /// Which targeting requirement (index into the card's
-    /// `target_requirements()`) each entry of `targets` was chosen for.
-    pub target_req_indices: Vec<usize>,
-    /// Announced divided amounts aligned with `targets` (CR 601.2d); empty when undivided.
-    /// Copies retain these amounts through retargeting.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_divisions: Vec<i32>,
+    /// Clauses index the card's `target_requirements()`. Copies retain the
+    /// divided amounts through retargeting.
+    #[serde(flatten, serialize_with = "TargetAnswers::serialize_stacked")]
+    pub answers: TargetAnswers,
     /// Whether the kicker cost was paid while casting (CR 702.33).
     pub kicked: bool,
     /// The value of X announced while casting (CR 107.3); its mana value
@@ -81,6 +124,10 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
     map.end()
 }
 
+fn cast_from_hand(zone: &Option<super::zone::ZoneType>) -> bool {
+    *zone == Some(super::zone::ZoneType::Hand)
+}
+
 /// The choices and face to copy if the triggering spell has left the stack.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopiableSpell {
@@ -124,8 +171,8 @@ pub struct SpellLki {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
-    #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
-    pub cast_from: super::zone::ZoneType,
+    #[serde(skip_serializing_if = "cast_from_hand")]
+    pub cast_from: Option<super::zone::ZoneType>,
     /// The mana actually spent to cast it (CR 601.2h) and the objects
     /// that produced it, for "mana spent to cast" and "mana from a
     /// Treasure was spent" after the spell has left the stack.
@@ -165,14 +212,8 @@ pub struct ActivatedAbilityOnStack {
     #[serde(flatten, serialize_with = "serialize_activation_source")]
     pub source_object: ObjectId,
     pub ability_index: usize,
-    pub targets: Vec<Target>,
-    /// The clause of each target when the ability has several; empty means
-    /// every target is clause 0.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_req_indices: Vec<usize>,
-    /// Announced divided amounts aligned with `targets` (CR 602.2b); empty when undivided.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_divisions: Vec<i32>,
+    #[serde(flatten, serialize_with = "TargetAnswers::serialize_activated")]
+    pub answers: TargetAnswers,
     /// Exact object attached to the source when the ability was activated.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "crate::game_object::exact")]
@@ -237,12 +278,8 @@ pub struct TriggeredAbilityOnStack {
     )]
     pub source_definition_id: Option<CardDefId>,
     pub ability_index: usize,
-    pub targets: Vec<Target>,
-    pub target_req_indices: Vec<usize>,
-    /// Divided amounts announced as the ability was put on the stack
-    /// (CR 603.3d); empty while undivided.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub target_divisions: Vec<i32>,
+    #[serde(flatten, serialize_with = "TargetAnswers::serialize_stacked")]
+    pub answers: TargetAnswers,
     /// Object from the triggering event that the ability's effects
     /// reference (e.g. the spell that targeted a warded permanent).
     pub context: Option<Target>,
@@ -394,12 +431,16 @@ impl StackObject {
         }
     }
 
-    pub fn target_req_indices(&self) -> &[usize] {
+    pub fn answers(&self) -> &TargetAnswers {
         match self {
-            Self::Spell(spell) => &spell.target_req_indices,
-            Self::ActivatedAbility(ability) => &ability.target_req_indices,
-            Self::TriggeredAbility(trigger) => &trigger.target_req_indices,
+            Self::Spell(spell) => &spell.answers,
+            Self::ActivatedAbility(ability) => &ability.answers,
+            Self::TriggeredAbility(trigger) => &trigger.answers,
         }
+    }
+
+    pub fn target_req_indices(&self) -> &[usize] {
+        &self.answers().clauses
     }
 
     /// Single-clause activations omit the per-slot indices.
@@ -408,19 +449,11 @@ impl StackObject {
     }
 
     pub fn target_divisions(&self) -> &[i32] {
-        match self {
-            Self::Spell(spell) => &spell.target_divisions,
-            Self::ActivatedAbility(ability) => &ability.target_divisions,
-            Self::TriggeredAbility(ability) => &ability.target_divisions,
-        }
+        &self.answers().divisions
     }
 
     pub fn targets(&self) -> &[Target] {
-        match self {
-            StackObject::Spell(spell) => &spell.targets,
-            StackObject::ActivatedAbility(ability) => &ability.targets,
-            StackObject::TriggeredAbility(triggered) => &triggered.targets,
-        }
+        &self.answers().chosen
     }
 
     pub fn follows_departure(&self) -> bool {
@@ -437,9 +470,9 @@ impl StackObject {
 
     pub fn targets_mut(&mut self) -> &mut [Target] {
         match self {
-            StackObject::Spell(spell) => &mut spell.targets,
-            StackObject::ActivatedAbility(ability) => &mut ability.targets,
-            StackObject::TriggeredAbility(triggered) => &mut triggered.targets,
+            StackObject::Spell(spell) => &mut spell.answers.chosen,
+            StackObject::ActivatedAbility(ability) => &mut ability.answers.chosen,
+            StackObject::TriggeredAbility(triggered) => &mut triggered.answers.chosen,
         }
     }
 }

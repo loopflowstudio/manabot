@@ -263,6 +263,8 @@ class _Pending:
     branch: SnapshotBranch | None = None
     is_root: bool = False
     episode_ordinal: int = -1
+    # The acting seat's deck group; -1 without one.
+    deck_group: int = -1
 
 
 @dataclass
@@ -945,6 +947,8 @@ class Collector:
     # Each stream's game in progress: the conditions it is played under.
     _game_settings: list[tuple[GameSetting, ...]]
     _deck_exposure: _DeckExposure | None = None
+    # Acting-seat deck groups [T,E] of the last built batch.
+    _batch_deck_groups: np.ndarray | None = None
     # Scopes a named boundary (collection, learning, inference) in the caller's
     # failure journal; the step loop wraps collection and learning with it.
     operation: OperationScope = no_operation
@@ -1568,6 +1572,12 @@ def take_deck_exposure(
     pairs, decisions = exposure.pairs, exposure.decisions
     exposure.pairs, exposure.decisions = Counter(), Counter()
     return pairs, decisions
+
+
+def take_batch_deck_groups(collector: Collector) -> np.ndarray | None:
+    """Drain the last batch's acting-seat deck groups, aligned with its actions."""
+    groups, collector._batch_deck_groups = collector._batch_deck_groups, None
+    return groups
 
 
 def _close_env(env: Any) -> None:
@@ -3139,7 +3149,13 @@ def _sample_learning_rows(
             )
             episode = collector._episodes[row] if collector._episodes else None
             branch = episode.branch if episode else None
+            deck_group = -1
+            if (exposure := collector._deck_exposure) is not None and branch is None:
+                match = collector.stream_matches[int(row)].config
+                deck = (match.hero, match.villain)[int(acting[row])]
+                deck_group = exposure.group_by_entry[deck]
             collector._pending[slot] = _Pending(
+                deck_group=deck_group,
                 assignment=(
                     _role_cell(collector, int(row), int(acting[row])),
                     int(acting[row]),
@@ -3340,6 +3356,10 @@ def _build_batch(
         layout=collector.numerics.layout,
         **provenance,
     )
+    if collector._deck_exposure is not None:
+        collector._batch_deck_groups = np.asarray(
+            [p.deck_group for p in pending], np.int8
+        ).reshape(shape)
     if snapshots is not None and snapshots.plan is not None:
         snapshots.plan.finish(pending)
     return batch

@@ -170,13 +170,38 @@ fn permanent_details_round_trip_alongside_historical_permanents() {
         to_value(from_value::<LegacyPermanentView>(row.clone()).unwrap()).unwrap()
     };
     assert_eq!(round_trip(&row), row);
+    row["definition_key"] = json!("tla.platypus_bear");
     row["attacks_despite_defender"] = json!(true);
     row["restrictions"] = json!([{"kind": "cant_block"}]);
     row["keyword_grants"] = json!({"menace": {"source": "Sokka"}});
     row["keyword_abilities"] = json!([{"label": "Prowess", "granted": true, "source": "Sokka"}]);
+    row["remaining_activated_abilities"] =
+        json!([{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}]);
     assert_eq!(round_trip(&row), row);
     row["unknown_detail"] = json!(true);
     assert!(from_value::<LegacyPermanentView>(row).is_err());
+}
+
+#[test]
+fn card_definition_key_round_trips_when_present() {
+    use managym::experience::LegacyCardView;
+    use serde_json::{from_value, json, to_value};
+
+    let mut row = json!({
+        "id": 8, "registry_key": 3, "name": "Forest", "zone": "HAND",
+        "owner_id": 1, "power": 0, "toughness": 0, "mana_value": 0,
+        "types": {
+            "is_land": true, "is_creature": false, "is_spell": false,
+            "is_artifact": false, "is_enchantment": false, "is_planeswalker": false,
+            "is_battle": false,
+        },
+    });
+    let round_trip = |row: &serde_json::Value| {
+        to_value(from_value::<LegacyCardView>(row.clone()).unwrap()).unwrap()
+    };
+    assert_eq!(round_trip(&row), row);
+    row["definition_key"] = json!("lands.forest");
+    assert_eq!(round_trip(&row), row);
 }
 
 #[test]

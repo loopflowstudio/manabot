@@ -21,6 +21,7 @@ export interface CardState {
   text_box?: string;
   id: number;
   registry_key: number;
+  definition_key?: string;
   name: string;
   zone: string;
   owner_id: number;
@@ -30,6 +31,7 @@ export interface CardState {
   types: CardTypes;
   /** Face down in exile; only views of players who may look at it list it. */
   face_down?: boolean;
+  drawn_this_turn?: boolean;
   /** The permission to play this card from its current zone, when it has one. */
   cast_permission?: CastPermission;
   cast_permissions?: CastPermission[];
@@ -39,6 +41,10 @@ export interface CardState {
   counters?: Record<string, number>;
   /** The creature type an emblem was created with. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
+  /** Public continuous effects on it off the battlefield, such as a suspended creature's haste. */
+  effects?: ContinuousEffect[];
 }
 
 /** A public permission to play a card in its current zone; only set terms are present. */
@@ -59,6 +65,7 @@ export interface CastPermission {
   waterbend?: boolean;
   foretold?: boolean;
   flashback?: boolean;
+  harmonize?: boolean;
   follows_source_controller?: boolean;
   on_adventure?: boolean;
   /** This exact exiled copy stays prepared while linked to its source. */
@@ -136,7 +143,9 @@ export type PermanentRestriction =
   | 'cant_attack'
   | 'cant_become_untapped'
   | 'min_blockers'
-  | 'cant_have_counters_put_on_it';
+  | 'cant_have_counters_put_on_it'
+  | 'cant_be_sacrificed'
+  | 'cant_be_beamed_up';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -145,12 +154,15 @@ export interface RestrictionView {
 }
 
 export interface PermanentState {
+  definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
   attacked_permanent?: number;
   /** Effective evergreen grants, keyed by keyword: granting permanent, effect timestamp, or counter. */
   keyword_grants?: Record<string, AbilityGrantView>;
   keyword_abilities?: KeywordAbilityView[];
+  /** Activated abilities still had after losing abilities (CR 613.1f). */
+  remaining_activated_abilities?: KeywordAbilityView[];
   attacks_despite_defender?: boolean;
   restrictions?: RestrictionView[];
   types?: CardTypes;
@@ -283,6 +295,7 @@ export interface PlayerTurnHistory {
   cards_left_graveyard?: number;
   cards_put_into_exile?: number;
   tokens_created?: number;
+  dilemmas_faced?: number;
   plus_one_counters_put_on_creatures?: number;
   counters_put_on_creatures?: number;
   searched_library?: boolean;
@@ -330,7 +343,8 @@ export interface PlayerState {
   is_active: boolean;
   is_agent: boolean;
   life: number;
-  zone_counts: Record<string, number>;
+  /** Arena recordings omit zone counts that the log leaves unobserved. */
+  zone_counts: Partial<Record<string, number>>;
   library_count: number;
   hand_hidden_count?: number;
   /** Unspent red mana stays until end of turn. */
@@ -344,8 +358,14 @@ export interface PlayerState {
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
   extra_turns?: number;
+  /** Extra turns this player has begun this game. */
+  extra_turns_begun?: number;
+  /** Whether this player has cast a spell in an earlier turn of the game. */
+  cast_in_earlier_turn?: boolean;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
+  /** Additional upkeep steps still to come this turn. */
+  additional_upkeep_steps?: number;
   /** Additional end steps still to come this turn. */
   additional_end_steps?: number;
   /** Continuous effects on this player, in timestamp order. */
@@ -446,8 +466,12 @@ export interface StackEntryView {
   from_prepared?: boolean;
   /** A spell cast with flashback, exiled as it leaves the stack. */
   flashback?: boolean;
+  /** The keyword whose alternative cost paid for the spell, such as `Harmonize`. */
+  cast_with?: string;
   /** The creature type chosen as the spell was cast. */
   chosen_creature_type?: string | null;
+  /** Effective colors when a global effect adds one (Painter's Servant). */
+  colors?: string[] | null;
 }
 
 export interface PlayerControlView {
@@ -473,6 +497,7 @@ export interface ScheduleView {
   resume_with?: number;
   current_combat?: CombatView;
   additional_combats: CombatView[];
+  additional_upkeep_steps?: number;
   additional_end_steps?: number;
 }
 
@@ -689,6 +714,7 @@ export const PRESENTATION_KIND_NAMES = [
   'turn_started',
   'land_played',
   'drew',
+  'mill_skipped',
   'discarded',
   'revealed',
   'activated',
@@ -718,6 +744,7 @@ export const PRESENTATION_RULES = [
   'zero_defense',
   'legend_rule',
   'unattached_aura',
+  'role_rule',
   'zero_life',
   'empty_library',
   'poison',
@@ -785,6 +812,7 @@ export type PresentationKind =
       object: ObjectRenderId;
       player: number;
     }
+  | { kind: 'mill_skipped'; player: number; count: number }
   | {
       kind: 'discarded';
       objects: ObjectRenderId[];

@@ -11,13 +11,12 @@ from typing import Any
 
 import numpy as np
 
-from manabot.env.observation import (
-    ObservationSpace,
-    encode_policy_batch,
-)
+from manabot.env.observation import encode_policy_batch
 from manabot.infra.identity import file_sha256
-from manabot.policy.game_input import PolicySpace, require_search_space
+from manabot.policy.game_input import PolicySpace
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
+from manabot.scene.rows import SceneSpace
+from manabot.sim.player import SceneDecisionPolicy, encode_decisions
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
 from manabot.sim.registration import ETUDE_COMPUTE_CLASSES, PlayerRegistration
 from manabot.sim.search import local_update
@@ -36,24 +35,42 @@ class PolicyPriorRandomLeafEvaluator:
     """Use checkpoint logits only for priors and random terminal leaf values."""
 
     def __init__(
-        self, agent: BackendPolicy, observation_space: ObservationSpace
+        self,
+        agent: BackendPolicy | SceneDecisionPolicy,
+        observation_space: PolicySpace,
     ) -> None:
         if agent.device_type != "cpu":
             raise ValueError("policy-prior evaluator requires a CPU model")
+        if isinstance(observation_space, SceneSpace):
+            if not isinstance(agent, SceneDecisionPolicy):
+                raise ValueError("policy-prior evaluator requires a Torch Scene policy")
+            self._inference = agent.scene_inference()
         self.agent = agent.eval()
         self.observation_space = observation_space
         self.random_leaf = UniformRandomLeafEvaluator()
         self.last_root_priors: np.ndarray | None = None
 
     def _priors(
-        self, observation: managym.Observation, *, action_count: int
+        self,
+        env: Any,
+        observation: managym.Observation | None,
+        *,
+        action_count: int,
     ) -> np.ndarray:
         if action_count < 1:
             raise RuntimeError("policy-prior node has no legal actions")
-        batch = self.agent.prepare(
-            encode_policy_batch(self.observation_space, [observation]), inference=True
-        )
-        logits, _discarded_value = self.agent.evaluate(batch)
+        if isinstance(self.observation_space, SceneSpace):
+            logits, _discarded_value = self._inference.evaluate_rows(
+                encode_decisions(self.observation_space, [env])
+            )
+        else:
+            if observation is None:
+                raise ValueError("policy-prior evaluator requires the root observation")
+            batch = self.agent.prepare(
+                encode_policy_batch(self.observation_space, [observation]),
+                inference=True,
+            )
+            logits, _discarded_value = self.agent.evaluate(batch)
         legal_logits = logits[0, :action_count]
         if not np.isfinite(legal_logits).all():
             raise RuntimeError("checkpoint returned nonfinite legal logits")
@@ -63,11 +80,13 @@ class PolicyPriorRandomLeafEvaluator:
         return result
 
     def root_priors(
-        self, observation: managym.Observation | None, *, action_count: int
+        self,
+        env: Any,
+        observation: managym.Observation | None,
+        *,
+        action_count: int,
     ) -> np.ndarray:
-        if observation is None:
-            raise ValueError("policy-prior evaluator requires the root observation")
-        priors = self._priors(observation, action_count=action_count)
+        priors = self._priors(env, observation, action_count=action_count)
         self.last_root_priors = priors.copy()
         return priors
 
@@ -82,7 +101,7 @@ class PolicyPriorRandomLeafEvaluator:
         max_steps: int,
         branch_session: Any | None = None,
     ) -> LeafEvaluation:
-        priors = self._priors(observation, action_count=int(env.action_count()))
+        priors = self._priors(env, observation, action_count=int(env.action_count()))
         random_evaluation = self.random_leaf.evaluate(
             env,
             observation,
@@ -122,7 +141,6 @@ def build_registered_player(
     if backend is None:
         raise ValueError("a checkpoint player requires an injected backend")
     agent, observation_space = backend.load_policy(checkpoint_path)
-    require_search_space(observation_space)
     evaluator = PolicyPriorRandomLeafEvaluator(agent, observation_space)
     player = DeterminizedPuctPlayer(
         int(spec["sims"]),

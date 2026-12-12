@@ -196,8 +196,8 @@ Failures raise `AcademyLaunchError` with a `code`. See
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool, and
 `managym.format.BoosterCollation.of_set(set_code, arena=...)` to open seeded
 paper or Arena booster packs (`open_packs`) and sealed pools (`open_sealed`).
-For collated sets (`fdn`, `tla`, `fra`, `vow`, `hob`, `fin`),
-`Limited.of_boosters` reads booster membership from the set's collation:
+For sets with a checked-in [collation](cards/src/collation/),
+`Limited.of_boosters` reads booster membership from it:
 `["fra"]` includes all 285 main-set cards and 10 Special Guests, `["fdn"]`
 includes Foundations and its Special Guests, `["tla"]` includes Avatar and its
 TLE Source Material cards, and `["hob"]` includes all 193 Hobbit Play Booster
@@ -321,9 +321,12 @@ After retrieval, both viewers know a minimum count of the revealed Lesson in
 hand without identifying a hand slot.
 [Experimental Scene graph](../docs/engine.md#experimental-scene-graph)
 
-The policy input factors resolved `EffectRecords` through `agent/shared_effects.rs`
-before admission: complete equal payloads share one header and typed detail
-slice, with one explicit membership per original record. Controller, exact
+The policy input factors resolved `EffectRecords` and functioning static
+player-protection grants (`PlayerHas` with `GrantStatic(Protection(_))`) through
+`agent/shared_effects.rs` before admission: complete equal payloads share one
+header and typed detail slice, with one explicit membership per entry (static
+player protections use `Indefinite` duration and their source's timestamp,
+continuing the membership order after resolved records). Controller, exact
 source appearance, timestamps, fixed affected sets and duplicate edges survive.
 Public object IDs are joins; private object storage slots do not enter this view.
 The native encoder writes bounded arrays sized by `ObservationLimits`
@@ -467,7 +470,9 @@ not a set of revealed physical cards. Exact library positions are retained
 per viewer in `Player.known_library`, and projected as `PlayerData.known_library`
 ([library knowledge](../docs/engine.md#remembered-library-positions)).
 A face-down permanent reveals its printing when it leaves the battlefield or
-the game ends. A bounce adds one known copy to its owner's hand.
+the game ends, and a face-down spell when it leaves the stack without
+resolving. A bounce adds one known copy to its owner's hand. A sampled world
+backs a card that was cast face down only with a morph card.
 [Face-down reveals](../docs/engine.md#recent-events-and-hidden-zone-moves)
 
 Private moves discard uncertain locations and both world samplers preserve the
@@ -483,7 +488,7 @@ not by direct calls to resolution helpers.
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --workspace --all-targets --all-features
 cargo test
 ```
 
@@ -1306,7 +1311,7 @@ layers:
 
 - **`alternative_costs: Vec<AlternativeCost>` (CR 118.9)** — mutually exclusive
   replacements for the mana cost (`Pay { cost, condition }`, `Evoke`, `Sneak`,
-  `WebSlinging`, `Cleave`), plus battlefield grants via
+  `WebSlinging`, `Cleave`, `Overload`), plus battlefield grants via
   `StaticAbility::SpellsHaveAlternative`. For example, Force of Negation uses
   `AlternativeCost::Pay` with `PaymentCost::ExileFromHand` and
   `Condition::not(Condition::YourTurn)`; Blasphemous Edict uses
@@ -1326,13 +1331,13 @@ waiver records `CastAlternative::Free`, still asks kicker (`kicked = true`,
 total `{R}`, CR 118.9d), and never offers a second alternative such as cleave,
 web-slinging, or sneak on spells that have one (CR 118.9a). `CastChoices`
 enforces that exclusivity with one `alternative: Option<CastAlternative>` field
-(`Free`, `Permission`, `Warp`, `Cleave`, `Cost(usize)`), written only through
+(`Free`, `Permission`, `Warp`, `Cost(usize)`, `TextSwap(Cleave | Overload)`), written only through
 `CastChoices::choose_alternative`. `Cost(i)` indexes the spell's unified
 alternative-cost list (`Game::alternative_costs(object, cast)`): printed
 `alternative_costs` followed by functioning `SpellsHaveAlternative` grants in
 announcement order, deduplicated by value (CR 118.9a, 601.2b). `PendingChoice::CastCostChoice`
 advances through `CastChoiceStep::Alternative(usize)` over that list (skipping
-closed, unpayable, and face-bound `Cleave` entries; web-slinging prices ordered
+closed, unpayable, and face-bound `Cleave` and `Overload` entries; web-slinging prices ordered
 first) — accepting any alternative skips all remaining alternatives and moves
 straight to `CastChoiceStep::Additional`, while declining moves to the next
 alternative and then to additional costs over the base mana cost.
@@ -1718,8 +1723,20 @@ pass through the same canonical validator as retained decision captures.
 Neither input creates an executable decision binding.
 
 
+> **0.3.4 deprecation notice:** The v11 flat-layout bindings described below
+> (`ObservationLimits`, `ObservationLayout`, `observation_layout`,
+> `ObservationBatch`, `encode_observation_batch`, `ObservationRead`,
+> `ObservationValueLayout`, `ObservationColumnLayout`, `ObservationArrayLayout`,
+> `record_vocabulary`, `decision_memory_names`, `unrepresentable_state`, and
+> the flat-layout methods on `VectorEnv` and `RolloutPool`) emit
+> `DeprecationWarning` in `0.3.4` and are scheduled for removal in `0.4.0`, when
+> the Scene API is published. `Env`, `VectorEnv`, `RolloutPool`, `Observation`,
+> `ObservationCapacity`, `policy_action_count`, token catalogs, and
+> `Env`/`Observation`/`GameSnapshot` decision-memory capture remain
+> non-deprecated.
+
 All fourteen policy-input row capacities are configured through
-`managym.ObservationLimits` (256 permanents per player, 256 relations, 2048
+`managym.ObservationLimits` (256 permanents per player, 1024 relations, 2048
 facts, 512 actions and 128 shared effects by default; see
 [observation limits](../docs/engine.md#observation-limits)). The policy input keeps
 trigger-placement action joins and retained
@@ -1732,6 +1749,19 @@ layout, checkpoint admission and measurement commands are documented in
 To encode observations into an `ObservationBatch`, call
 `encode_observation_batch(items, layout, action_overflow="error")` with `Env`
 or `Observation` items (`ObservationLayout` accepts policy input v11 only).
+Strict fixed-layout callers (`encode_observation_batch`, `VectorEnv`,
+`RolloutPool`) raise `managym.ObservationCapacity` whenever an observation
+exceeds a configured limit. Live policy serving
+(`managym.policy.encode_policy_observations`) encodes the complete offer —
+every legal action and the continuation relations those actions join
+(`action.continuation_index` -> relation frame) — widening `actions` and
+`relations` on demand when a board exceeds a narrower layout (such as a saved
+checkpoint with `relations=64` or `256` on a trigger-heavy decision), while
+object strides and other row limits (`facts`, `effects`, `effect_details`,
+`effect_members`) continue to refuse overflow. Search rollouts hold one fixed
+layout with at least the default `actions` (512) and `relations` (1024); a
+rollout that reaches a larger offer raises `ObservationCapacity`.
+
 `RolloutPool.set_observation_layout(layout, action_overflow="error")` pairs with
 `encode_active_batch()` and `step_active_batch(actions)` to return
 `(active_slots, ObservationBatch)`.
@@ -1933,7 +1963,8 @@ cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
 the same opponent target when two nonland arrivals share a color, including
 cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use
-ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `Move` and `ShuffleLibrary` composition.
+ordinary `MillCards`, `If`, `SelectObjects` (`"SelectCards"`), `DiscardCards`,
+`Move` and `ShuffleLibrary` composition.
 An unrestricted `Effect::search_for_card` requires a choice while the library
 contains cards. Rune-Scarred Demon uses an unrevealed move into hand. Micromancer
 reveals the chosen card, which gives both viewers knowledge of it in hand.
@@ -2554,11 +2585,14 @@ Supported `Decision` kinds and grouped activation thresholds:
 
 ### Resolution choices
 
-Resolution-time pick-one choices (CR 608.2d, such as choosing a zone to search
-or optional "you may" branches) and choice-of-output mana abilities (CR 605.3b)
-use `Effect::ChooseOne` and suspend on `Decision::ChooseOption` (distinct from
+Single-branch optional "you may" instructions use `Effect::May`, and
+multi-branch resolution-time pick-one choices (CR 608.2d, such as choosing a
+zone to search) and choice-of-output mana abilities (CR 605.3b) use
+`Effect::ChooseOne`. Both suspend on `Decision::ChooseOption` (distinct from
 announced CR 700.2 modes on `Program::Modes`, while keeping the wire action
-`Action::ChooseMode` / `ActionSpaceKind::Modal`).
+`Action::ChooseMode` / `ActionSpaceKind::Modal`), emitting stage
+`"optional_effect"` for binary take-or-decline choices and `"resolution_mode"`
+for multi-branch choices.
 
 Proliferate offers each permanent and player with counters and a finish action.
 Finishing puts one counter of each existing kind on every chosen recipient as
@@ -2728,12 +2762,15 @@ discard by its controller that turn, including payments and replaced moves.
 
 `Effect::Discard` selects its discarding player(s) with `who: PlayerSelector`
 (defaulting to `You`) and prompts a single player with cards in hand directly;
-discarding already-selected cards uses `Effect::DiscardCards { what }`, keeping
-only objects currently in a hand (CR 701.9a).
+discarding already-selected cards (from `SelectCards` or `EachPlayerChooses`)
+uses `Effect::DiscardCards { what }`, keeping only objects currently in a hand
+(CR 701.9a). Whole-hand discards use `Effect::DiscardHand { who }`, which moves
+every selected player's hand together in one event.
 When both players discard, as in Chapter II of The Death of Gwen Stacy,
 they choose privately in active-player order. A player with at most the
-requested count chooses their entire hand automatically. The cards move
-together, and the resolving effect can read them via `CardsThisWay`.
+requested count chooses their entire hand automatically. All three verbs bind
+their committed discards to `CardsThisWay` (not `Moved`), and catalog checks
+reject hand-to-graveyard `Effect::Move` in authored cards.
 
 Banner of Kinship asks for a creature type before it enters. Choose the
 alphabetical group, then the type. Both players can inspect the chosen type

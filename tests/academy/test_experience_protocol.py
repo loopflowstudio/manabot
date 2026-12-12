@@ -8,7 +8,10 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 import pytest
 
-from managym.experience import ProtocolV1ConformanceBundle
+from managym.academy.presentation import PresentationProjector
+from managym.experience import LegacyCardView, ProtocolV1ConformanceBundle
+from managym.experience_projection import decision_surface_view
+from tests.fixtures.representation import sylvan_library_draw_root
 
 PROTOCOL_DIR = Path(__file__).parents[2] / "protocol"
 FIXTURE = json.loads(
@@ -98,6 +101,7 @@ UNION_VARIANTS = {
         "TurnStartedPresentation",
         "LandPlayedPresentation",
         "DrewPresentation",
+        "MillSkippedPresentation",
         "DiscardedPresentation",
         "RevealedPresentation",
         "ActivatedPresentation",
@@ -171,6 +175,37 @@ def test_python_representation_round_trips_shared_non_empty_fixture():
         "emphasized",
         "critical",
     }
+
+
+def test_projected_skipped_mill_keeps_its_resolution_cause():
+    facts = [
+        {
+            "id": 12,
+            "cause": None,
+            "rule": None,
+            "position": 0,
+            "lines": [{"kind": {"kind": "resolved", "stack": 3}, "labels": {}}],
+        },
+        {
+            "id": 13,
+            "cause": 12,
+            "rule": None,
+            "position": 0,
+            "lines": [
+                {
+                    "kind": {"kind": "mill_skipped", "player": 0, "count": 2},
+                    "labels": {},
+                }
+            ],
+        },
+    ]
+    resolution, skipped = PresentationProjector().project(
+        json.dumps(facts), from_revision=1, to_revision=2, caused_by=None
+    )
+    assert skipped["kind"] == {"kind": "mill_skipped", "player": 0, "count": 2}
+    assert skipped["cause"] == resolution["seq"]
+    assert skipped["group"] == resolution["group"]
+    assert "rule" not in skipped
 
 
 def test_python_fields_and_requiredness_match_rust_generated_schema():
@@ -301,3 +336,27 @@ def test_day_night_is_day_night_or_absent_on_both_sides():
     ProtocolV1ConformanceBundle.model_validate(told)
     told["recovery"]["presentation_tail"][0]["kind"]["to"] = "dusk"
     _assert_both_reject(told)
+
+
+def test_drawn_this_turn_is_optional_and_private_on_the_academy_board() -> None:
+    env = sylvan_library_draw_root()
+    owner = env.current_agent_index()
+    hand = decision_surface_view(env, owner)["agent"]["hand"]
+    assert len(hand) == 4
+    assert sum(card.get("drawn_this_turn", False) for card in hand) == 3
+    inspected = [
+        card
+        for card in decision_surface_view(env, 1 - owner)["agent"]["inspected"]
+        if card["zone"] == "HAND"
+    ]
+    assert {card["id"] for card in inspected} == {card["id"] for card in hand}
+    assert all("drawn_this_turn" not in card for card in inspected)
+
+    validator = RUST_VALIDATOR.evolve(schema={"$ref": "#/$defs/LegacyCardView"})
+    for card in hand + inspected:
+        validator.validate(card)
+        projection = LegacyCardView.model_validate(card)
+        assert projection.drawn_this_turn == card.get("drawn_this_turn", False)
+        assert (
+            "drawn_this_turn" in projection.model_dump()
+        ) == projection.drawn_this_turn

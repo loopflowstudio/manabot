@@ -1,1 +1,2 @@
 {"id":"d45fe4b6-aeaf-4f84-b660-c7b482ed8512","set":"tbro","layout":"token","name":"Powerstone","type_line":"Token Artifact — Powerstone","mana_cost":"","colors":[],"oracle_text":"{T}: Add {C}. This mana can't be spent to cast a nonartifact spell.","keywords":[]}
+{"id":"74de70f2-93b6-4fc5-8c4d-464f880d3c54","set":"tbro","layout":"token","name":"Forest Dryad","type_line":"Token Land Creature — Forest Dryad","mana_cost":"","colors":["G"],"power":"1","toughness":"1","oracle_text":"(This creature is affected by summoning sickness, and it has \"{T}: Add {G}.\")","keywords":[]}

@@ -4,6 +4,7 @@ use crate::support::{
     inspect::{card_of, library_card, tapped, zone_of},
     play::{activate, cast_card, command, pay_rest, play_land, resolve_top, tap_for_mana},
 };
+use managym::state::card::TextSwap;
 use managym::{
     agent::action::Action,
     flow::turn::StepKind,
@@ -173,7 +174,7 @@ fn cr_601_3e_melek_and_garruks_horde_adventure_faces() {
         }
         pay_rest(&mut s);
         let spell = top_spell(&s);
-        assert_eq!(spell.cast_from, ZoneType::Library);
+        assert_eq!(spell.cast_from, Some(ZoneType::Library));
         assert_eq!(spell.profile, allowed);
         assert_eq!(spell.object.slot(), tops[0].slot());
         assert_eq!(
@@ -787,7 +788,7 @@ fn melek_copies_a_targetless_sorcery_at_normal_cast_timing() {
     let copy = top_spell(&s);
     assert_eq!(copy.controller, PlayerId(0));
     assert_eq!(s.game().state[copy.object].kind(), ObjectKind::Copy);
-    assert!(copy.targets.is_empty());
+    assert!(copy.answers.chosen.is_empty());
     assert_eq!(s.game().state.turn.casts.this_turn[0].len(), 1);
     s.assert_zone_size(0, ZoneType::Hand, 0);
     let target = Target::StackSpell(copy.object);
@@ -807,7 +808,7 @@ fn melek_copies_a_targetless_sorcery_at_normal_cast_timing() {
     let from_hand = move_to_hand(&mut s, "Divination");
     cast_card(&mut s, from_hand);
     pay_rest(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Hand);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Hand));
     assert_eq!(s.game().state.stack_objects.len(), 1);
 }
 
@@ -863,7 +864,7 @@ fn melek_copies_the_paid_cleave_profile() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(!can_cast(&s, flare));
     s.set_player_mana_pool(0, "4RW");
-    cast_profile(&mut s, flare, SpellProfile::Cleaved);
+    cast_profile(&mut s, flare, SpellProfile::Swapped(TextSwap::Cleave));
     choose_mode(&mut s, 4);
     assert!(s.choose_target(Target::Permanent(giant)));
     pay_rest(&mut s);
@@ -871,7 +872,7 @@ fn melek_copies_the_paid_cleave_profile() {
     choose(&mut s, |action| matches!(action, Action::Decline { .. }));
     assert_eq!(
         (top_spell(&s).profile, top_spell(&s).x),
-        (SpellProfile::Cleaved, 4)
+        (SpellProfile::Swapped(TextSwap::Cleave), 4)
     );
     assert!(top_spell(&s).spent.is_empty());
     resolve_top(&mut s);

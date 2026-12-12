@@ -1,21 +1,13 @@
 /**
- * Printed card faces by name: mana cost, colours, type line, printed keywords and
- * printed power/toughness, from `/api/card-faces`.
- *
- * `cardFace(name, of)` is reactive: it returns the face once loaded and null
- * until then (or when the engine defines no card of that name). Names asked
- * for in the same tick are fetched in one request per kind of request, and
- * only names a viewer already sees are ever asked for, as with card art. A
- * known card in hand is asked for as a deck entry (`of=card`); anything else
- * as an object on the table, which a token or copy may share a name with. A face is printed information;
- * the frame's projection stays the authority for what a permanent is now.
+ * Printed faces from `/api/card-faces`. References asked for in the same tick
+ * batch by request kind. `cardFace` reacts when its face loads. The frame's
+ * projection stays the authority for a permanent's current state.
  */
 import { SvelteMap } from 'svelte/reactivity';
-import type { NameRequest } from '$lib/card-art';
-import type { CardState, PermanentState } from '$lib/types';
+import type { CardRef, CardRequest } from '$lib/card-art';
 
 /**
- * A label several token definitions share ("Beast Token") answers only what
+ * A name shared by several definitions ("Beast Token") answers only what
  * they all print: a field they disagree on is null, never one of them.
  */
 export interface CardFace {
@@ -31,12 +23,12 @@ export interface CardFace {
 
 const faces = new SvelteMap<string, CardFace | null>();
 const requested = new Set<string>();
-const batches: Record<NameRequest, string[]> = { card: [], object: [] };
-const key = (of: NameRequest, name: string): string => `${of}:${name}`;
+const batches: Record<CardRequest, string[]> = { card: [], object: [], key: [] };
+const faceId = (of: CardRequest, target: string): string => `${of}:${target}`;
 
-export async function fetchCardFaces(names: readonly string[], of: NameRequest): Promise<Record<string, CardFace>> {
+export async function fetchCardFaces(targets: readonly string[], of: CardRequest): Promise<Record<string, CardFace>> {
   const params = new URLSearchParams({ of });
-  names.forEach(name => params.append('names', name));
+  targets.forEach(target => params.append('names', target));
   try {
     const response = await fetch(`/api/card-faces?${params}`);
     if (response.ok) return await response.json() as Record<string, CardFace>;
@@ -46,30 +38,22 @@ export async function fetchCardFaces(names: readonly string[], of: NameRequest):
   return {};
 }
 
-async function load(names: string[], of: NameRequest): Promise<void> {
-  const found = await fetchCardFaces(names, of);
-  for (const name of names) faces.set(key(of, name), found[name] ?? null);
+async function load(targets: string[], of: CardRequest): Promise<void> {
+  const found = await fetchCardFaces(targets, of);
+  for (const target of targets) faces.set(faceId(of, target), found[target] ?? null);
 }
 
-export function cardFace(name: string | null | undefined, of: NameRequest = 'object'): CardFace | null {
-  if (!name) return null;
-  const id = key(of, name);
+export function cardFace(ref: CardRef | null): CardFace | null {
+  if (!ref) return null;
+  const { of, target } = ref;
+  const id = faceId(of, target);
   if (!requested.has(id) && typeof fetch !== 'undefined') {
     requested.add(id);
     const batch = batches[of];
-    batch.push(name);
-    if (batch.length === 1) queueMicrotask(() => { const names = [...batch]; batch.length = 0; void load(names, of); });
+    batch.push(target);
+    if (batch.length === 1) queueMicrotask(() => void load(batch.splice(0), of));
   }
   return faces.get(id) ?? null;
-}
-
-/**
- * How a card on the board is looked up: a card in hand the viewer knows is a
- * deck entry, the one card of its name. A permanent, a spell (possibly a
- * copy) or a bare label may be a token or copy that shares the name.
- */
-export function nameRequest(card: CardState | null | undefined, permanent: PermanentState | null | undefined): NameRequest {
-  return card && !permanent && card.zone === 'HAND' && !card.face_down ? 'card' : 'object';
 }
 
 /** Mana symbols of a printed cost, `{2}{U/B}` → `['2', 'U/B']`. */

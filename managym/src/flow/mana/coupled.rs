@@ -1,6 +1,7 @@
 //! Exact payment transitions when an activation changes what another step reads.
 
 use super::*;
+use crate::flow::interchangeable::Representatives;
 use crate::flow::payment::{GraveyardExile, LifePayment, TapPayment};
 use crate::state::card::Restriction;
 use crate::state::effect::Modification;
@@ -122,6 +123,17 @@ fn coupling(
     }
 }
 
+fn any_activation_mutates(
+    sources: &[ManaSource],
+    profile: BoardArithmeticProfile,
+    help: Help,
+) -> bool {
+    sources
+        .iter()
+        .flat_map(|source| &source.abilities)
+        .any(|ability| profile.activation_mutates(ability.facts, help))
+}
+
 impl<'a> CoupledPayment<'a> {
     /// Sacrificing a source may supply a missing graveyard card. The mana
     /// profile alone cannot tell a card from a token or a redirected death.
@@ -130,7 +142,7 @@ impl<'a> CoupledPayment<'a> {
         &self,
         sources: &[ManaSource],
         include_simple_taps: bool,
-    ) -> Option<Vec<Option<usize>>> {
+    ) -> Option<Representatives> {
         let graveyard = self.graveyard.as_ref()?;
         self.game
             .interchangeable_permanent_reps(sources.iter().map(|source| {
@@ -196,10 +208,10 @@ impl<'a> CoupledPayment<'a> {
         player: PlayerId,
         profile: BoardArithmeticProfile,
         help: Help,
-        sources: &[ManaSource],
+        scan: &ScannedSources,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
-    ) -> Option<Self> {
+    ) -> Option<Box<Self>> {
         // The resource filters can remove sources after this check. Keeping a
         // coupled classification is safe even when a reservation does so.
         let ordered_taps = profile.stateful_tap()
@@ -213,7 +225,20 @@ impl<'a> CoupledPayment<'a> {
                             .decisions()
                             .any(|decision| upfront_mutates(game, profile, help, decision))
                 });
-        let payment = Self {
+        let activation_mutates = profile.activation_mutates(scan.activation_facts, help);
+        debug_assert_eq!(
+            activation_mutates,
+            any_activation_mutates(&scan.sources, profile, help)
+        );
+        if !(ordered_taps
+            || graveyard.is_some()
+            || tapped_return.is_some()
+            || help.delve.is_some() && profile.stateful_delve()
+            || activation_mutates)
+        {
+            return None;
+        }
+        Some(Box::new(Self {
             game,
             player,
             ordered_taps,
@@ -221,19 +246,14 @@ impl<'a> CoupledPayment<'a> {
             help,
             graveyard,
             tapped_return,
-        };
-        (payment.tapped_return.is_some() || payment.needs_coupled_mana(sources, profile))
-            .then_some(payment)
+        }))
     }
 
     fn needs_coupled_mana(&self, sources: &[ManaSource], profile: BoardArithmeticProfile) -> bool {
         self.ordered_taps
             || self.graveyard.is_some()
             || self.help.delve.is_some() && profile.stateful_delve()
-            || sources
-                .iter()
-                .flat_map(|source| &source.abilities)
-                .any(|ability| profile.activation_mutates(ability.facts, self.help))
+            || any_activation_mutates(sources, profile, self.help)
     }
 
     fn leaves(&self, id: PermanentId) -> bool {
@@ -244,8 +264,9 @@ impl<'a> CoupledPayment<'a> {
 
     fn tapped_return_holds(&self, game: &Game, eligible: impl Fn(PermanentId) -> bool) -> bool {
         self.tapped_return.as_ref().is_none_or(|need| {
-            game.sacrifice_candidates(
+            game.cost_candidates(
                 self.player,
+                How::Returned,
                 &need.cost.predicate,
                 Asker::if_present(need.source),
             )
@@ -473,6 +494,8 @@ fn upfront_mutates(
         rule_source: activation.sacrifice.is_some()
             || activation.source_departure.is_some()
                 && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
+        read_source: activation.source_departure.is_some()
+            && game.with_layer_board(|board| game.mana_output_reads(board, *player, *permanent)),
         ..Default::default()
     };
     profile.activation_mutates(facts, help)

@@ -2531,12 +2531,8 @@
         "from": {"Zone": "Hand"},
         "max": 1,
         "effects": [
-          {"effect": "Move", "what": "Selected", "to": "Graveyard"},
-          {
-            "effect": "If",
-            "condition": "Moved",
-            "then": [{"effect": "DrawCards", "count": {"value": "Objects", "of": "Moved"}}]
-          }
+          {"effect": "DiscardCards", "what": "Selected"},
+          {"effect": "DrawCards", "count": {"value": "Objects", "of": "CardsThisWay"}}
         ]
       }
     ],
@@ -2562,7 +2558,7 @@
               "what": "This",
               "to": "Battlefield",
               "under": "Owner",
-              "with_counter": {"kind": "plus_one_plus_one", "count": 2}
+              "with_counters": [{"kind": "plus_one_plus_one", "count": 2}]
             },
             {
               "effect": "ApplyContinuous",
@@ -3380,24 +3376,26 @@
                   "effect": "Move",
                   "what": "Remembered",
                   "to": "Battlefield",
-                  "with_counter": {
-                    "kind": "revival",
-                    "count": {
-                      "value": "Arithmetic",
-                      "op": "Max",
-                      "left": {
+                  "with_counters": [
+                    {
+                      "kind": "revival",
+                      "count": {
                         "value": "Arithmetic",
-                        "op": "Sub",
+                        "op": "Max",
                         "left": {
-                          "value": "Property",
-                          "of": "This",
-                          "property": {"Counters": "revival"}
+                          "value": "Arithmetic",
+                          "op": "Sub",
+                          "left": {
+                            "value": "Property",
+                            "of": "This",
+                            "property": {"Counters": "revival"}
+                          },
+                          "right": 1
                         },
-                        "right": 1
-                      },
-                      "right": 0
+                        "right": 0
+                      }
                     }
-                  }
+                  ]
                 }
               ]
             }
@@ -4239,24 +4237,21 @@
           },
           "program": [
             {
-              "effect": "ChooseOne",
-              "options": [
-                [
-                  {
-                    "effect": "RevealUntil",
-                    "predicate": {"card_type": "Creature"},
-                    "effects": [
-                      {"effect": "Move", "what": "Selected", "to": "Hand"},
-                      {
-                        "effect": "Move",
-                        "library_end": "BottomRandom",
-                        "what": "Unselected",
-                        "to": "Library"
-                      }
-                    ]
-                  }
-                ],
-                []
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "RevealUntil",
+                  "predicate": {"card_type": "Creature"},
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
               ]
             }
           ]
@@ -4549,7 +4544,7 @@
                   "effect": "Move",
                   "what": "Triggering",
                   "to": "Exile",
-                  "with_counter": {"kind": "stash"}
+                  "with_counters": [{"kind": "stash"}]
                 }
               ]
             }
@@ -4759,7 +4754,7 @@
               "what": "Triggering",
               "to": "Battlefield",
               "under": "Owner",
-              "with_counter": {"kind": "plus_one_plus_one"}
+              "with_counters": [{"kind": "plus_one_plus_one"}]
             },
             {
               "effect": "ApplyContinuous",

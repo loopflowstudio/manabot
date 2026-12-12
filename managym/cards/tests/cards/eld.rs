@@ -2,8 +2,10 @@
 
 use crate::support::inspect::permanent_of;
 use crate::support::{
-    game::{five_color_setup, five_color_unfunded_setup, move_to_hand, Scenario},
-    inspect::{counters_of, has_action, library_card, permanent_named, zone_of},
+    game::{
+        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario,
+    },
+    inspect::{can_cast, counters_of, has_action, library_card, permanent_named, zone_of},
     play::{
         activate, activate_first, cast, cast_card, castable, choose, choose_mode, pass_until,
         play_and_settle, select_card, settle,
@@ -11,7 +13,16 @@ use crate::support::{
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
-    state::{game_object::PlayerId, mana::Mana, permanent::CounterKind, zone::ZoneType},
+    flow::turn::StepKind,
+    state::{
+        ability::{Effect, ObjectSelector, PlayerSelector},
+        effect::{EffectDuration, Modification},
+        game_object::{ObjectId, PlayerId, Target},
+        mana::Mana,
+        permanent::CounterKind,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    },
 };
 
 #[test]
@@ -1111,4 +1122,117 @@ fn syr_konrad_triggers_for_creatures_dying_with_it() {
         .battlefield_permanents_named(0, "Syr Konrad, the Grim")
         .is_empty());
     s.assert_life(1, life - 2);
+}
+
+fn silence_board() -> Scenario {
+    let mut s = five_color_setup(&["Deafening Silence", "Lightning Bolt", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Deafening Silence");
+    s
+}
+
+fn put_in_hand(s: &mut Scenario, player: usize, name: &str) -> ObjectId {
+    let card = force_new_card_in_hand(s, player, name);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    card
+}
+
+fn bolt_player(s: &mut Scenario, card: ObjectId, player: usize) {
+    cast_card(s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(player))));
+    settle(s);
+}
+
+/// CR 601.3: one noncreature spell each turn, counted per player.
+/// Creature spells neither count nor stop.
+#[test]
+fn deafening_silence_limits_each_player_to_one_noncreature_spell() {
+    let mut s = silence_board();
+    let first = put_in_hand(&mut s, 0, "Lightning Bolt");
+    let ogre = put_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    let ogre = put_in_hand(&mut s, 0, "Gray Ogre");
+    bolt_player(&mut s, first, 1);
+    let second = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, second));
+    assert!(can_cast(&s, ogre), "creature spells are not limited");
+
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    assert!(can_cast(&s, theirs), "the other player still has theirs");
+    bolt_player(&mut s, theirs, 0);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "R");
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    assert!(can_cast(&s, theirs), "the count resets each turn");
+}
+
+/// The same limit from a resolved effect rather than a static: it counts the
+/// turn's earlier casts, applies per player and ends with the turn.
+#[test]
+fn a_resolved_cast_limit_lasts_until_end_of_turn() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    let limit = Effect::ApplyContinuous {
+        affected: ObjectSelector::Players(PlayerSelector::EachPlayer),
+        modification: Modification::CantCastMoreThan {
+            spells: Box::new(CardPredicate::default()),
+            each_turn: 1,
+        },
+        duration: EffectDuration::EndOfTurn,
+    };
+    let rule = put_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().state[rule].spell_effects = vec![limit].into();
+    cast_card(&mut s, rule);
+    settle(&mut s);
+
+    let second = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, second), "the limiting spell itself counts");
+
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    s.pass_priority();
+    bolt_player(&mut s, theirs, 0);
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    assert!(!can_cast(&s, theirs), "one each");
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "R");
+    let theirs = put_in_hand(&mut s, 1, "Lightning Bolt");
+    assert!(can_cast(&s, theirs), "the effect ended with the turn");
+}
+
+/// A spell cast before Silence entered still counts, and so does Silence.
+#[test]
+fn deafening_silence_counts_earlier_casts_and_itself() {
+    let mut s = five_color_setup(&["Deafening Silence", "Lightning Bolt"]);
+    let bolt = put_in_hand(&mut s, 0, "Lightning Bolt");
+    bolt_player(&mut s, bolt, 1);
+    s.force_permanent_on_battlefield(0, "Deafening Silence");
+    let second = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, second));
+
+    let mut s = five_color_setup(&["Deafening Silence", "Lightning Bolt"]);
+    let silence = put_in_hand(&mut s, 0, "Deafening Silence");
+    cast_card(&mut s, silence);
+    settle(&mut s);
+    permanent_named(&s, "Deafening Silence");
+    let bolt = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, bolt));
+}
+
+/// Oracle ruling (2019-10-04): a countered noncreature spell was still cast.
+#[test]
+fn deafening_silence_counts_a_countered_spell() {
+    let mut s = five_color_setup(&["Deafening Silence", "Lightning Bolt", "Cancel"]);
+    s.force_permanent_on_battlefield(0, "Deafening Silence");
+    let bolt = put_in_hand(&mut s, 0, "Lightning Bolt");
+    let cancel = put_in_hand(&mut s, 1, "Cancel");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    cast_card(&mut s, cancel);
+    settle(&mut s);
+    s.assert_life(1, 20);
+    let second = put_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(!can_cast(&s, second));
 }

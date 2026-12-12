@@ -6,6 +6,7 @@
 //! their digest, so witness generation never copies the whole vocabulary.
 
 use crate::state::card::CardDefId;
+use crate::state::card::NameFilter;
 use std::{collections::BTreeSet, sync::Arc};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -50,19 +51,23 @@ pub struct NameVocabulary {
     artifacts: Vec<usize>,
     #[serde(skip)]
     nonlands: Vec<usize>,
+    #[serde(skip)]
+    lands: Vec<usize>,
 }
 
 impl NameVocabulary {
     /// Bind an already validated source. This enforces representation invariants,
     /// not Oracle legality; provenance and the accepted universe belong to callers.
     pub fn new(entries: Vec<NameCandidate>) -> Arc<Self> {
-        Self::with_subsets(entries, &BTreeSet::new(), &BTreeSet::new())
+        let none = BTreeSet::new();
+        Self::with_subsets(entries, &none, &none, &none)
     }
 
     pub(super) fn with_subsets(
         mut entries: Vec<NameCandidate>,
         artifact_names: &BTreeSet<&str>,
         nonland_names: &BTreeSet<&str>,
+        land_names: &BTreeSet<&str>,
     ) -> Arc<Self> {
         entries.sort_by(|a, b| a.name.cmp(&b.name));
         assert!(!entries.is_empty(), "empty naming vocabulary");
@@ -87,11 +92,17 @@ impl NameVocabulary {
             .enumerate()
             .filter_map(|(row, entry)| nonland_names.contains(entry.name.as_str()).then_some(row))
             .collect();
+        let lands = entries
+            .iter()
+            .enumerate()
+            .filter_map(|(row, entry)| land_names.contains(entry.name.as_str()).then_some(row))
+            .collect();
         Arc::new(Self {
             digest,
             entries,
             artifacts,
             nonlands,
+            lands,
         })
     }
 
@@ -123,23 +134,6 @@ impl NameVocabulary {
 /// Most options a naming prompt offers. Larger scopes publish groups first.
 pub const NAME_BRANCHING: usize = 64;
 
-/// Which catalog names a naming prompt may offer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
-pub enum NameFilter {
-    #[default]
-    Any,
-    /// Artifact card names.
-    ArtifactOnly,
-    /// Names of cards that are not lands (CR 201.4).
-    Nonland,
-}
-
-impl NameFilter {
-    fn is_any(&self) -> bool {
-        *self == Self::Any
-    }
-}
-
 /// A span of eligible names in sorted order. Filtered scopes index the
 /// catalog's matching subset while published offers use global catalog rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
@@ -160,10 +154,6 @@ pub enum NameOption {
 impl NameScope {
     pub fn artifact_only(&self) -> bool {
         self.filter == NameFilter::ArtifactOnly
-    }
-
-    pub fn nonland_only(&self) -> bool {
-        self.filter == NameFilter::Nonland
     }
 
     pub fn len(&self) -> usize {
@@ -229,26 +219,20 @@ impl NameScope {
 impl NameVocabulary {
     /// The whole vocabulary, the root naming prompt.
     pub fn root(&self) -> NameScope {
-        NameScope {
-            start: 0,
-            end: self.len(),
-            filter: NameFilter::Any,
-        }
+        self.scope(NameFilter::Any)
     }
 
-    pub(crate) fn artifact_scope(&self) -> NameScope {
+    /// The root naming prompt over the names `filter` admits.
+    pub(crate) fn scope(&self, filter: NameFilter) -> NameScope {
         NameScope {
             start: 0,
-            end: self.artifacts.len(),
-            filter: NameFilter::ArtifactOnly,
-        }
-    }
-
-    pub(crate) fn nonland_scope(&self) -> NameScope {
-        NameScope {
-            start: 0,
-            end: self.nonlands.len(),
-            filter: NameFilter::Nonland,
+            end: match filter {
+                NameFilter::Any => self.len(),
+                NameFilter::ArtifactOnly => self.artifacts.len(),
+                NameFilter::Nonland => self.nonlands.len(),
+                NameFilter::Land => self.lands.len(),
+            },
+            filter,
         }
     }
 
@@ -263,6 +247,7 @@ impl NameVocabulary {
             NameFilter::Any => row,
             NameFilter::ArtifactOnly => self.artifacts[row],
             NameFilter::Nonland => self.nonlands[row],
+            NameFilter::Land => self.lands[row],
         }
     }
 

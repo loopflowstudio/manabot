@@ -262,7 +262,7 @@ function isLand(permanent: PermanentState): boolean {
 function pileKey(item: PermanentItem): string {
   const p = item.permanent;
   if (item.paid || item.enchanting || item.attached.length || p.attacking || p.first_strike_participant || p.blocking !== undefined || p.effects?.length || p.copy_of) return `#${p.id}`;
-  return JSON.stringify([p.name, p.controller_id, p.power, p.toughness, p.face_down ?? false,
+  return JSON.stringify([p.name, p.definition_key, p.controller_id, p.power, p.toughness, p.face_down ?? false,
     p.summoning_sick, p.printed_loyalty ?? null, badgesOf(p),
     item.offers.map(placed => placed.offer.label)]);
 }
@@ -467,9 +467,9 @@ export function possessive(name: string): string {
   return /s$/i.test(name) ? `${name}'` : `${name}'s`;
 }
 
-/** Stack badges for prepare-spell identity and the flashback exit replacement. */
+/** Stack badges for prepare-spell identity and how the spell was cast. */
 export function stackProvenance(entry: StackEntryView, sneakDefender?: string): string[] {
-  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`].filter((tag): tag is string => Boolean(tag));
+  return [entry.sneak_defender && (sneakDefender ? `sneak → ${sneakDefender}` : 'sneak'), entry.from_prepared && 'prepare spell', entry.flashback && 'flashback', entry.cast_with === 'Harmonize' && 'harmonize', entry.cast_with === 'BeamMeUp' && 'beam me up', entry.chosen_creature_type && `chosen ${entry.chosen_creature_type}`, entry.colors?.length ? `colors ${entry.colors.join('/')}` : false].filter((tag): tag is string => Boolean(tag));
 }
 
 /**

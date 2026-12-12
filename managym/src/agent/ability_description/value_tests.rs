@@ -49,7 +49,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 25] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 26] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -72,6 +72,7 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         LifeLostThisWay => LifeLostThisWay, "the life lost this way";
         CardsDrawnThisWay => CardsDrawnThisWay, "the number of cards drawn this way";
         CountersRemovedThisWay => CountersRemovedThisWay, "the number of counters removed this way";
+        CoinsHeads => CoinsHeads, "the number of coins that came up heads";
         ManaSpentToCast { .. } => ManaSpentToCast { color: None }, "the amount of mana spent to cast it";
         StationAmount => StationAmount, "the tapped creature’s contribution to station";
         TurnHistory { .. } => EffectValue::this_turn_count(PlayerSelector::EachPlayer, TurnCount::CreaturesDied),
@@ -156,6 +157,7 @@ fn every_object_property_reaches_tokens_and_description() {
         Keywords(..) => Keywords(None), "number of keywords";
         Counters(..) => Counters(CounterKind::PlusOnePlusOne), "number of +1/+1 counters";
         TotalCounters => TotalCounters, "number of counters";
+        CounterKinds => CounterKinds, "number of kinds of counters";
     }) {
         let value = ObjectSelector::This.property(property, Aggregate::Sum);
         let expected = if matches!(property, ManaSpent | ColorsSpent) {
@@ -203,8 +205,8 @@ fn every_player_quantity_reaches_tokens_and_description() {
         CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
         CardsInLibrary => CardsInLibrary, "the number of cards in each opponent's library";
         CardsInGraveyard => CardsInGraveyard, "the number of cards in each opponent's graveyard";
+        ExtraTurnsBegun => ExtraTurnsBegun, "the number of extra turns each opponent has begun";
         TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
-        CreaturesAttackedThisTurn => CreaturesAttackedThisTurn, "the number of creatures attacked with this turn by each opponent";
         Speed => Speed, "each opponent's speed";
     }) {
         let value = EffectValue::player(PlayerSelector::EachOpponent, quantity);

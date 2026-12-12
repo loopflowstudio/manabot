@@ -178,14 +178,10 @@ impl Game {
             PlayerQuantity::CardsInGraveyard => {
                 self.state.zones.size(ZoneType::Graveyard, player) as i32
             }
-            PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
-            PlayerQuantity::CreaturesAttackedThisTurn => {
-                if self.active_player() == player {
-                    self.state.turn.attacks_this_turn.len() as i32
-                } else {
-                    0
-                }
+            PlayerQuantity::ExtraTurnsBegun => {
+                i32::from(self.state.turn.extra_turns_begun[player.0])
             }
+            PlayerQuantity::TurnsTaken => self.state.turn.own_turn_round(player.0) as i32,
         }
     }
 }
@@ -246,7 +242,9 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
     let each_with_bound = ObjectSelector::Each {
-        clause: crate::state::ability::ObjectClause::permanent(CardPredicate::default()),
+        clause: Box::new(crate::state::ability::ObjectClause::permanent(
+            CardPredicate::default(),
+        )),
         controller: None,
         except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),

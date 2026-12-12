@@ -1,9 +1,14 @@
 {
-  "9ed2d2f3-e1b0-41e0-a29d-31624e5e9004": {
-    "colors": {
-      "engine": ["W"],
-      "scryfall": [],
-      "reason": "Scryfall omits 'W' on thob T 0001 despite the white-framed printed token and The Eagles Are Coming! (hob #205) Oracle text ('create a 4/4 white Bird Soldier creature token with flying')."
+  "8ea4fc2f-95a4-49d0-b06e-b88d19637737": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set N/N token: endure N creates an N/N white Spirit creature token (CR 701.63a) and sets its base over the 0/0 definition (CR 111.3, not a CDA); ttdm #9 prints */* with no CDA text."
     }
   },
   "d791c7af-1ba7-45ab-ad0c-be9ebc9e51f9": {
