@@ -1588,7 +1588,7 @@ impl<'a> Projection<'a> {
             if pending.riot_owed > 0 {
                 self.field("riot choices remaining", &pending.riot_owed);
             }
-            if let Some((kind, count)) = pending.copy_counters {
+            for &(kind, count) in pending.copy_counters.iter().flat_map(|c| c.iter()) {
                 self.field_with_note("copy entry counters", &(kind, count), || {
                     counted_counters(kind, count as i64)
                 });

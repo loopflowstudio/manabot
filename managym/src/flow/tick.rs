@@ -501,6 +501,12 @@ impl Game {
                 // its turning over is matched against the face it turned to
                 // before the check can turn it back (CR 603.2).
                 let active = self.active_player();
+                // CR 502.3 — Each choice not to untap comes before the
+                // permanents untap, one question at a time: either answer
+                // takes that permanent out of the next round of questions.
+                if let Some(space) = self.ask_next_may_not_untap(active) {
+                    return Some(space);
+                }
                 self.end_until_your_next_turn_effects(active);
                 self.refresh_control();
                 self.presentation_cut();

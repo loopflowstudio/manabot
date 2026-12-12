@@ -1041,7 +1041,7 @@ fn voltaic_visionary_transforms_when_its_exiled_modal_creature_is_cast() {
     )));
     cast_card(&mut s, mimic);
     assert_eq!(top_spell(&s).profile, SpellProfile::Front);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     resolve_top(&mut s);
     assert_eq!(name(&s, visionary), "Volt-Charged Berserker");
     assert_eq!(stack_len(&s), 1, "Glasspool Mimic is still on the stack");
@@ -1756,6 +1756,7 @@ fn villager_copying_at_night() -> (Scenario, PermanentId) {
             on: EntryCopyScope::This(managym_state::ability::ObjectClause::creature()),
             exceptions: vec![],
             additional_counters: None,
+            copied_counters: false,
             then: Vec::new(),
         });
     while s.action_space().kind == ActionSpaceKind::Modal {
@@ -10659,7 +10660,7 @@ fn reckless_impulse_exile_respects_costs_and_normal_timing() {
     assert!(!castable(&mut s, divination), "still costs {{2}}{{U}}");
     s.set_player_mana_pool(0, "2U");
     cast_card(&mut s, divination);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.mana().len(), 3);
     settle(&mut s);
     play_exiled_land(&mut s, land);
@@ -11202,7 +11203,7 @@ fn cemetery_illuminator_tests_the_cast_face_against_the_exiled_card_type() {
         assert_eq!(casts(&s, top), [(allowed, None)]);
         cast_card(&mut s, top);
         assert_eq!(top_spell(&s).profile, allowed);
-        assert_eq!(top_spell(&s).cast_from, ZoneType::Library);
+        assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Library));
         settle(&mut s);
         assert_eq!(zone_of(&s, top), Some(destination));
         if allowed == SpellProfile::Adventure {
@@ -12290,7 +12291,7 @@ fn chandra_middle_checks_the_exiled_card_and_keeps_normal_casting_rules() {
             cast_card(&mut s, dragon);
             assert!(s.choose_target(Target::StackSpell(consider)));
             assert_eq!(top_spell(&s).profile, SpellProfile::Omen);
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
             assert_eq!(top_spell(&s).spent.mana().len(), 2);
             let hand_size = hand(&s, 0).len();
             settle(&mut s);

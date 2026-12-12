@@ -561,7 +561,7 @@ fn garruks_horde_reveals_the_top_and_casts_only_creatures_from_it() {
             pay_rest(&mut s);
             assert_eq!(
                 crate::support::inspect::top_spell(&s).cast_from,
-                ZoneType::Library
+                Some(ZoneType::Library)
             );
         }
     }
@@ -594,7 +594,7 @@ fn garruks_horde_respects_flash_on_the_opponents_turn() {
         if flash {
             cast_card(&mut s, top);
             pay_rest(&mut s);
-            assert_eq!(top_spell(&s).cast_from, ZoneType::Library);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Library));
         }
     }
 }

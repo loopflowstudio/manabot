@@ -161,6 +161,12 @@ pub struct PlayerData {
     /// Extra turns this player will take after this one (CR 500.7).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,
+    /// Extra turns this player has begun this game (CR 500.7).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub extra_turns_begun: u32,
+    /// Whether this player has cast a spell in an earlier turn of the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_in_earlier_turn: bool,
     /// Additional combat phases still to come this turn, on the active
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -743,7 +749,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 95] = [
+pub const MODIFICATION_NAMES: [&str; 97] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -835,9 +841,11 @@ pub const MODIFICATION_NAMES: [&str; 95] = [
     "CantDraw",
     "ExileOnResolve",
     Restriction::CantBeBeamedUp.name(),
+    Restriction::CantPhaseIn.name(),
     "Regenerate",
     "CantCastMoreThan",
     "ModifyCounters",
+    "TriggersAdditionalTime",
     "DamageLifeFloor",
 ];
 
@@ -957,6 +965,7 @@ impl ContinuousEffectData {
             | Modification::AddChosenColor
             | Modification::AddChosenCreatureType
             | Modification::GrantEmbalm
+            | Modification::TriggersAdditionalTime
             | Modification::GrantActivated(_)
             | Modification::GrantTriggered(_)
             | Modification::GrantStatic(_) => {
@@ -1900,6 +1909,8 @@ impl Observation {
                 .iter()
                 .filter(|turn| turn.player == player)
                 .count() as u32,
+            extra_turns_begun: u32::from(game.state.turn.extra_turns_begun[player.0]),
+            cast_in_earlier_turn: game.state.turn.casts.cast_in_earlier_turn[player.0],
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
             } else {
@@ -1975,7 +1986,7 @@ impl Observation {
             registry_key: looked_at.map_or(object.registry_key.0, |id| id.0) as i32,
             is_copy: !object.is_card(),
             has_announced_x: has_x,
-            cast_from_graveyard: object.is_card() && spell.cast_from == ZoneType::Graveyard,
+            cast_from_graveyard: object.is_card() && spell.cast_from == Some(ZoneType::Graveyard),
             effective_mana_value: game.object_mana_value(spell.object),
             characteristics: {
                 let (power, toughness) = game.object_pt(spell.object);

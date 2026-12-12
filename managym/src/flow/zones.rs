@@ -471,6 +471,56 @@ impl Game {
         }
     }
 
+    /// CR 502.3: ask `player` about the next tapped permanent that they may
+    /// choose not to untap. Choosing to untap does it at once; choosing not
+    /// to leaves a record that it doesn't untap this step. A permanent that
+    /// can't untap, or whose stun counter would be removed instead, asks
+    /// nothing.
+    pub(crate) fn ask_next_may_not_untap(
+        &mut self,
+        player: PlayerId,
+    ) -> Option<crate::agent::action::ActionSpace> {
+        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::state::ability::{Effect, ObjectSelector};
+        use crate::state::card::Restriction;
+        use crate::state::effect::{EffectDuration, Modification};
+        if !self.may_have_board_feature(super::statics::BoardFeature::MayNotUntap) {
+            return None;
+        }
+        let asked = self
+            .layer_views(self.iter_battlefield_permanents(player))
+            .filter(|(id, view)| {
+                view.static_abilities.contains(&StaticAbility::MayNotUntap)
+                    && self.state.permanents[*id]
+                        .as_ref()
+                        .is_some_and(|permanent| {
+                            permanent.tapped && permanent.counter_count(CounterKind::Stun) == 0
+                        })
+                    && !self.doesnt_untap(*id)
+                    && !self.cant_become_untapped(*id)
+            })
+            .find_map(|(id, _)| self.permanent_object(id))?;
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.completion = FrameCompletion::Continue;
+        frame.bind_source(Some(asked), Some(asked));
+        let this = || ObjectSelector::This;
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame,
+            decision: Decision::ChooseOption {
+                player,
+                options: vec![
+                    vec![Effect::ApplyContinuous {
+                        affected: this(),
+                        modification: Modification::Restriction(Restriction::DoesntUntap),
+                        duration: EffectDuration::YourNextUntapStep,
+                    }],
+                    vec![Effect::Untap { what: this() }],
+                ],
+            },
+        });
+        self.suspended_decision_action_space()
+    }
+
     /// Untap the other players' permanents that untap during each other
     /// player's untap step (Bender's Waterskin), unless they've lost that
     /// ability.
@@ -716,6 +766,13 @@ impl Game {
         }
         let untapped = self.state.untap(permanent_id);
         if untapped {
+            if let Some(object) = self.permanent_object(permanent_id) {
+                // CR 611.2b: "for as long as [this] remains tapped".
+                self.end_effects(|effect| {
+                    effect.duration == EffectDuration::WhileSourceTapped
+                        && effect.source_object == Some(object)
+                });
+            }
             self.emit(GameEvent::PermanentUntapped {
                 permanent: permanent_id,
             });
@@ -879,12 +936,15 @@ impl Game {
             } else {
                 HistoryReads::definition(definition)
             };
+            let previous = self.pool_history_reads;
             self.pool_history_reads.include(reads);
+            if previous != self.pool_history_reads {
+                // Layer finalization consults the pool for granted abilities' history reads.
+                self.state.invalidate_all();
+            }
             self.pool_morph_or_suspend |= printed.may_morph_or_suspend();
         }
-        self.state.objects.push(object);
-        self.state.object_to_permanent.push(None);
-        self.state.zones.allocate()
+        self.state.allocate_unzoned_object(object)
     }
 
     /// A spell copy starts in its creation zone at incarnation zero. Capture its
@@ -1199,7 +1259,10 @@ impl Game {
         cast: CastChoices,
     ) -> Option<LatestAppearance> {
         let prior = appearance.id();
-        let cast_from = self.cast_origin_zone(prior, cast)?;
+        let cast_from = self.cast_origin_zone(prior, cast);
+        if cast_from.is_none() {
+            self.remember_outside_game_play(prior);
+        }
         // CR 400.7g, h: the spell is the object the card became on the stack.
         let arrival = self
             .move_object_with_entry(
@@ -1671,6 +1734,15 @@ impl Game {
                 &mut history.creatures_died,
                 u16::from(to_zone == ZoneType::Graveyard && lki.was_creature()),
             );
+            if to_zone == ZoneType::Hand {
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::PermanentsReturnedToHand)
+                        .permanents_returned_to_hand,
+                    1,
+                );
+            }
             if to_zone == ZoneType::Graveyard && self.state.combat.is_some() {
                 if let Some(exposure) = self.exposure_mut() {
                     exposure.combat.deaths.insert(lki.permanent);
@@ -1693,7 +1765,8 @@ impl Game {
                         .then(|| lki.spent.clone()),
                     cast_from: self.state[spell.object]
                         .is_card()
-                        .then_some(spell.cast_from),
+                        .then_some(spell.cast_from)
+                        .flatten(),
                     cast_keyword: lki.spent.cast_keyword(),
                 });
                 let object = spell.object;

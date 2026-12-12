@@ -183,6 +183,7 @@ impl BoardArithmeticProfile {
             | BeginOnBattlefieldWith { .. }
             | AnyNumberInDeck
             | HexproofFrom(_)
+            | AbilitiesCantTarget(_)
             | Protection(_)
             | Landwalk(_)
             | SpellsCantBeCountered(_)
@@ -208,6 +209,7 @@ impl BoardArithmeticProfile {
             | TriggersAdditionalTime(_)
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
+            | MayNotUntap
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
             | SpellsHaveConspire { .. }
@@ -302,6 +304,7 @@ impl BoardArithmeticProfile {
             | AddChosenColor
             | AddChosenCreatureType
             | GrantEmbalm
+            | TriggersAdditionalTime
             | NoManaCost
             | GrantActivated(_)
             | GrantStatic(_)
@@ -370,7 +373,9 @@ impl BoardArithmeticProfile {
             }
             ReplacementEffect::Skip { .. } => self.skip_replacements = true,
             // Destruction is no payment event.
-            ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {}
+            ReplacementEffect::Regenerate
+            | ReplacementEffect::ShieldDestruction
+            | ReplacementEffect::DestroyInstead { .. } => {}
             ReplacementEffect::ModifyDamage {
                 source,
                 recipient,
@@ -416,6 +421,7 @@ impl BoardArithmeticProfile {
             | ReplacementEffect::ConniveInstead { .. }
             | ReplacementEffect::EntersPrepared
             | ReplacementEffect::EntersTapped { .. }
+            | ReplacementEffect::EntersAttacking { .. }
             | ReplacementEffect::EntersUntapped { .. }
             | ReplacementEffect::EntersTappedUnless(_)
             | ReplacementEffect::Riot { .. }

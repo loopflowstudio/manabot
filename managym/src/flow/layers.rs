@@ -450,6 +450,7 @@ pub(super) struct EvaluatedBoard<'a> {
     /// (CR 613.6).
     pub global_added_colors: u8,
     pub has_layer_effects: bool,
+    pub has_layers_before_power: bool,
     pub command_static_sources: [Vec<ObjectId>; 2],
     /// Reads of every node except those in `keyword_reads`.
     pub reads: StateReads,
@@ -590,6 +591,20 @@ impl EnteringPermanent {
         game.with_predicate_source(Asker::Source(source), predicate, |asker| {
             self.predicate_view(view).matches(predicate, asker.as_ref())
         })
+    }
+
+    /// A power/toughness effect cannot change a simple entrant's card types.
+    pub(super) fn unmodified_types(&self, game: &Game, moment: EntryMoment) -> Option<CardTypes> {
+        if !self.record.statics.is_empty()
+            || self.entry_modifications.is_some()
+            || !self.permanent.counters.is_empty()
+            || game.layer_board().has_layers_before_power
+        {
+            return None;
+        }
+        let types = self.record.types;
+        debug_assert_eq!(types, game.entering_characteristics(self, moment).types);
+        Some(types)
     }
 
     /// With no layer effects on the battlefield or this entrant, its layer
@@ -948,6 +963,7 @@ impl ReadSet {
             // Mana value is not a layered field; `reads_mana_value` covers it.
             Some(
                 SourceRelation::ChosenParity
+                | SourceRelation::ManaValueEqualsChosenNumber
                 | SourceRelation::ManaValueAtMostSourcePower
                 | SourceRelation::ManaValueEqualsSourcePower,
             )
@@ -1191,6 +1207,7 @@ impl ReadSet {
                 // Immutable, rolled over with the turn, or never read by a layer.
                 PlayerQuantity::StartingLife
                 | PlayerQuantity::TurnsTaken
+                | PlayerQuantity::ExtraTurnsBegun
                 | PlayerQuantity::CardsInLibrary => {}
             },
             EffectValue::TurnHistory { count, turn, .. } => self
@@ -1288,6 +1305,7 @@ impl ReadSet {
             Condition::FirstOfTurn(crate::state::ability::TurnOccurrence::Upkeep) => {
                 self.state.step = true
             }
+            Condition::FirstSpellOfGame => self.condition_history(condition),
             Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
@@ -1308,6 +1326,12 @@ impl ReadSet {
                     self.state.graveyard.fields |= COLORS;
                 }
                 self.fields |= COLORS;
+            }
+            Condition::ObjectsShareCardType { of } => {
+                if self.selector(of) {
+                    self.state.graveyard.fields |= CARD_TYPES;
+                }
+                self.fields |= CARD_TYPES;
             }
             Condition::DuringCombat
             | Condition::BeforeCombatDamage
@@ -2576,6 +2600,7 @@ pub(super) fn evaluate_board<T>(
         pool_history_reads: game.pool_history_reads,
         removes_abilities,
         global_added_colors,
+        has_layers_before_power: active_layers & !Layer::Ability.after_mask() != 0,
         has_layer_effects: active_layers != 0 || has_pt_counters,
         command_static_sources,
         reads,
@@ -3931,7 +3956,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .permanent
                         .spell_entry
                         .as_ref()
-                        .and_then(|spell| spell.cast_from)
+                        .and_then(|spell| spell.cast_origin())
                         .is_some_and(|from| {
                             self.input.game().cast_from_matches(
                                 source.object,
@@ -4842,6 +4867,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::BeginOnBattlefieldWith { .. }
         | StaticAbility::AnyNumberInDeck
         | StaticAbility::HexproofFrom(_)
+        | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::Protection(_)
         | StaticAbility::Landwalk(_)
         | StaticAbility::PlayerHas { .. }
@@ -4870,6 +4896,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::SetsLandType(_)
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
+        | StaticAbility::MayNotUntap
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }

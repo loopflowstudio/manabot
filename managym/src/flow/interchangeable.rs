@@ -534,6 +534,7 @@ impl<'a> ReferenceCensus<'a> {
             ability_uses_this_turn,
             ability_resolutions_this_turn,
             extra_turns: _,
+            extra_turns_begun: _,
             beginning: _,
             resume_with: _,
             additional_combats: _,
@@ -1811,6 +1812,7 @@ impl<'a> ReferenceCensus<'a> {
             entry_copy: _,
             attached_to,
             attack_target,
+            enters_attacking: _,
             blocked_attacker,
             library_departure: _,
         } = entry;

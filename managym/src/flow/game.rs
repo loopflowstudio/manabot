@@ -340,9 +340,14 @@ impl GameState {
         self.objects.card_id(object)
     }
 
-    /// Read one appearance, rejecting departed objects even when their
-    /// physical card still occupies the same storage slot.
-    pub fn object(
+    /// Whether `object` is a card its owner holds outside the game (CR 400.11):
+    /// in their sideboard and in no zone.
+    pub fn is_outside_game(&self, object: ObjectId) -> bool {
+        self.zones.zone_of(object).is_none() && self.unzoned_object(object).is_ok()
+    }
+
+    #[cold]
+    fn unzoned_object(
         &self,
         object: ObjectId,
     ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
@@ -350,10 +355,33 @@ impl GameState {
             .objects
             .get(object.slot())
             .ok_or(ObjectLookupError::Missing)?;
-        if self.zones.zone_of(object).is_none() {
-            return Err(ObjectLookupError::Stale);
+        if self.zones.is_latest(object)
+            && self.card_id(object).is_some_and(|card| {
+                self.zones.object_of(card) == object
+                    && self.players[self.cards[card].owner.0]
+                        .sideboard
+                        .contains(&card)
+            })
+        {
+            Ok(value)
+        } else {
+            Err(ObjectLookupError::Stale)
         }
-        Ok(value)
+    }
+
+    /// Read one appearance, rejecting departed objects even when their
+    /// physical card still occupies the same storage slot. A card outside
+    /// the game has no zone but is current.
+    pub fn object(
+        &self,
+        object: ObjectId,
+    ) -> Result<&crate::state::game_object::Object, ObjectLookupError> {
+        if self.zones.zone_of(object).is_none() {
+            return self.unzoned_object(object);
+        }
+        self.objects
+            .get(object.slot())
+            .ok_or(ObjectLookupError::Missing)
     }
 
     /// Zone-entry authority may inspect an allocated row before it is in a
@@ -634,7 +662,8 @@ impl CastChoiceStep {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct CastOrigin {
     pub object: ObjectId,
-    pub zone: ZoneType,
+    /// `None` outside the game (CR 400.11).
+    pub zone: Option<ZoneType>,
     /// The permanent appearance that prepared this copy, if any (CR 723.3d).
     pub prepared_source: Option<ObjectId>,
 }
@@ -2163,6 +2192,18 @@ impl TrackedState {
 
     // Zone changes feed the derivations that read the zones they touch.
 
+    /// Append an unzoned token or spell copy. Layer inputs change when it enters a zone.
+    pub(super) fn allocate_unzoned_object(
+        &mut self,
+        object: crate::state::game_object::Object,
+    ) -> ObjectId {
+        self.note_write();
+        self.transients_checked = false;
+        self.state.objects.push(object);
+        self.state.object_to_permanent.push(None);
+        self.state.zones.allocate()
+    }
+
     /// Mint the appearance `object` becomes in `holder`'s `to_zone` (CR
     /// 400.7) and return it: the slot's next generation, with the row's
     /// base and entry values consumed together. Characteristics read the
@@ -2253,7 +2294,7 @@ impl Deref for TrackedState {
 }
 
 impl TrackedState {
-    fn invalidate_all(&mut self) {
+    pub(super) fn invalidate_all(&mut self) {
         self.board_features.take();
         self.transients_checked = false;
         self.graveyard_triggers_absent.set(false);

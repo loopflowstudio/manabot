@@ -77,7 +77,7 @@ impl EffectObject {
         // An unrelated departure leaves the grant active without a source row.
         let (spell, cast) = game.pending_spell_cast()?;
         let origin = cast.origin?;
-        if origin.object != object || origin.zone != ZoneType::Exile {
+        if origin.object != object || origin.zone != Some(ZoneType::Exile) {
             return None;
         }
         let reference = game.object_event_ref(spell)?;
@@ -360,6 +360,7 @@ pub(super) fn duration_code(duration: &str) -> Option<i64> {
         "EndOfCombat" => Some(10),
         "YourNextUntapStep" => Some(11),
         "WhileYouControlAffected" => Some(12),
+        "WhileSourceTapped" => Some(13),
         _ => None,
     }
 }

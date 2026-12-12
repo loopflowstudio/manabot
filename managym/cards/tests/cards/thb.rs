@@ -447,7 +447,7 @@ fn underworld_breach_grants_escape_for_mana_plus_three_other_cards() {
 
     cast_card(&mut s, bolt);
     crate::support::play::target_opponent(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
     for card in [ogre, wurm, giant] {
         select_card(&mut s, card);
     }

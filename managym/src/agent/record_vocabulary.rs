@@ -192,6 +192,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.record(Token, "CopyEffect", None);
     out.record(Token, POOLED_MANA, None);
     out.variant("StaticAbility::HexproofFrom");
+    out.variant("StaticAbility::AbilitiesCantTarget");
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");
     out.variant("ChosenOpponent::OtherPlayer");
@@ -309,6 +310,7 @@ pub(crate) const PLAYER_HISTORY_WITNESS: PlayerTurnHistory = PlayerTurnHistory {
     cards_put_into_exile: 1,
     tokens_created: 1,
     dilemmas_faced: 1,
+    permanents_returned_to_hand: 1,
 };
 
 fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
@@ -354,7 +356,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                 TransformAction, ValueChoiceKind,
             },
             cost_modification::{CostModification, CostSubject},
-            effect::{CopyEffect, CopyException, Modification},
+            effect::{CopyEffect, CopyException, EffectDuration, Modification},
             game_object::PlayerId,
             mana::{
                 Mana, ManaClass, ManaCost, ManaExpiry, ManaRestriction, ManaSpending, SpendEffect,
@@ -464,7 +466,25 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         register_rules(out, &quality);
     }
     register_rules(out, &StaticAbility::HexproofFrom(SourceQuality::Everything));
+    register_rules(
+        out,
+        &StaticAbility::AbilitiesCantTarget(SourceQuality::Everything),
+    );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
+    // The untap question offered for "you may choose not to untap" (CR 502.3).
+    register_rules(
+        out,
+        &[
+            Effect::ApplyContinuous {
+                affected: ObjectSelector::This,
+                modification: Modification::Restriction(Restriction::DoesntUntap),
+                duration: EffectDuration::YourNextUntapStep,
+            },
+            Effect::Untap {
+                what: ObjectSelector::This,
+            },
+        ],
+    );
     witnesses!(out, StateBasedAction; ZeroLoyalty, LegendRule, ZeroLife);
     let two = OfferedMana::new(&ManaCost::parse("{2}")).expect("plain cost");
     witnesses!(out, CastAlternative; Free, Permission, Warp, FaceDown, Cost(0), Mana(two), TextSwap(TextSwap::Cleave));
@@ -486,6 +506,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         SpellsCast, PlusOneCountersPutOnCreatures, CountersPutOnCreatures, DamageTaken, CombatDamageTaken,
         NoncombatDamageTaken, PlaysOutsideHand,
         CardsLeftGraveyard, CardsPutIntoExile, TokensCreated, DilemmasFaced,
+        PermanentsReturnedToHand,
     );
     witnesses!(out, HistoryTurn; ThisTurn, LastTurn);
     register_rules(
@@ -618,7 +639,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, PlayCost;
         Normal, OwnManaCost, WithoutPayingManaCost, Mana(ManaCost::parse("{1}")),
         Sneak(Some(ManaCost::parse("{1}"))), WaterbendManaValue, Foretell, PayLifeManaValue,
-        BeamMeUp(ManaCost::parse("{1}")),
+        BeamMeUp(ManaCost::parse("{1}")), GrantedBeamMeUp,
         Miracle(ManaCost::parse("{1}")),
     );
     witnesses!(out, LeaveStack; Normal, Exile, ExileInsteadOfGraveyard);
@@ -797,6 +818,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddChosenColor,
         AddChosenCreatureType,
         GrantEmbalm,
+        TriggersAdditionalTime,
         NoManaCost,
         GrantActivated(activated()),
         GrantTriggered(triggered()),
@@ -870,6 +892,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             transform: DamageTransform::Prevent(1),
         },
         EntersTapped { on: EntryScope::This },
+        EntersAttacking { on: EntryScope::This },
         EntersUntapped { on: EntryScope::This },
         Riot { on: EntryScope::This },
         EntersTappedUnless(EntryUnless::Condition(Condition::YourTurn)),
@@ -887,6 +910,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         MultiplyTokens { multiplier: 2 },
         Regenerate,
         ShieldDestruction,
+        DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
         AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
         ReplaceTokenCreation {
             predicate: creature(),
@@ -898,6 +922,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             on: EntryCopyScope::This(ObjectClause::creature()),
             exceptions: vec![CopyException::Nonlegendary],
             additional_counters: Some((counter, EffectValue::Fixed(1))),
+            copied_counters: false,
             then: Vec::new(),
         },
     );

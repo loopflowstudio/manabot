@@ -1120,7 +1120,7 @@ fn flameshape_cards_are_hidden_and_locked_without_a_wizard() {
     let wizard = permanent_named(&s, "Gandalf, Goblins' Bane");
     let object = s.game().state.permanents[wizard].as_ref().unwrap().object;
     let mut response = s.clone();
-    assert_eq!(top_spell(&response).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&response).cast_from, Some(ZoneType::Exile));
     move_card(&mut response, object, ZoneType::Graveyard);
     assert_eq!(
         zone_of(&response, now(&response, strike)),
@@ -8911,7 +8911,7 @@ fn inside_information_disallows_cleave_but_keeps_mandatory_additional_costs() {
     assert!(s.choose_target(Target::Permanent(giant)));
     let payment = card_of(&s, ogre);
     select_card(&mut s, payment);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_cast_price(&s, "", 1);
     s.assert_life(0, 19);
     assert!(s.game().state.permanents[ogre].is_none());

@@ -435,15 +435,15 @@ impl ManaRestriction {
                 SpendingContext::Cast { spell, .. } if !spell.0.types.is_artifact()
             ),
             Self::OnlySpellsFrom(zone) => {
-                matches!(context, SpendingContext::Cast { from, .. } if from == zone)
+                matches!(context, SpendingContext::Cast { from, .. } if *from == Some(*zone))
             }
             Self::OnlySpellsOutsideHand => {
-                matches!(context, SpendingContext::Cast { from, .. } if *from != ZoneType::Hand)
+                matches!(context, SpendingContext::Cast { from, .. } if *from != Some(ZoneType::Hand))
             }
             Self::ExceptSpellsFromHand => !matches!(
                 context,
                 SpendingContext::Cast {
-                    from: ZoneType::Hand,
+                    from: Some(ZoneType::Hand),
                     ..
                 }
             ),
@@ -954,7 +954,8 @@ pub enum SpendingContext {
     /// it moves to the stack).
     Cast {
         spell: SpellSnapshot,
-        from: ZoneType,
+        /// `None` from outside the game (CR 400.11).
+        from: Option<ZoneType>,
         /// The announced value of X. The cost's own symbols already show it.
         #[serde(skip)]
         x: u8,
@@ -984,7 +985,7 @@ impl SpendingContext {
                 types: crate::card::CardTypes::new(types),
                 ..Default::default()
             })),
-            from: ZoneType::Hand,
+            from: Some(ZoneType::Hand),
             x: 0,
             added_colors: 0,
         }

@@ -1297,7 +1297,7 @@ impl Game {
                     }
                     StackObject::Spell(SpellOnStack {
                         leave_stack: Default::default(),
-                        cast_from: ZoneType::Hand,
+                        cast_from: Some(ZoneType::Hand),
                         from_prepared: false,
                         profile: Default::default(),
                         id,
