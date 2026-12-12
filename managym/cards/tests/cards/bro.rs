@@ -907,4 +907,36 @@ mod gix {
         });
         assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), before + 1);
     }
+
+    #[test]
+    fn the_land_is_not_playable_after_the_land_drop_is_used() {
+        let (mut s, gix) = gix_with_hand(&[], 1);
+        crate::support::play::play_land(&mut s, "Plains");
+        pin_library_top(&mut s, 1, &["Mountain"]);
+        activate_for(&mut s, gix, 1);
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, managym::agent::action::Action::PlayLand { .. })),
+            "CR 305.2: the land drop is already spent"
+        );
+    }
+
+    #[test]
+    fn exiled_spell_is_cast_without_paying_its_mana_cost() {
+        let (mut s, gix) = gix_with_hand(&["Gray Ogre"], 1);
+        pin_library_top(&mut s, 1, &["Gray Ogre"]);
+        activate_for(&mut s, gix, 1);
+        let before = s.battlefield_permanents_named(0, "Gray Ogre").len();
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::SelectCard { .. })
+        });
+        resolve_top(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            before + 1,
+            "the opponent's Gray Ogre was cast for free under Gix's controller"
+        );
+    }
 }
