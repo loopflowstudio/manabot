@@ -1976,3 +1976,11 @@ Sync to main is complete. Keep the branch unpublished while the two-seed
 evaluation gate is open. Resume and score from the frozen source revisions
 recorded in the plan. Same-host throughput is reported at shared update 200
 for the two co-resident arms, separately from the seed 40902 u800 comparison.
+
+## MTG-691 experiment-report (Scene, headless)
+
+- Synced main (`adce3888aa`) before promoting so the default lands on Scene `tla-v4`. Main had gated combat probes off for Scene (`settings.scene is None` in `self_play.py`, `combat_probe_every=0` in the recipe); this branch's Scene probe makes both unnecessary, so the merge drops the gate and the recipe drops the override. Reversible: restore `combat_probe_every=0` in `tla_trophy.settings` if probe time matters more than the guard.
+- Amended `tla-v4` in place (dated note in `manabot/recipes/tla_trophy.md`) instead of minting `tla-v5`: `tla-v4` is two days old with no control cohort yet. Reversible.
+- Measured on `W256L12_P6`; promoted for every Scene width (the default is `W384L12_P6`). The mechanism (idle stream removal, cut bootstraps) does not depend on width; the report names this as the first revisit.
+- Scene result files stay in the Etude run store (`r2://manabot/jobs/tla_batch_closure_scene/`) rather than being copied to `experiments/data/` through `manabot.data publish`.
+- The v11 `tla-v3` path keeps `complete-games`; its L4 screen stays inconclusive.

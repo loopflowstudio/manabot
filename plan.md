@@ -10,9 +10,8 @@ Pivoted onto Scene `w256l12-p6` (`rmsnorm_swiglu`, 19.25M params, `ema=0.99`, `e
 2. **Scene combat saturation probe:**
    - `manabot/training/combat_probe.py`: supports `SceneSpace` two-offer declare/decline log-odds gap and `|gap| > 9.2` saturation (`combat/attack/saturated`, `combat/block/saturated`) without v11 permanent-table edits.
 
-## Next step (`experiment-run`)
+## State (2026-12-12, after experiment-report)
 
-1. Launch all 6 packed runs (`scene-complete-games`, `scene-exact-quota`, `scene-exact-quota-matched` × seeds `40901`, `40902`, `max_training_seconds=18_000` / 5.0 h active, `$4.00`/run = `$24.00` <= `$25.00` cap) under `--experiment tla_batch_closure_scene` on **one shared RTX PRO 6000 / Colab G4** (`--rent colab-g4-s8` preferred; fallback `--rent rp-pro6000-s8`; never Colab L4) from the committed HEAD revision.
-2. Monitor all 6 runs through 5.0 active hours (watching `bootstrapped_tail_fraction`, `combat/attack/saturated`, `combat/block/saturated`, `coordinates/vram_peak_bytes`, `coordinates/rss_bytes`, and `numerical/*` guards). Distinct `scene-*` job names and `--experiment tla_batch_closure_scene` keep the new $25 ceiling and run store completely separate from the Dec 4 v11 runs in `tla_batch_closure`.
-3. Run all held-out TLA trophy evaluations locally at `$0` on M4 Max MLX (`ETUDE_EVAL_WORKERS=1 MANABOT_EVAL_DEVICE=mlx` with `--extra artifacts --extra evaluation --extra mlx`, NEVER on `mini-r2`): 32-deal learning curves vs `native-v4`, 160-deal endpoint top-ups vs `native-v4`, and 160-deal direct H2H at both matched active time and equal learner decisions.
-4. If `exact-quota` wins cleanly at matched wall time across both seeds without regressions, promote `batch_closure="exact-quota"` into the standing default in the same PR during `experiment-report`.
+- All 6 Scene runs and 4,992 evaluation deals done; report rewritten reader-first (`experiments/reports/tla_batch_closure.md`, verdict `promoted`).
+- Synced main (`adce3888aa`); promoted `batch_closure="exact-quota"` into Scene `tla-v4` and kept the Scene combat probe on (`50ed6365c3`). Ledger rows `exact-quota` (promoted) and `exact-quota-160` (inconclusive).
+- Next: publish the PR and review. Branch is still unpublished.
