@@ -644,6 +644,8 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CastOnlyFromHand": "can cast spells only from their hand",
         "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
+        "CantCastOrActivate": "can't cast spells or activate abilities",
+        "HandRevealed": "plays with their hand revealed",
         "CantLoseAndOpponentsCantWin": "can't lose the game and their opponents can't win the game",
         "CantActivatePowerUp": "can't activate power-up abilities",
         "DamageLifeFloor": (

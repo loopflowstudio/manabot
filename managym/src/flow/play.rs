@@ -783,6 +783,7 @@ impl Game {
             matches!(item, crate::state::stack_object::StackObject::Spell(spell)
                 if self.spell_keywords(spell.object, spell.controller).has(Keyword::SplitSecond))
         }) || self.player_has(player, &Modification::CantCastOrActivateNonmana)
+            || self.player_has(player, &Modification::CantCastOrActivate)
     }
 
     /// The object's own "can't be cast". The player-wide
@@ -4396,6 +4397,9 @@ impl Game {
         source: ObjectId,
         ability: &ActivatedAbilityDefinition,
     ) -> Result<(), AgentError> {
+        if self.player_has(player, &Modification::CantCastOrActivate) {
+            return Err(AgentError("activation is prohibited".into()));
+        }
         if ability.restrictions.own_turn_only && self.active_player() != player {
             return Err(AgentError("activation requires your turn".into()));
         }

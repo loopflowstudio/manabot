@@ -247,6 +247,11 @@ pub enum Modification<N = i32> {
     CastOnlyAsSorcery,
     /// The affected player can't cast spells or activate nonmana abilities.
     CantCastOrActivateNonmana,
+    /// The affected player can't cast spells or activate abilities, mana
+    /// abilities included (CR 101.2, 602.5, 605.3a).
+    CantCastOrActivate,
+    /// The affected player plays with their hand revealed (CR 402.3).
+    HandRevealed,
     /// The affected player can't lose the game and their opponents can't win it.
     CantLoseAndOpponentsCantWin,
     /// "Damage that would reduce your life total to less than 1 reduces it to
@@ -344,6 +349,8 @@ impl<N> Modification<N> {
             | Self::CastOnlyFromHand
             | Self::CastOnlyAsSorcery
             | Self::CantCastOrActivateNonmana
+            | Self::CantCastOrActivate
+            | Self::HandRevealed
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
@@ -472,6 +479,8 @@ impl<N> Modification<N> {
             Self::CastOnlyFromHand => Modification::CastOnlyFromHand,
             Self::CastOnlyAsSorcery => Modification::CastOnlyAsSorcery,
             Self::CantCastOrActivateNonmana => Modification::CantCastOrActivateNonmana,
+            Self::CantCastOrActivate => Modification::CantCastOrActivate,
+            Self::HandRevealed => Modification::HandRevealed,
             Self::CantLoseAndOpponentsCantWin => Modification::CantLoseAndOpponentsCantWin,
             Self::DamageLifeFloor => Modification::DamageLifeFloor,
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,

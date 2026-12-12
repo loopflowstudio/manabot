@@ -1225,6 +1225,7 @@ impl Game {
 
     pub(super) fn reveals_opponent_hand(&self, viewer: PlayerId) -> bool {
         self.player_has(viewer, &Modification::SeesOpponentsHands)
+            || self.player_has(self.next_player(viewer), &Modification::HandRevealed)
     }
 
     pub(crate) fn library_top_access(&self) -> [LibraryTopAccess; 2] {

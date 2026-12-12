@@ -4953,6 +4953,12 @@ fn modification_sentence(
         Modification::CantCastOrActivateNonmana => {
             format!("{subject} can't cast spells or activate nonmana abilities{until}")
         }
+        Modification::CantCastOrActivate => {
+            format!("{subject} can't cast spells or activate abilities{until}")
+        }
+        Modification::HandRevealed => {
+            format!("{subject} plays with their hand revealed{until}")
+        }
         Modification::FirstCoinFlipWins => {
             format!("The first time {subject} flips a coin each turn, they win the flip{until}")
         }

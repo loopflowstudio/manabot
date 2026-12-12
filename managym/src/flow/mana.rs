@@ -4634,6 +4634,10 @@ impl Game {
             .then(|| self.tap_multipliers(player, &board).collect::<Vec<_>>());
         let kind = crate::state::card::Restriction::CantActivateAbilities;
         let restricted = self.state.effects.has_restriction(kind) || board.has_restriction(kind);
+        let locked = self.player_has(
+            player,
+            &crate::state::effect::Modification::CantCastOrActivate,
+        );
         let mut sources = Vec::with_capacity(self.state.zones.battlefield_objects(player).len());
         for permanent in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent) else {
@@ -4652,7 +4656,8 @@ impl Game {
                 waterbend: !source.tapped && raw.has_waterbend_type(),
             };
             // Every permanent remains available for other costs (tap, sacrifice, waterbend).
-            if !raw.has_activations()
+            if locked
+                || !raw.has_activations()
                 || (restricted && self.activations_prohibited_on(&board, permanent))
             {
                 sources.push(mana_source);

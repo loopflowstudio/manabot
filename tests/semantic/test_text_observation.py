@@ -89,6 +89,8 @@ def test_every_native_decision_code_has_a_label() -> None:
             "CantCastOrActivateNonmana",
             "can't cast spells or activate nonmana abilities",
         ),
+        ("CantCastOrActivate", "can't cast spells or activate abilities"),
+        ("HandRevealed", "plays with their hand revealed"),
         (
             "CantLoseAndOpponentsCantWin",
             "can't lose the game and their opponents can't win the game",

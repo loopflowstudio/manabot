@@ -57,7 +57,10 @@ impl BoardFeature {
                         .player_modifications
                         .iter()
                         .flatten()
-                        .any(|rule| rule.modification == Modification::SeesOpponentsHands)
+                        .any(|rule| matches!(
+                            rule.modification,
+                            Modification::SeesOpponentsHands | Modification::HandRevealed
+                        ))
             }
         }
     }
@@ -97,7 +100,7 @@ impl BoardFeatures {
     fn include_modification<N>(&mut self, modification: &Modification<N>) {
         match modification {
             Modification::Control => self.mechanics |= BoardFeature::Control as u16,
-            Modification::SeesOpponentsHands => self.mechanics |= BoardFeature::Visibility as u16,
+            Modification::SeesOpponentsHands | Modification::HandRevealed => self.mechanics |= BoardFeature::Visibility as u16,
             Modification::AddKeywords(keys) => self.mechanics |= keyword_features(*keys),
             Modification::Replacement(effect) => self.mechanics |= replacement_features(effect),
             Modification::Copy(_) | Modification::HasAbilitiesOfSource => {

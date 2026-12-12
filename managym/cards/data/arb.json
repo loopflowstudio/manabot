@@ -16,5 +16,46 @@
       }
     ],
     "text_box": "Destroy target nonland permanent and all other permanents with the same name as that permanent."
+  },
+  {
+    "key": "arb.sen_triplets",
+    "scryfall_id": "418f8ecb-544b-430c-8ae9-61aaaf2dfba6",
+    "name": "Sen Triplets",
+    "mana_cost": "{2}{W}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "ApplyContinuous", "affected": "Target", "modification": "CantCastOrActivate", "duration": "EndOfTurn"},
+                {"effect": "ApplyContinuous", "affected": "Target", "modification": "HandRevealed", "duration": "EndOfTurn"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"Players": "You"},
+                  "modification": {
+                    "GrantStatic": {
+                      "static": "PlayPermission",
+                      "from": {"scope": "Zone", "zone": "Hand", "owner": "Opponent"},
+                      "who": "You",
+                      "terms": {"play_lands": true}
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, choose target opponent. This turn, that player can't cast spells or activate abilities and plays with their hand revealed. You may play lands and cast spells from that player's hand this turn."
   }
 ]
