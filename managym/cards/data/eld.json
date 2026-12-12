@@ -185,6 +185,29 @@
     "text_box": "Exile target creature with mana value 3 or greater."
   },
   {
+    "key": "eld.escape_to_the_wilds",
+    "scryfall_id": "3e26c10b-179f-4a6e-bc8d-3ec1d6783fb9",
+    "name": "Escape to the Wilds",
+    "mana_cost": "{3}{R}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Move", "what": {"LibraryTop": 5}, "to": "Exile"},
+      {
+        "effect": "GrantPlay",
+        "what": "Moved",
+        "until": "ThroughYourNextTurn",
+        "terms": {"play_lands": true}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "AdditionalLandPlay",
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Exile the top five cards of your library. You may play cards exiled this way until the end of your next turn.\nYou may play an additional land this turn."
+  },
+  {
     "key": "eld.fabled_passage",
     "scryfall_id": "b841bfa8-7c17-4df2-8466-780ab9a4a53a",
     "name": "Fabled Passage",

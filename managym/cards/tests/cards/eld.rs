@@ -1236,3 +1236,36 @@ fn deafening_silence_counts_a_countered_spell() {
     let second = put_in_hand(&mut s, 0, "Lightning Bolt");
     assert!(!can_cast(&s, second));
 }
+
+/// Escape to the Wilds exiles the top five cards, lets you play them through
+/// your next turn, and allows an extra land this turn.
+#[test]
+fn escape_to_the_wilds_exiles_five_and_allows_an_extra_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::can_play_land,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&[
+        "Escape to the Wilds",
+        "Forest",
+        "Forest",
+        "Forest",
+        "Forest",
+        "Forest",
+        "Forest",
+    ]);
+    let before = s.zone_size(0, ZoneType::Library);
+    cast(&mut s, "Escape to the Wilds");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 5);
+    assert_eq!(s.zone_size(0, ZoneType::Library), before - 6);
+    let first = crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
+    let second = crate::support::game::force_new_card_in_hand(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, first));
+    crate::support::play::play_land(&mut s, "Forest");
+    assert!(can_play_land(&s, second), "an additional land this turn");
+}

@@ -1032,3 +1032,18 @@ fn reconnaissance_mission_cycles_for_two() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Extinction Event exiles every creature with the chosen mana-value parity;
+/// zero counts as even.
+#[test]
+fn extinction_event_exiles_the_chosen_parity() {
+    let mut s = five_color_setup(&["Extinction Event", "Gray Ogre", "Hill Giant", "Mountain"]);
+    let odd = s.force_permanent_on_battlefield(0, "Gray Ogre"); // mana value 3
+    let even = s.force_permanent_on_battlefield(1, "Hill Giant"); // mana value 4
+    cast(&mut s, "Extinction Event");
+    choose_mode(&mut s, 0); // odd
+    settle(&mut s);
+    assert!(s.game().state.permanents[odd].is_none());
+    assert!(s.game().state.permanents[even].is_some());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}

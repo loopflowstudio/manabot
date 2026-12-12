@@ -148,6 +148,34 @@
     "text_box": "Search your library for up to three monocolored cards with different names and exile them. An opponent chooses one of those cards. Shuffle that card into your library. You may cast the other cards without paying their mana costs. Exile Emergent Ultimatum."
   },
   {
+    "key": "iko.extinction_event",
+    "scryfall_id": "8725a869-462b-4381-880a-b4bcc63a655b",
+    "name": "Extinction Event",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": "Parity",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "source_relation": "ChosenParity",
+                "card_type": "Creature"
+              }
+            },
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose odd or even. Exile each creature with mana value of the chosen quality. (Zero is even.)"
+  },
+  {
     "key": "iko.fiend_artisan",
     "scryfall_id": "6cd9d800-6d31-42e2-87d2-772db0ff95ed",
     "name": "Fiend Artisan",

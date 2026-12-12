@@ -10,6 +10,32 @@
     "toughness": 2
   },
   {
+    "key": "p02.righteous_fury",
+    "scryfall_id": "c408f43e-9092-440d-a15f-bef4ad58bcc6",
+    "name": "Righteous Fury",
+    "mana_cost": "{4}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"}
+        }
+      },
+      {
+        "effect": "GainLife",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Mul",
+          "left": 2,
+          "right": {"value": "Objects", "of": "Moved"}
+        }
+      }
+    ],
+    "text_box": "Destroy all tapped creatures. You gain 2 life for each creature destroyed this way."
+  },
+  {
     "key": "p02.sleight_of_hand",
     "scryfall_id": "f3405184-dcda-4bb6-ade6-c2a87bc3296d",
     "name": "Sleight of Hand",

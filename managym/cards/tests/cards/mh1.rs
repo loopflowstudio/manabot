@@ -919,3 +919,45 @@ fn ephemerate_with_competing_dauthi_replacement_follows_the_chosen_one() {
         "rebound's exile offers the upkeep cast: {outcomes:?}"
     );
 }
+
+/// Force of Vigor: free by exiling a green card only on an opponent's turn;
+/// destroys up to two artifacts and/or enchantments.
+#[test]
+fn force_of_vigor_pitches_a_green_card_on_the_opponents_turn() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{choose, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Force of Vigor",
+        "Llanowar Elves",
+        "Sol Ring",
+        "Privileged Position",
+    ]);
+    let vigor = force_new_card_in_hand(&mut s, 0, "Force of Vigor");
+    force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.force_permanent_on_battlefield(1, "Privileged Position");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !crate::support::inspect::can_cast(&s, vigor),
+        "not free on your own turn"
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::inspect::can_cast(&s, vigor));
+    crate::support::play::cast_card(&mut s, vigor);
+    let artifact = s.battlefield_permanents_named(1, "Privileged Position")[0];
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(artifact)));
+    if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "the pitched green card");
+    assert!(s
+        .battlefield_permanents_named(1, "Privileged Position")
+        .is_empty());
+}

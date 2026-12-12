@@ -74,3 +74,28 @@ fn sleight_of_hand_takes_one_of_the_top_two_and_bottoms_the_other() {
     );
     assert_eq!(s.zone_size(0, ZoneType::Library), library(&s, 0).len());
 }
+
+/// Righteous Fury destroys only tapped creatures, on both sides, and gains 2
+/// life for each one destroyed.
+#[test]
+fn righteous_fury_destroys_tapped_creatures_and_gains_two_life_each() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+
+    let mut s = five_color_setup(&["Righteous Fury", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let untapped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for id in [mine, theirs] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    let life = s.life(0);
+    cast(&mut s, "Righteous Fury");
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_none());
+    assert!(s.game().state.permanents[theirs].is_none());
+    assert!(s.game().state.permanents[untapped].is_some());
+    s.assert_life(0, life + 4);
+}

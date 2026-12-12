@@ -212,3 +212,39 @@ fn crop_rotation_sacrifices_a_land_to_fetch_any_land() {
     assert_eq!(s.zone_size(0, ZoneType::Battlefield), 1);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
 }
+
+/// Defense of the Heart: at your upkeep, if an opponent controls three or more
+/// creatures, sacrifice it and fetch up to two creatures onto the battlefield.
+#[test]
+fn defense_of_the_heart_fetches_two_creatures_when_the_opponent_has_three() {
+    let mut s = five_color_setup(&["Defense of the Heart", "Gray Ogre", "Hill Giant"]);
+    let heart = s.force_permanent_on_battlefield(0, "Defense of the Heart");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let mut picked = 0;
+    for _ in 0..30 {
+        let offered = crate::support::inspect::offered_cards(&s);
+        if picked < 2 && !offered.is_empty() {
+            crate::support::play::select_card(&mut s, offered[0]);
+            picked += 1;
+        } else if picked > 0 && s.action_space().kind != ActionSpaceKind::Priority {
+            crate::support::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        } else if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.game().state.permanents[heart].is_none()
+        {
+            break;
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert!(s.game().state.permanents[heart].is_none(), "sacrificed");
+    let fetched = s.battlefield_permanents_named(0, "Gray Ogre").len()
+        + s.battlefield_permanents_named(0, "Hill Giant").len();
+    assert_eq!(fetched, 2);
+}

@@ -78,6 +78,32 @@
     "text_box": "If it's not your turn, you may exile a blue card from your hand rather than pay this spell's mana cost.\nCounter target noncreature spell. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
   },
   {
+    "key": "mh1.force_of_vigor",
+    "scryfall_id": "017c415b-d635-43c6-92b8-8c95d1c4ff8d",
+    "name": "Force of Vigor",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"cost": "ExileFromHand", "colors_any": ["Green"]},
+          "condition": {"Not": "YourTurn"}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+          "max": 2
+        }
+      },
+      {"effect": "Destroy", "what": "Targets"}
+    ],
+    "text_box": "If it's not your turn, you may exile a green card from your hand rather than pay this spell's mana cost.\nDestroy up to two target artifacts and/or enchantments."
+  },
+  {
     "key": "mh1.goatnap",
     "scryfall_id": "709d4928-e976-4c7c-ba09-cce95d1797b2",
     "name": "Goatnap",
