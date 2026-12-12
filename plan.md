@@ -536,3 +536,6 @@ Unattach projection (c) done: `read_activation`/targeting set `program.remembere
 Storm migration (d) done, commit "Author printed Storm cards as Keyword::Storm": scg/tsp/cmd use `keywords:["storm"]`; tests green. Left tdm.stormscale_scion (frozen, CopySpell Keep) and sos Elder Dragon (TriggeredGrant) untouched. Not done: spell_keywords effective read at play.rs/decision.rs:2692. Next: (e) Dauthi rulings reclass, (f) external-engine tests, (g) slices 4-8.
 
 Dauthi rulings reclass (e) done: 6379153006f0/c5b4f2c62227 now `tested` (mh2.rs `dauthi_voidwalker_play_permission_keeps_sorcery_timing`, `..._keeps_timing_and_additional_costs`); discard assertion (history[1].cards_discarded) added. Next: (f) external-engine tests (Captain America, Ephemerate, Storm, Dauthi hand/stack #13089/test_FromStack, Lord of Atlantis, Concerted Effort), then (g) slices 4-8.
+
+### Pass 25
+- Done (f, partial): ephemerate fizzle test, lord_of_atlantis opponent-merfolk + Breeding Pool islandwalk test (committed). Remaining in (f): Captain America "...Catch", Ephemerate competing-Dauthi/cast-from-exile, Storm extras (stacking, creature spell, opp spell count, countered storm), Dauthi #13089/test_FromStack, Concerted Effort cleanup expiry/fear. Then spell_keywords at play.rs:3743 / decision.rs:2692, slices 4-8.
