@@ -520,3 +520,27 @@ fn wolverine_without_damaging_a_creature_does_not_grow() {
     settle(&mut s);
     assert_eq!(counters_of(&s, wolverine, CounterKind::PlusOnePlusOne), 0);
 }
+
+/// Damage dealt to Wolverine is not damage Wolverine dealt, so he does not
+/// grow; a regeneration shield (CR 701.19a) saves him from lethal damage
+/// by tapping him and healing him.
+#[test]
+fn wolverine_regenerates_and_damage_dealt_to_him_does_not_make_him_grow() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Wolverine, Best There Is", "Lightning Strike"]);
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Best There Is");
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, wolverine, 0);
+    resolve_top(&mut s);
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Lightning Strike");
+    assert!(s.choose_target(Target::Permanent(wolverine)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let permanent = s.game().state.permanents[wolverine].as_ref().unwrap();
+    assert!(permanent.tapped);
+    assert_eq!(permanent.damage, 0);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wolverine, CounterKind::PlusOnePlusOne), 0);
+}
