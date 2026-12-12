@@ -1106,3 +1106,28 @@ fn inalla_triggers_for_a_legendary_wizard_before_the_legend_rule_acts() {
     // The copy is a third legendary Arcanis, so the legend rule acts again.
     assert!(arcanis(&s) >= 1);
 }
+
+/// 2017-08-25: Inalla triggers once for each other nontoken Wizard that
+/// enters at the same time as it.
+#[test]
+fn inalla_triggers_for_each_other_wizard_entering_with_it() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_top};
+    let mut s = five_color_setup(&[
+        "Inalla, Archmage Ritualist",
+        "Delver of Secrets",
+        "Rise of the Dark Realms",
+    ]);
+    s.game_mut().skip_trivial = false;
+    plant_in_graveyard(&mut s, 0, "Inalla, Archmage Ritualist");
+    plant_in_graveyard(&mut s, 0, "Delver of Secrets");
+    plant_in_graveyard(&mut s, 0, "Delver of Secrets");
+    cast(&mut s, "Rise of the Dark Realms");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(
+        s.action_space().actions.len(),
+        2,
+        "one trigger per other Wizard that entered with Inalla"
+    );
+}
