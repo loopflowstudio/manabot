@@ -54,6 +54,8 @@ mod ptk;
 mod pwar;
 #[path = "cards/rav.rs"]
 mod rav;
+#[path = "cards/rex.rs"]
+mod rex;
 #[path = "cards/rix.rs"]
 mod rix;
 #[path = "cards/rna.rs"]
