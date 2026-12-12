@@ -738,6 +738,7 @@ class Recording:
         labels: dict[str, dict[str, str]] = {"objects": {}, "players": {}, "stacks": {}}
         if event.labels is not None:
             return {
+                **event.labels.model_dump(mode="json"),
                 "objects": dict(event.labels.objects),
                 "players": {"0": "Seat 1", "1": "Seat 2"},
                 "stacks": dict(event.labels.stacks),

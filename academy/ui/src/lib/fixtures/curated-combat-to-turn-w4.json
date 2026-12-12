@@ -18,6 +18,9 @@
       "labels": {
         "objects": {
           "89:0": "Badgermole Cub"
+        },
+        "object_keys": {
+          "89:0": "tla.badgermole_cub"
         }
       },
       "seq": 3,
@@ -47,6 +50,10 @@
         "objects": {
           "88:0": "Otter-Penguin",
           "89:0": "Badgermole Cub"
+        },
+        "object_keys": {
+          "88:0": "tla.otter_penguin",
+          "89:0": "tla.badgermole_cub"
         }
       },
       "seq": 4,
@@ -76,6 +83,10 @@
         "objects": {
           "88:0": "Otter-Penguin",
           "89:0": "Badgermole Cub"
+        },
+        "object_keys": {
+          "88:0": "tla.otter_penguin",
+          "89:0": "tla.badgermole_cub"
         }
       },
       "seq": 5,
@@ -110,6 +121,10 @@
         "objects": {
           "88:0": "Otter-Penguin",
           "89:0": "Badgermole Cub"
+        },
+        "object_keys": {
+          "88:0": "tla.otter_penguin",
+          "89:0": "tla.badgermole_cub"
         }
       },
       "seq": 6,
@@ -144,6 +159,10 @@
         "objects": {
           "88:0": "Otter-Penguin",
           "89:0": "Badgermole Cub"
+        },
+        "object_keys": {
+          "88:0": "tla.otter_penguin",
+          "89:0": "tla.badgermole_cub"
         }
       },
       "seq": 7,
@@ -189,6 +208,9 @@
       "labels": {
         "objects": {
           "18:1": "Island"
+        },
+        "object_keys": {
+          "18:1": "lea.island"
         }
       },
       "seq": 9,

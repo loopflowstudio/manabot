@@ -147,7 +147,7 @@ export interface InspectSubject {
   text: string | null;
   permanent?: PermanentState;
   card?: CardState;
-  /** Shared lookups for a history line standing for several live objects. */
+  /** Catalog lookups supplied by a history label or an offered card. */
   faceRef?: CardRef;
   artRef?: CardRef | null;
   /** `name` titles a stack ability with no visible source rather than naming a card. */
@@ -163,23 +163,22 @@ function objectInspection(object: PermanentState | CardState): InspectSubject {
 
 /**
  * What a name in a line inspects: the objects it stands for, where they are
- * at the shown stop. Text shows only when every subject is still there under
- * that name and they agree; a name-only line, a departed object or unlike
- * objects of one name ("2 Beast Tokens", a 3/3 and a 4/4 trample) show the
- * name alone, never another object's text. Only incarnation zero is indexed
- * by the board (see `presentation.ts`).
+ * at the shown stop. Live text requires every subject to be present under
+ * that name and agree. A recorded catalog reference supplies the printed
+ * face and art when a subject is missing. The board indexes incarnation zero.
  */
 export function subjectInspection(
   name: string,
   subjects: readonly ObjectRenderId[],
   permanents: ReadonlyMap<number, PermanentState>,
   cards: ReadonlyMap<number, CardState>,
+  ref?: CardRef,
 ): InspectSubject {
-  const found = subjects.map(subject => {
+  const visible = subjects.map(subject => {
     if (subject.incarnation !== 0) return null;
-    const object = permanents.get(subject.entity) ?? cards.get(subject.entity);
-    return object?.name === name ? object : null;
+    return permanents.get(subject.entity) ?? cards.get(subject.entity) ?? null;
   });
+  const found = visible.map(object => object?.name === name ? object : null);
   const [first] = found;
   if (first && found.length === 1) return objectInspection(first);
   const text = first?.text_box;
@@ -188,6 +187,8 @@ export function subjectInspection(
   if (key && found.every(object => object?.definition_key === key && !object.face_down)) {
     result.faceRef = { of: 'key', target: key };
     result.artRef = found.every(object => cardRef(name, object)?.of === 'key') ? result.faceRef : cardRef(name);
+  } else if (ref && (!found.length || found.some(object => !object)) && !visible.some(object => object?.face_down)) {
+    result.faceRef = result.artRef = ref;
   }
   return result;
 }
@@ -219,6 +220,7 @@ export type InspectChoice =
 
 /** A card a shown tray or grouped panel offers that the board does not draw. */
 export interface OfferedCard {
+  definition_key?: string;
   /** The tray anchor (sideboard candidate) or group item id the panel binds. */
   id: number;
   name: string;
@@ -248,7 +250,7 @@ export interface InspectBoard {
 export function offeredCards(tray: readonly TrayItem[], items: readonly DecisionCard[]): OfferedCard[] {
   return [
     ...tray.flatMap(item => item.candidate ? [{ id: item.candidate.candidate_id, name: item.candidate.name, text: item.candidate.text_box ?? null }] : []),
-    ...items.map(card => ({ id: card.item.entity, name: card.label, text: null })),
+    ...items.map(card => ({ id: card.item.entity, name: card.label, text: null, definition_key: card.definition_key })),
   ];
 }
 
@@ -288,7 +290,7 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
   if (selection.kind === 'line') {
     if (selection.scope !== board.historyScope) return null;
     const segment = historyLine(board.history, selection.line)?.segments[selection.segment];
-    return segment?.card ? subjectInspection(segment.card, segment.subjects ?? [], board.permanents, board.cards) : null;
+    return segment?.card ? subjectInspection(segment.card, segment.subjects ?? [], board.permanents, board.cards, segment.ref) : null;
   }
   if (selection.scope !== board.scope) return null;
   switch (selection.kind) {
@@ -304,7 +306,9 @@ export function inspected(selection: InspectSelection | null, board: InspectBoar
     }
     case 'offered': {
       const card = board.offered.find(item => item.id === selection.id);
-      return card ? { name: card.name, text: card.text } : null;
+      if (!card) return null;
+      const ref = card.definition_key ? cardRef(card.name, card) : null;
+      return { name: card.name, text: card.text, ...(ref && { faceRef: ref, artRef: ref }) };
     }
   }
 }

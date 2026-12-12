@@ -25,9 +25,25 @@ fn seat(player: PlayerId) -> Seat {
 }
 
 impl PresentationLabels {
-    fn name(&mut self, id: ObjectRenderId, name: String) {
-        self.objects
-            .insert(format!("{}:{}", id.entity, id.incarnation), name);
+    fn object(&mut self, game: &Game, id: ObjectRenderId, object: ObjectId) {
+        let id = format!("{}:{}", id.entity, id.incarnation);
+        let (name, key) = game.object_label(object);
+        if let Some(key) = key {
+            self.object_keys.insert(id.clone(), key.to_owned());
+        } else {
+            self.object_keys.remove(&id);
+        }
+        self.objects.insert(id, name);
+    }
+
+    fn stack(&mut self, id: StackRenderId, name: String, key: Option<&str>) {
+        let id = id.0.to_string();
+        if let Some(key) = key {
+            self.stack_keys.insert(id.clone(), key.to_owned());
+        } else {
+            self.stack_keys.remove(&id);
+        }
+        self.stacks.insert(id, name);
     }
 
     fn line(self, kind: Kind) -> PresentationLine {
@@ -40,6 +56,21 @@ impl PresentationLabels {
 }
 
 impl Game {
+    fn object_label(&self, object: ObjectId) -> (String, Option<&'static str>) {
+        let name = self.observed_object_name(object);
+        let key = self.observed_definition(object).and_then(|definition| {
+            let is_copy = if self.state.live(object).is_some() {
+                self.state.effects.copy_on(object).is_some()
+            } else {
+                self.object_lki(object)
+                    .is_some_and(|lki| lki.definition_id != self.state.source_base(object).0)
+            };
+            (!definition.key.is_empty() && (!is_copy || name == definition.registry_name()))
+                .then_some(definition.key)
+        });
+        (name, key)
+    }
+
     fn can_name_object(&self, object: ObjectId, viewer: PlayerId) -> bool {
         // A departed battlefield object keeps its exact public appearance in LKI.
         self.object_lki(object).is_some() || self.visible_reference(object, viewer).object.is_some()
@@ -55,7 +86,7 @@ impl Game {
             return None;
         }
         let id = self.object_event_ref(object)?.into();
-        labels.name(id, self.observed_object_name(object));
+        labels.object(self, id, object);
         Some(id)
     }
 
@@ -84,7 +115,7 @@ impl Game {
         if let Some(object) =
             object.filter(|object| self.object_event_ref(*object) == Some(reference))
         {
-            labels.name(id, self.observed_object_name(object));
+            labels.object(self, id, object);
         }
         id
     }
@@ -97,12 +128,13 @@ impl Game {
     ) -> Option<StackRenderId> {
         let stack = StackRenderId(self.object_event_ref(object)?.entity.0.into());
         let info = self.spell_info(object)?;
-        let name = default_content_pack()
-            .definition(info.definition_id)?
-            .printed
-            .name
-            .clone();
-        labels.stacks.insert(stack.0.to_string(), name);
+        if self.observed_face_down(object) || self.is_face_down_in_exile(object) {
+            labels.stack(stack, self.observed_object_name(object), None);
+        } else {
+            let definition = default_content_pack().definition(info.definition_id)?;
+            let key = (!definition.key.is_empty()).then_some(definition.key);
+            labels.stack(stack, definition.printed.name.clone(), key);
+        }
         Some(stack)
     }
 
@@ -114,9 +146,8 @@ impl Game {
         labels: &mut PresentationLabels,
     ) {
         if self.can_name_object(object, viewer) && self.object_event_ref(object).is_some() {
-            labels
-                .stacks
-                .insert(stack.0.to_string(), self.observed_object_name(object));
+            let (name, key) = self.object_label(object);
+            labels.stack(stack, name, key);
         }
     }
 
@@ -161,15 +192,20 @@ impl Game {
         &self,
         targets: &[Target],
         stack: StackRenderId,
-        name: &str,
+        source: &PresentationLabels,
         viewer: PlayerId,
     ) -> Vec<PresentationLine> {
+        let id = stack.0.to_string();
+        let name = source.stacks.get(&id);
+        let key = source.stack_keys.get(&id).map(String::as_str);
         targets
             .iter()
             .filter_map(|target| {
                 let mut labels = PresentationLabels::default();
                 let target = self.named_target(*target, viewer, &mut labels)?;
-                labels.stacks.insert(stack.0.to_string(), name.to_owned());
+                if let Some(name) = name {
+                    labels.stack(stack, name.clone(), key);
+                }
                 Some(labels.line(Kind::Targeted {
                     source: SubjectRef::Stack { id: stack },
                     target,
@@ -286,17 +322,18 @@ impl Game {
                 return vec![];
             };
             let stack = StackRenderId(stacked.id().0.into());
-            let name = self.observed_object_name(object);
-            labels.stacks.insert(stack.0.to_string(), name.clone());
+            let (name, key) = self.object_label(object);
+            labels.stack(stack, name, key);
             if resolving {
                 Kind::AbilityResolved { source, stack }
             } else {
+                let targets = self.target_lines(stacked.targets(), stack, &labels, viewer);
                 let mut lines = vec![labels.line(Kind::Activated {
                     source,
                     controller: seat(stacked.controller()),
                     stack,
                 })];
-                lines.extend(self.target_lines(stacked.targets(), stack, &name, viewer));
+                lines.extend(targets);
                 return lines;
             }
         };
@@ -332,13 +369,13 @@ impl Game {
                 ) else {
                     return vec![];
                 };
-                let name = labels.stacks[&stack.0.to_string()].clone();
+                let targets = self.target_lines(targets, stack, &labels, viewer);
                 let mut lines = vec![labels.line(Kind::Cast {
                     object,
                     stack,
                     controller: seat(*caster),
                 })];
-                lines.extend(self.target_lines(targets, stack, &name, viewer));
+                lines.extend(targets);
                 return lines;
             }
             SpellCountered { object_id, .. } => {
@@ -600,17 +637,18 @@ impl Game {
                     return vec![];
                 };
                 let stack = StackRenderId(ability.0.into());
-                let name = self.observed_object_name(*source_object);
-                labels.stacks.insert(stack.0.to_string(), name.clone());
+                let (name, key) = self.object_label(*source_object);
+                labels.stack(stack, name, key);
                 let targets = self
                     .stack_index_of(Target::StackAbility(*ability))
                     .map_or(&[][..], |index| self.state.stack_objects[index].targets());
+                let targets = self.target_lines(targets, stack, &labels, viewer);
                 let mut lines = vec![labels.line(Kind::Triggered {
                     source,
                     controller: seat(*controller),
                     stack,
                 })];
-                lines.extend(self.target_lines(targets, stack, &name, viewer));
+                lines.extend(targets);
                 return lines;
             }
             CountersPut {

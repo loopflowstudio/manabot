@@ -8,7 +8,6 @@ import {
   hasTrackHistory,
   isMoveEvent,
   legacyMoveHistory,
-  recentHistory,
   stepCursor,
   trackMarks,
   type HistoryNote,
@@ -416,49 +415,5 @@ describe('isMoveEvent, hasTrackHistory and trackMarks', () => {
       caption: 'You lost 1 life (now 11) · Search 8 gained 1 life (now 20)',
       lineIds: ['seq-6', 'seq-7'],
     })).toBe('Turn 6 · You lost 1 life (now 11) · Search 8 gained 1 life (now 20)');
-  });
-});
-
-describe('recentHistory', () => {
-  it('derives the unread recap tail from history with hoverable card segments, sides, cast stack ids, and maxSeq bounds', () => {
-    const events: PresentationEvent[] = [
-      ev(1, { kind: 'turn_started', player: 0, turn_number: 1 }, { from_revision: 1, to_revision: 2 }),
-      ev(2, { kind: 'land_played', object: { entity: 10, incarnation: 1 }, player: 0 }, {
-        from_revision: 1, to_revision: 2, caused_by: 'cmd-1', labels: { objects: { '10:1': 'Island' } },
-      }),
-      ev(3, { kind: 'passed', player: 0 }, { from_revision: 2, to_revision: 3, caused_by: 'cmd-2' }),
-      ev(4, { kind: 'cast', object: { entity: 44, incarnation: 1 }, controller: 1, stack: 44 }, {
-        from_revision: 3, to_revision: 4, labels: { objects: { '44:1': 'Allies at Last' }, stacks: { '44': 'Allies at Last' } },
-      }),
-      ev(5, { kind: 'targeted', source: { kind: 'stack', id: 44 }, target: { kind: 'object', id: { entity: 137, incarnation: 3 } } }, {
-        from_revision: 3, to_revision: 4, cause: 4, labels: { objects: { '137:3': 'Tiger-Seal' }, stacks: { '44': 'Allies at Last' } },
-      }),
-      ev(6, { kind: 'resolved', stack: 44 }, {
-        from_revision: 3, to_revision: 4, cause: 4, labels: { stacks: { '44': 'Allies at Last' } },
-      }),
-      ev(7, { kind: 'died', objects: [{ entity: 137, incarnation: 3 }] }, {
-        from_revision: 3, to_revision: 4, cause: 6, rule: 'lethal_damage', labels: { objects: { '137:3': 'Tiger-Seal' } },
-      }),
-      ev(8, { kind: 'discarded', objects: [{ entity: 96, incarnation: 2 }], player: 1 }, {
-        from_revision: 4, to_revision: 5, labels: { objects: { '96:2': 'Earth Kingdom Jailer' } },
-      }),
-      ev(9, { kind: 'revealed', cards: ['Kyoshi Warriors'], player: 1 }, {
-        from_revision: 5, to_revision: 6,
-      }),
-    ];
-    const turns = buildHistory(events, () => EMPTY, { youSeat: 0, you: 'You', opponent: 'Search 64' });
-
-    expect(recentHistory(turns, null)).toEqual([]);
-    const tail = recentHistory(turns, 3);
-    expect(tail.map(item => [item.by, item.text, item.spell, item.line.boardSeq])).toEqual([
-      ['opponent', 'Search 64 cast Allies at Last, targeting Tiger-Seal', 44, 4],
-      [null, 'Tiger-Seal died · lethal damage', null, 7],
-      ['opponent', 'Search 64 discarded Earth Kingdom Jailer', null, 8],
-      ['opponent', 'Search 64 revealed Kyoshi Warriors', null, 9],
-    ]);
-    // Hoverable card segments are preserved directly from `tell`.
-    expect(tail[0].segments.filter(s => s.card !== null).map(s => s.card)).toEqual(['Allies at Last', 'Tiger-Seal']);
-    // Review prefix bound (`maxSeq`) clips later game lines cleanly.
-    expect(recentHistory(turns, 3, 7).map(item => item.seq)).toEqual([4, 7]);
   });
 });

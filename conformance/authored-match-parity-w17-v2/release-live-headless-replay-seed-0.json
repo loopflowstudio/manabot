@@ -1,6 +1,6 @@
 {
   "identity": {
-    "authority_receipt_sha256": "8fd0a70e221f60cfe33a529c7f128d09cea066585145481020a54c019679d9bc",
+    "authority_receipt_sha256": "64176be3cd807678ba4646dca7c62ce9c16aeef2e577feee956abb674447510b",
     "command_tape_sha256": "e9aa0c17283ae8ebfc3b3f244bc3246869b0525b2ec9d05c5c3c359d159e121d",
     "matchup": "ur-lessons-vs-gw-allies",
     "seed": 0
@@ -2500,11 +2500,11 @@
       "presentation": {
         "0": {
           "events": 308,
-          "sha256": "5ec2965ee3fbaea604778a91b29042fe163b9881f4c9d2fc369171a5806f1e22"
+          "sha256": "1a194304081755ad661bc6d5bd1a1d7d95a928ed04cc558be20c0bc52d8e3bd2"
         },
         "1": {
           "events": 308,
-          "sha256": "3cd259a1bff63a3acad19da89fa2d0141213a20e89c40e27b53e26bc8b8b84c2"
+          "sha256": "68851bc61234b10cd4186c11307fdcfa38a5d1d809df0f9066810a02b769ad68"
         }
       }
     },
