@@ -157,3 +157,33 @@ fn chaos_warp_leaves_a_revealed_nonpermanent_card_on_top() {
     assert_eq!(s.zone_size(0, ZoneType::Library), 1);
     assert!(s.battlefield_permanents_named(0, "Lightning Bolt").is_empty());
 }
+
+/// A Chaos Warp target that became illegal (hexproof) before resolution makes
+/// the spell fizzle: no shuffle, no reveal (CR 608.2b).
+#[test]
+fn chaos_warp_fizzles_against_a_target_that_became_illegal() {
+    use crate::support::{
+        game::until_end_of_turn,
+        inspect::{library, permanent_of},
+        play::{cast, resolve_everything, spend_colorless},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Chaos Warp", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    cast(&mut s, "Chaos Warp");
+    spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let order = library(&s, 1);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    resolve_everything(&mut s);
+    assert_eq!(permanent_of(&s, ogre_card).map(|_| ()), Some(()));
+    assert_eq!(library(&s, 1), order, "no shuffle and no reveal");
+}

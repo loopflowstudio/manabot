@@ -1037,13 +1037,44 @@ fn reconnaissance_mission_cycles_for_two() {
 /// zero counts as even.
 #[test]
 fn extinction_event_exiles_the_chosen_parity() {
+    use crate::support::play::choose_entry_value;
     let mut s = five_color_setup(&["Extinction Event", "Gray Ogre", "Hill Giant", "Mountain"]);
     let odd = s.force_permanent_on_battlefield(0, "Gray Ogre"); // mana value 3
     let even = s.force_permanent_on_battlefield(1, "Hill Giant"); // mana value 4
     cast(&mut s, "Extinction Event");
-    choose_mode(&mut s, 0); // odd
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "odd");
     settle(&mut s);
     assert!(s.game().state.permanents[odd].is_none());
     assert!(s.game().state.permanents[even].is_some());
     assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+}
+
+/// A token that is not a copy has mana value 0, so it counts as even and
+/// Extinction Event exiles it only when "even" is chosen (CR 202.3b).
+#[test]
+fn extinction_event_treats_a_noncopy_token_as_mana_value_zero() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_entry_value, settle},
+    };
+    let mut s = five_color_setup(&["Extinction Event", "Dragon Fodder", "Gray Ogre", "Mountain"]);
+    s.set_player_mana_pool(0, "1R");
+    let fodder = force_new_card_in_hand(&mut s, 0, "Dragon Fodder");
+    cast_card(&mut s, fodder);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+    let odd = s.force_permanent_on_battlefield(1, "Gray Ogre"); // mana value 3
+    let event = force_new_card_in_hand(&mut s, 0, "Extinction Event");
+    s.set_player_mana_pool(0, "3BB");
+    cast_card(&mut s, event);
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "even");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Goblin Token").is_empty());
+    assert!(s.game().state.permanents[odd].is_some());
 }
