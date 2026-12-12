@@ -885,8 +885,11 @@ the Moon, and a permanent enchanted by Imprisoned in the Moon supplies colorless
   permanents within the legal target pool. Scry, Surveil and library ordering
   value the next draw and upcoming land drops. Fixed-source mana payments share
   the engine's pure-arithmetic autotapper chooser (preserving follow-up costs
-  and source reluctance); direct taps and choice-output payments tap the
-  cheapest eligible object. Untap and Prepare favor useful friendly permanents.
+  and [source reluctance](../managym/README.md#automatic-source-preference),
+  so an Imprisoned in the Moon land or Magus of the Moon nonbasic taps ahead of
+  a utility land such as Secret Tunnel); direct taps and choice-output payments
+  tap the cheapest eligible object. Untap and Prepare favor useful friendly
+  permanents.
 - Card and permanent values use effective power and toughness, keywords,
   printed roles and attachments. These estimates also guide X, damage division,
   Learn, Discard, sacrifice, exile, optional payments, trigger order and legend
