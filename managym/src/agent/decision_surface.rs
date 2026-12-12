@@ -206,9 +206,10 @@ impl Game {
             return None;
         }
         let space = self.action_space()?;
-        wire_player_id(space.player?).ok()?;
+        let viewer = space.player?;
+        wire_player_id(viewer).ok()?;
         match space.kind {
-            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions),
+            ActionSpaceKind::Priority => self.priority_candidate_bindings(&space.actions, viewer),
             ActionSpaceKind::DeclareAttacker if !self.attacker_declaration_is_constrained() => {
                 let (player, attackers) = self.current_attacker_declaration().ok()?;
                 let defenders: Vec<_> = self.declaration_targets(player).collect();
@@ -225,6 +226,7 @@ impl Game {
     fn priority_candidate_bindings(
         &self,
         actions: &[Action],
+        viewer: PlayerId,
     ) -> Option<Vec<ObjectCandidateBinding>> {
         let mut bindings = Vec::new();
         let mut offers = 0;
@@ -241,7 +243,7 @@ impl Game {
             offers += 1;
             self.state.live(object)?;
             for (index, target) in self
-                .deduplicate_interchangeable_targets(targets)
+                .deduplicate_interchangeable_targets(targets, viewer)
                 .into_iter()
                 .enumerate()
             {

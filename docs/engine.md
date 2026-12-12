@@ -63,21 +63,17 @@ payments before publishing the next decision.
 
 ### Who chooses
 
-The published decision names its chooser once, from the legal actions
-themselves. Nothing downstream remaps it.
+The engine derives the chooser from the legal actions before folding and
+stores it in the published decision.
 
-From `publish_action_space` in [`managym/src/flow/tick.rs`](../managym/src/flow/tick.rs):
+From `publish_folded_action_space` in [`managym/src/flow/tick.rs`](../managym/src/flow/tick.rs):
 
 ```rust
 self.decision_epoch = self
     .decision_epoch
     .checked_add(1)
     .expect("decision epoch exhausted");
-action_space.player = action_space
-    .actions
-    .first()
-    .map(|action| action.player())
-    .map(|player| self.decision_controller(player));
+action_space.player = self.action_space_chooser(&action_space);
 ```
 
 - `Action::player()` (and `Decision::player()`) say whose rules decision it is; `decision_controller`

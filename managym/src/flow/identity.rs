@@ -472,6 +472,13 @@ impl Game {
             .map_or(player, |control| control.controller)
     }
 
+    pub(crate) fn action_space_chooser(&self, space: &ActionSpace) -> Option<PlayerId> {
+        space
+            .actions
+            .first()
+            .map(|action| self.decision_controller(action.player()))
+    }
+
     /// A controller sees what the controlled player may see in the game.
     /// Outside-game cards are deliberately excluded at their own authority.
     pub(crate) fn shares_information(&self, viewer: PlayerId, player: PlayerId) -> bool {
