@@ -2290,6 +2290,13 @@ impl Game {
                 .stack_controlled_by(*controller, frame.controller)
                 .collect(),
             (ObjectSelector::Triggering, _) => frame.context.into_iter().collect(),
+            // A copy created by an earlier instruction (CR 707.10) is on the stack.
+            (ObjectSelector::CreatedThisWay, _) => frame
+                .created
+                .iter()
+                .map(|&copy| Target::StackSpell(copy))
+                .filter(|spell| self.stack_index_of(*spell).is_some())
+                .collect(),
             (_, Some(slots)) => slots.map(|slot| slot.target).collect(),
             (_, None) => self
                 .select(what, frame)

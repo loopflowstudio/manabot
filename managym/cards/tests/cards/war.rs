@@ -706,3 +706,31 @@ fn dovins_veto_cannot_target_a_creature_spell() {
         assert_eq!(castable(&mut s, veto), ok, "{spell}");
     }
 }
+
+/// Narset's Reversal copies the spell, returns the original to its owner's
+/// hand (CR 608.2c), and only then lets its controller choose new targets.
+#[test]
+fn narsets_reversal_copies_returns_the_original_then_retargets_the_copy() {
+    use crate::support::{
+        inspect::{now, offered_targets, zone_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Lightning Bolt", "Narset's Reversal"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, bolt))));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    assert!(offered_targets(&s).contains(&Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (20, 17));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}
