@@ -161,6 +161,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             PlayerQuantity::LifeTotal
             | PlayerQuantity::StartingLife
             | PlayerQuantity::TurnsTaken
+            | PlayerQuantity::ExtraTurnsBegun
             | PlayerQuantity::Speed => false,
         },
         _ => true,
@@ -427,6 +428,7 @@ mod tests {
             PlayerQuantity::LifeTotal,
             PlayerQuantity::StartingLife,
             PlayerQuantity::TurnsTaken,
+            PlayerQuantity::ExtraTurnsBegun,
         ] {
             assert!(
                 !player(quantity).reads_cast_move(ZoneType::Hand),

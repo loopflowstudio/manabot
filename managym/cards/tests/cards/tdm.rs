@@ -835,7 +835,7 @@ fn scavenger_regent_cast_as_an_omen_during_resolution_shuffles_into_library() {
             Action::CastSpell { object, profile: SpellProfile::Omen, .. } if *object == regent
         )
     });
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.total(), 0);
     assert_eq!(top_spell(&s).x, 0);
     let rng = s.game().state.rng.get_word_pos();

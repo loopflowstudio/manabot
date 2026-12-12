@@ -80,8 +80,10 @@ pub(super) fn stack_object_programs(
 ) -> Result<(), SceneReadError> {
     match item {
         StackObject::Spell(spell) => {
-            if game.state[spell.object].is_card() && spell.cast_from != ZoneType::Hand {
-                programs.push(fact(TextTerm::CastFrom, program(&spell.cast_from)?));
+            if let Some(zone) = spell.cast_from.filter(|&zone| zone != ZoneType::Hand) {
+                if game.state[spell.object].is_card() {
+                    programs.push(fact(TextTerm::CastFrom, program(&zone)?));
+                }
             }
             let spent = &spell.spent;
             if let Some(keyword) = spent.cast_keyword() {
@@ -167,6 +169,17 @@ pub(super) fn player_programs(
         }
         programs.extend(hits);
     }
+    if turn.extra_turns_begun[seat.0] > 0 {
+        programs.push(fact(
+            TextTerm::ExtraTurnsBegun,
+            number(i32::from(turn.extra_turns_begun[seat.0])),
+        ));
+    }
+    flag(
+        programs,
+        turn.casts.cast_in_earlier_turn[seat.0],
+        TextTerm::CastInEarlierTurn,
+    );
     let extra_turns = turn
         .extra_turns
         .iter()
@@ -295,6 +308,7 @@ fn player_history(
     count!(CardsPutIntoExile);
     count!(TokensCreated);
     count!(DilemmasFaced);
+    count!(PermanentsReturnedToHand);
     count!(SpellsCast);
 
     for (fact, enabled, spelling) in [

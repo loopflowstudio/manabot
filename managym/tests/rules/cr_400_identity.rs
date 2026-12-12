@@ -844,7 +844,7 @@ fn cr_400_7_outside_card_is_in_no_zone_until_it_enters_the_game() {
     assert_eq!(physical.owner, PlayerId(0));
     let outside = s.game().state.object_of(card);
     assert_eq!(s.game().state.live(outside), None);
-    assert_eq!(s.game().state.card_of(outside), None);
+    assert_eq!(s.game().state.card_of(outside), Some(card));
     assert_eq!(
         s.game().state.cards[s.game().state.players[1].sideboard[0]].owner,
         PlayerId(1)

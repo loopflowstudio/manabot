@@ -51,6 +51,12 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::HexproofFrom(quality) => {
             format!("Hexproof from {}", quality.wire_name())
         }
+        StaticAbility::AbilitiesCantTarget(quality) => {
+            format!(
+                "Can't be the target of abilities from {} sources your opponents control",
+                quality.wire_name()
+            )
+        }
         StaticAbility::Protection(quality) => {
             format!("Protection from {}", protection_quality(*quality))
         }
@@ -317,6 +323,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             capitalized(scope_subject(scope).0),
             triggered_ability_description(ability, "attached permanent")
         ),
+        StaticAbility::MayNotUntap => {
+            "You may choose not to untap this during your untap step".into()
+        }
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
@@ -568,34 +577,39 @@ fn play_permission_description(play: &StaticPlay) -> String {
         }
         zone => format!("from {}", zone_phrase(zone)),
     };
-    let (what, from) = match from {
-        PlayScope::ThisCard(zone) => ("this card".to_owned(), from_zone(*zone, &Actor::You)),
-        PlayScope::Zone { zone, owner } => (what, from_zone(*zone, owner)),
-        PlayScope::LibraryTop { owner } => (
-            what,
-            format!("from the top of {} library", possessive(owner)),
-        ),
-        PlayScope::ExiledWithSource { owner, this_turn } => {
-            let when = if *this_turn { " this turn" } else { "" };
-            let owned = match owner {
-                Actor::You => " that you own",
-                Actor::Opponent => " that your opponents own",
-                Actor::AnyPlayer => "",
-            };
-            (
-                what,
-                format!("from among the cards exiled with this{when}{owned}"),
-            )
-        }
-        PlayScope::ExiledWithCounter { counter, owner } => (
-            what,
-            format!(
+    let what = if matches!(from, PlayScope::ThisCard(_)) {
+        "this card".to_owned()
+    } else {
+        what
+    };
+    let from = from
+        .places()
+        .iter()
+        .map(|place| match place {
+            PlayScope::ThisCard(zone) => from_zone(*zone, &Actor::You),
+            PlayScope::Zone { zone, owner } => from_zone(*zone, owner),
+            PlayScope::LibraryTop { owner } => {
+                format!("from the top of {} library", possessive(owner))
+            }
+            PlayScope::ExiledWithSource { owner, this_turn } => {
+                let when = if *this_turn { " this turn" } else { "" };
+                let owned = match owner {
+                    Actor::You => " that you own",
+                    Actor::Opponent => " that your opponents own",
+                    Actor::AnyPlayer => "",
+                };
+                format!("from among the cards exiled with this{when}{owned}")
+            }
+            PlayScope::ExiledWithCounter { counter, owner } => format!(
                 "from among {} exiled cards with {} counters on them",
                 possessive(owner),
                 counter_description(*counter)
             ),
-        ),
-    };
+            PlayScope::OutsideGame => "from outside the game".to_owned(),
+            PlayScope::AnyOf(_) => unreachable!("places are single"),
+        })
+        .collect::<Vec<_>>()
+        .join(" or ");
     let mut text = format!("{} may {verb} {what} {from}", actor_noun(*who));
     push_mana_value_limit(&mut text, max_mana_value.as_ref());
     push_play_costs(&mut text, terms);
@@ -664,6 +678,9 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         PlayCost::Foretell => text.push_str(" for its foretell cost"),
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
+        }
+        PlayCost::GrantedBeamMeUp => {
+            text.push_str(" for its beam me up cost, equal to its mana cost")
         }
         PlayCost::BeamMeUp(cost) => text.push_str(&format!(
             " for its beam me up cost {}",

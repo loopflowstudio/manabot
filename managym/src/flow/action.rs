@@ -159,7 +159,7 @@ impl Game {
                     _ => {
                         let permission = self.resolve_play_permission(*object, route)?;
                         let play = permission.static_play()?;
-                        match (route, play.from, play.keyword) {
+                        match (route, &play.from, play.keyword) {
                             (_, _, Some(PlayKeyword::Flashback)) => "with printed flashback".into(),
                             (_, _, Some(PlayKeyword::Warp)) => {
                                 let PlayCost::Mana(cost) = &play.terms.cost else {
@@ -250,10 +250,12 @@ impl Game {
                                     counter.name().replace('_', " ")
                                 )
                             }
-                            _ => format!(
-                                "from {}",
-                                format!("{:?}", self.state.zones.zone_of(*object)?).to_lowercase()
-                            ),
+                            _ => match self.state.zones.zone_of(*object) {
+                                Some(zone) => {
+                                    format!("from {}", format!("{zone:?}").to_lowercase())
+                                }
+                                None => "from outside the game".into(),
+                            },
                         }
                     }
                 };
@@ -1203,7 +1205,9 @@ impl Game {
     ) -> impl Iterator<Item = ObjectId> + 'a {
         let library_top = [player, PlayerId(1 - player.0)].into_iter().filter_map(move |owner| {
             rules.play_permissions.iter().any(|entry| {
-                matches!(entry.ability.from, PlayScope::LibraryTop { owner: who } if who.includes(entry.controller, owner))
+                entry.ability.from.places().iter().any(|place| {
+                    matches!(*place, PlayScope::LibraryTop { owner: who } if who.includes(entry.controller, owner))
+                })
             }).then(|| self.library_top_card(owner)).flatten()
         });
         self.exile_playable_objects(player, rules)
@@ -1240,8 +1244,10 @@ impl Game {
         for zone in [ZoneType::Hand, ZoneType::Graveyard] {
             for holder in [player, self.next_player(player)] {
                 let zone_permission = rules.play_permissions.iter().any(|entry| {
-                    matches!(entry.ability.from, PlayScope::Zone { zone: from, owner }
-                        if from == zone && (holder == player || owner.includes(entry.controller, holder)))
+                    entry.ability.from.places().iter().any(|place| {
+                        matches!(*place, PlayScope::Zone { zone: from, owner }
+                            if from == zone && (holder == player || owner.includes(entry.controller, holder)))
+                    })
                 });
                 if holder != player && !zone_permission {
                     continue;
@@ -1276,6 +1282,38 @@ impl Game {
                         );
                     }
                 }
+            }
+        }
+        for card in self.state.zone_cards(ZoneType::Exile, player) {
+            let object = self.state.object_of(card);
+            if self
+                .card_abilities(object)
+                .any(|ability| ability.zone == ActivationZone::Exile)
+            {
+                self.append_priority_card_abilities(
+                    player,
+                    card,
+                    ZoneType::Exile,
+                    locked,
+                    &mut card_activations,
+                );
+            }
+        }
+        if !rules.play_permissions.is_empty()
+            && rules.play_permissions.iter().any(|entry| {
+                entry
+                    .ability
+                    .from
+                    .places()
+                    .contains(&PlayScope::OutsideGame)
+            })
+        {
+            for object in self.outside_game_candidates(
+                player,
+                &crate::state::predicate::CardPredicate::default(),
+                crate::flow::statics::Asker::Rules,
+            ) {
+                self.priority_actions_for_object(player, object, locked, rules, &mut offer);
             }
         }
         for object in self.exile_and_library_plays(player, rules) {

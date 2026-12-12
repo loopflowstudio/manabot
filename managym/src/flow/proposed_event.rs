@@ -113,6 +113,10 @@ pub(crate) struct ZoneEntry {
     /// Battlefield: enters attacking this defender (CR 508.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<super::combat::AttackTarget>,
+    /// Battlefield: a replacement has it enter attacking; its controller still
+    /// chooses the defender (CR 508.4, 614.1c).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enters_attacking: bool,
     /// Battlefield: enters blocking this exact attacker (CR 400.7, 509.3d).
     #[serde(
         serialize_with = "crate::state::game_object::exact",
@@ -987,6 +991,10 @@ impl ReplacementCandidate {
             }
             ReplacementEffect::Regenerate => "Regenerate".into(),
             ReplacementEffect::ShieldDestruction => "Remove a shield counter".into(),
+            ReplacementEffect::DestroyInstead { remove, .. } => format!(
+                "Remove all {} counters and heal it instead of destroying it",
+                crate::agent::ability_description::counter_description(*remove)
+            ),
             // `functioning_replacements` hands out the wrapped replacement.
             ReplacementEffect::ActiveIf { .. } => "Apply a conditional replacement".into(),
             ReplacementEffect::Skip { .. } => "Skip it".into(),
@@ -1032,6 +1040,7 @@ impl ReplacementCandidate {
             ReplacementEffect::EntersTapped { .. } | ReplacementEffect::EntersTappedUnless(_) => {
                 "Enter tapped".into()
             }
+            ReplacementEffect::EntersAttacking { .. } => "Enter tapped and attacking".into(),
             ReplacementEffect::EntersUntapped { .. } => "Enter untapped".into(),
             ReplacementEffect::Riot { .. } => "Riot: a +1/+1 counter or haste".into(),
             ReplacementEffect::EntersWithCounters {
@@ -1114,7 +1123,7 @@ pub(crate) struct PendingEvent {
     /// Only the last applied copy replacement supplies these counters.
     /// Merge them into the entry once all copy replacements are settled.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) copy_counters: Option<(CounterKind, i32)>,
+    pub(crate) copy_counters: Option<Box<[(CounterKind, i32)]>>,
     /// Riot instances applied to this entry whose controller has yet to
     /// choose a counter or haste (CR 702.136a-b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
@@ -1137,7 +1146,7 @@ pub(crate) struct PendingEvent {
     /// Damage prevented by `DamageTransform::PreventAndRemoveCounters`: the
     /// counters it removes and its "this way" trigger, committed with the batch.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) counter_removal: Option<ReplacedCounterRemoval>,
+    pub(crate) counter_removal: Option<Box<ReplacedCounterRemoval>>,
     /// The regeneration shield spent on this destruction (CR 701.19a), by its
     /// record's timestamp; the permanent regenerates as the batch commits.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1216,6 +1225,9 @@ pub(crate) struct ReplacedCounterRemoval {
     pub kind: CounterKind,
     pub amount: i32,
     pub then: Vec<crate::state::ability::Effect>,
+    /// `DestroyInstead` also heals the permanent's marked damage (CR 120.6).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub heal: bool,
 }
 
 impl PendingEvent {
@@ -1620,6 +1632,14 @@ impl<'a> ProspectiveEntry<'a> {
     }
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
+        if predicate.only_card_types() {
+            if let Some(types) = self
+                .permanent()
+                .and_then(|p| p.unmodified_types(self.game, EntryMoment::Replacement))
+            {
+                return predicate.matches_card_types(|ty| types.types.contains(&ty));
+            }
+        }
         self.replacement_view()
             .is_some_and(|(permanent, view)| permanent.matches(self.game, predicate, source, view))
     }
@@ -1642,6 +1662,9 @@ impl<'a> ProspectiveEntry<'a> {
 
     fn arrives_as_creature(&self) -> bool {
         self.permanent().is_some_and(|permanent| {
+            if let Some(types) = permanent.unmodified_types(self.game, EntryMoment::Arrival) {
+                return types.types.contains(&CardType::Creature);
+            }
             self.game
                 .entering_characteristics(permanent, EntryMoment::Arrival)
                 .is_creature()
@@ -2073,6 +2096,24 @@ impl Game {
                 |_, _, effect| matches!(effect, ReplacementEffect::Regenerate),
             ));
         }
+        out.extend(
+            self.matching_replacements(None, |source, controller, effect| {
+                let ReplacementEffect::DestroyInstead {
+                    whose,
+                    predicate,
+                    another,
+                    ..
+                } = effect
+                else {
+                    return false;
+                };
+                !(*another && source == object)
+                    && whose.matches(controller, permanent.controller, || {
+                        Some(self.state[object].owner)
+                    })
+                    && self.object_matches_predicate(object, predicate, Asker::Source(source))
+            }),
+        );
         out
     }
 
@@ -2218,11 +2259,13 @@ impl Game {
                 }
             }
             let eligible = if copy_choices.is_empty() {
-                if let Some((kind, count)) = pending.copy_counters.take() {
+                if let Some(counters) = pending.copy_counters.take() {
                     let ProposedEvent::ZoneMove { entry, .. } = &mut pending.event else {
                         unreachable!("copy counters belong to a zone move");
                     };
-                    entry.counters.change(kind, count);
+                    for &(kind, count) in &*counters {
+                        entry.counters.change(kind, count);
+                    }
                     continue;
                 }
                 // CR 616.1d: after any copy, a daybound card entering at night
@@ -2655,6 +2698,11 @@ impl Game {
             ) = (&pending.counter_removal, event)
             {
                 let removed = self.remove_counters_up_to(*object, removal.kind, removal.amount);
+                if removal.heal {
+                    if let Some(id) = self.state.permanent_of(*object) {
+                        self.state.clear_damage(id);
+                    }
+                }
                 let controller = self.source_controller(*object);
                 if let (true, false, Some(controller)) =
                     (removed > 0, removal.then.is_empty(), controller)
@@ -3356,6 +3404,7 @@ impl Game {
         entering: &ProspectiveEntry<'_>,
     ) -> Option<(PlayerId, Vec<super::combat::AttackTarget>)> {
         let only = match binding {
+            _ if entering.entry.enters_attacking => None,
             EventBinding::Created { attacking: true } => None,
             EventBinding::Moved {
                 attacking: Some(AttackingDestination::AnyDefender),
@@ -3524,6 +3573,7 @@ impl Game {
             tapped,
             exceptions,
             additional_counters,
+            copied_counters,
             then,
             ..
         } = self
@@ -3550,6 +3600,7 @@ impl Game {
             tapped,
             &exceptions,
             additional_counters.as_ref(),
+            copied_counters,
         );
     }
 
@@ -3610,6 +3661,7 @@ impl Game {
         tapped: bool,
         exceptions: &[crate::state::effect::CopyException],
         additional_counters: Option<&(CounterKind, EffectValue)>,
+        copied_counters: bool,
     ) {
         let ProposedEvent::ZoneMove {
             object_id: object,
@@ -3620,6 +3672,22 @@ impl Game {
             unreachable!("copy replacement belongs to a zone move");
         };
         let pack = default_content_pack();
+        // CR 122.6, 707.9e: the copied permanent's counters as they are now.
+        let copied: Vec<(CounterKind, i32)> = if copied_counters {
+            self.state
+                .permanent_of(source)
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map(|permanent| {
+                    CounterKind::ALL
+                        .into_iter()
+                        .map(|kind| (kind, permanent.counter_count(kind)))
+                        .filter(|&(_, count)| count > 0)
+                        .collect()
+                })
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
         let source = self.copiable_values(source);
         let mut faces = pack.transforming_faces(self.state.entry_object(*object));
         if let Some(faces) = faces.as_mut() {
@@ -3636,7 +3704,8 @@ impl Game {
         entry.entry_copy = true;
         entry.tapped |= tapped;
         // CR 707.9e: a later copy supersedes the earlier copy's extra counters.
-        pending.copy_counters = additional_counters.and_then(|(kind, value)| {
+        let mut counters: Vec<(CounterKind, i32)> = copied;
+        counters.extend(additional_counters.and_then(|(kind, value)| {
             let frame = entry.replacement_frame(self.entry_controller(*object, entry), *object);
             let asker = entry
                 .chosen
@@ -3646,7 +3715,8 @@ impl Game {
                 });
             let count = self.effect_value_in(value, &frame, None, asker);
             (count > 0).then_some((*kind, count))
-        });
+        }));
+        pending.copy_counters = (!counters.is_empty()).then(|| counters.into_boxed_slice());
     }
 
     #[cfg(any(feature = "python", test))]
@@ -4737,6 +4807,7 @@ impl Game {
                             && self.entry_condition(None, object, entry, controller, source);
                     }
                     ReplacementEffect::EntersTapped { on }
+                    | ReplacementEffect::EntersAttacking { on }
                     | ReplacementEffect::EntersUntapped { on }
                     | ReplacementEffect::Riot { on } => {
                         return self.entry_scope_matches(
@@ -4851,11 +4922,13 @@ impl Game {
         source: ObjectId,
     ) -> bool {
         match condition {
-            Some(crate::state::ability::Condition::CastFrom { zone, owner }) => {
-                entry.cast_from.is_some_and(|from| {
+            Some(crate::state::ability::Condition::CastFrom { zone, owner }) => entry
+                .spell
+                .as_ref()
+                .and_then(|spell| spell.cast_origin())
+                .is_some_and(|from| {
                     self.cast_from_matches(object, controller, from, *zone, *owner)
-                })
-            }
+                }),
             Some(condition) => {
                 let frame = entry.replacement_frame(controller, source);
                 self.check_condition(condition, controller, Some(&frame))
@@ -4959,6 +5032,7 @@ impl Game {
             tapped,
             exceptions,
             additional_counters,
+            copied_counters,
             ..
         } = effect
         {
@@ -4968,6 +5042,7 @@ impl Game {
                 *tapped,
                 exceptions,
                 additional_counters.as_ref(),
+                *copied_counters,
             );
             return;
         }
@@ -4977,12 +5052,31 @@ impl Game {
                 pending.suppressed = true;
             }
             (ProposedEvent::Destroy { .. }, ReplacementEffect::ShieldDestruction) => {
-                pending.counter_removal = Some(ReplacedCounterRemoval {
+                pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                     source: identity.source,
                     kind: CounterKind::Shield,
                     amount: 1,
                     then: Vec::new(),
-                });
+                    heal: false,
+                }));
+                pending.suppressed = true;
+            }
+            (
+                ProposedEvent::Destroy { target, .. },
+                ReplacementEffect::DestroyInstead { remove, .. },
+            ) => {
+                let amount = self
+                    .lookup_current_permanent(*target)
+                    .ok()
+                    .and_then(|id| self.state.permanents[id].as_ref())
+                    .map_or(0, |permanent| permanent.counter_count(*remove));
+                pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
+                    source: candidate.identity.source,
+                    kind: *remove,
+                    amount,
+                    then: Vec::new(),
+                    heal: true,
+                }));
                 pending.suppressed = true;
             }
             (
@@ -5151,7 +5245,7 @@ impl Game {
                 }
                 DamageTransform::PreventAndRemoveCounters { kind, then } => {
                     let unpreventable = !self.damage_can_be_prevented(*combat);
-                    pending.counter_removal = Some(ReplacedCounterRemoval {
+                    pending.counter_removal = Some(Box::new(ReplacedCounterRemoval {
                         source: candidate.identity.source,
                         kind: *kind,
                         // A shield counter (CR 122.1c) takes one counter
@@ -5164,7 +5258,8 @@ impl Game {
                             _ => std::mem::take(amount),
                         },
                         then: then.clone(),
-                    });
+                        heal: false,
+                    }));
                 }
             },
             (
@@ -5274,6 +5369,10 @@ impl Game {
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped { .. }) => {
                 entry.tapped = true;
+            }
+            (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersAttacking { .. }) => {
+                entry.tapped = true;
+                entry.enters_attacking = true;
             }
             (ProposedEvent::ZoneMove { .. }, ReplacementEffect::Riot { .. }) => {
                 pending.riot_owed += 1;
@@ -6248,6 +6347,7 @@ mod tests {
                 on: EntryCopyScope::matching(whose, CardPredicate::default()),
                 exceptions: vec![],
                 additional_counters: None,
+                copied_counters: false,
                 then: Vec::new(),
             },
         ] {

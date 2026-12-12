@@ -143,7 +143,7 @@ pub enum FrameCompletion {
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
     PlayLand {
         card: CardId,
-        from: ZoneType,
+        from: Option<ZoneType>,
     },
     StateBased {
         next: Box<FrameCompletion>,
@@ -2631,7 +2631,10 @@ impl Game {
                                     .expect("resolving spell on stack");
                                 (
                                     spell.profile,
-                                    self.state[object].is_card().then_some(spell.cast_from),
+                                    self.state[object]
+                                        .is_card()
+                                        .then_some(spell.cast_from)
+                                        .flatten(),
                                     spell.extra_entry_counters.clone(),
                                     spell.sneak_defender,
                                     spell.spent.was_cast_with(
@@ -5386,11 +5389,18 @@ impl Game {
 
     pub(crate) fn outside_game_card(&self, player: PlayerId, object: ObjectId) -> Option<CardId> {
         self.state.card_id(object).filter(|card| {
-            self.state.object_of(*card) == object
-                && self.state.zones.zone_of(object).is_none()
-                && self.state.players[player.0].sideboard.contains(card)
-                && self.state.cards[*card].owner == player
+            self.state.is_outside_game(object) && self.state.cards[*card].owner == player
         })
+    }
+
+    /// Playing a card from outside the game makes it one both players have
+    /// seen, whatever the roster discloses (CR 400.11).
+    pub(super) fn remember_outside_game_play(&mut self, object: ObjectId) {
+        let (definition, owner) = (
+            self.state.entry_object(object).retained_base().0,
+            self.state[object].owner,
+        );
+        self.remember_sideboard_card(owner, definition);
     }
 
     pub(crate) fn remaining_sideboard(

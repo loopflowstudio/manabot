@@ -357,6 +357,10 @@ export interface PlayerState {
   spells_cast_last_turn?: number;
   /** Extra turns this player will take after this one. */
   extra_turns?: number;
+  /** Extra turns this player has begun this game. */
+  extra_turns_begun?: number;
+  /** Whether this player has cast a spell in an earlier turn of the game. */
+  cast_in_earlier_turn?: boolean;
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
   /** Additional upkeep steps still to come this turn. */

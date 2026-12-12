@@ -135,6 +135,8 @@ pub enum CounterKind {
     Promotion,
     /// No rules meaning of its own; Helix Pinnacle counts it.
     Tower,
+    /// No rules meaning of its own; Peace in Our Time counts and wins on it.
+    Peace,
 }
 
 impl CounterKind {
@@ -198,6 +200,7 @@ impl CounterKind {
             CounterKind::Luck => "luck",
             CounterKind::Promotion => "promotion",
             CounterKind::Tower => "tower",
+            CounterKind::Peace => "peace",
         }
     }
 
@@ -236,7 +239,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 57] = [
+    pub const ALL: [CounterKind; 58] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -294,6 +297,7 @@ impl CounterKind {
         CounterKind::Luck,
         CounterKind::Promotion,
         CounterKind::Tower,
+        CounterKind::Peace,
     ];
 }
 
@@ -377,6 +381,13 @@ pub struct SpellEntry {
 
 impl SpellEntry {
     /// Whether the spell was cast, or copied from a spell cast, with `keyword`.
+    /// The origin of the card spell that became this permanent: `None` when
+    /// nothing was cast, `Some(None)` when it was cast from outside the game
+    /// (CR 400.11), which is no zone.
+    pub fn cast_origin(&self) -> Option<Option<crate::zone::ZoneType>> {
+        (self.payment.is_some() || self.cast_from.is_some()).then_some(self.cast_from)
+    }
+
     pub fn was_cast_with(&self, keyword: crate::permission::PlayKeyword) -> bool {
         self.cast_keyword == Some(keyword)
     }

@@ -224,7 +224,7 @@ fn cr_601_2a_announced_spell_is_on_the_stack_with_its_choices() {
         .filter(|item| matches!(item, StackObject::Spell(entry) if entry.object == spell))
         .count();
     assert_eq!(entries, 1);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Hand);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Hand));
 
     choose(&mut s, |action| {
         matches!(action, Action::ChooseMode { mode: 3, .. })
@@ -898,7 +898,7 @@ fn cr_601_3_cost_reduction_alone_grants_no_permission_but_rides_on_one() {
 
     s.set_player_mana_pool(0, "1U");
     cast_card(&mut s, theirs);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).spent.total(), 2);
     settle(&mut s);
     s.set_player_mana_pool(0, "1U");
@@ -945,7 +945,7 @@ fn cr_601_3_permission_opens_an_opponents_exiled_graveyard_card() {
 
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Exile);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Exile));
     assert_eq!(top_spell(&s).controller, PlayerId(0));
     settle(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));

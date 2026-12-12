@@ -1154,6 +1154,16 @@ fn turn_history_at_least_text(
         TurnCount::DilemmasFaced => {
             format!("{subject} faced {}", amount("a dilemma", "dilemmas"))
         }
+        TurnCount::PermanentsReturnedToHand => format!(
+            "{} returned to {} hand from the battlefield",
+            amount("a permanent was", "permanents were"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a player's",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
         TurnCount::EquipActivations => format!(
             "{subject} activated {}",
             amount("an equip ability", "equip abilities")
@@ -1258,6 +1268,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             },
             with_indefinite_article(&predicate_description(spell, "spell"))
         ),
+        Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
         Condition::CastAnotherThisTurn(predicate) => format!(
             "you've cast another {} this turn",
             predicate_description(predicate, "spell")
@@ -1520,6 +1531,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "at least two of {} share a color",
             selector_description(triggering, of)
         ),
+        Condition::ObjectsShareCardType { of } => format!(
+            "all of {} share a card type",
+            selector_description(triggering, of)
+        ),
         Condition::TriggeringSpellManaFrom(predicate) => format!(
             "mana from a {} was spent to cast it",
             predicate_description(predicate, "permanent")
@@ -1726,6 +1741,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                     "that doesn't share a land type with a land you control"
                 }
                 SourceRelation::ChosenParity => "with mana value of the chosen quality",
+                SourceRelation::ManaValueEqualsChosenNumber => {
+                    "with mana value equal to the chosen number"
+                }
                 SourceRelation::ManaValueAtMostSourcePower => {
                     "with mana value less than or equal to this permanent's power"
                 }
@@ -2883,6 +2901,9 @@ fn turn_history_description(
         }
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
+        TurnCount::PermanentsReturnedToHand => {
+            by_player("the number of permanents returned to hand from the battlefield")
+        }
         TurnCount::CardsDiscarded => by_player("the number of cards discarded"),
         TurnCount::CardsLeftGraveyard => by_player("the number of cards that left the graveyard"),
         TurnCount::CardsPutIntoExile => by_player("the number of cards put into exile"),
@@ -2916,6 +2937,9 @@ fn player_value_description(
         }
         PlayerQuantity::CardsInGraveyard => {
             format!("the number of cards in {} graveyard", possessive())
+        }
+        PlayerQuantity::ExtraTurnsBegun => {
+            format!("the number of extra turns {player} has begun")
         }
         PlayerQuantity::TurnsTaken => format!("the number of turns {player} has taken"),
     }
@@ -3698,6 +3722,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Connive { what } => format!("{} connives", selector_description(triggering, what)),
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
+        AddAnotherCounter { what, kind } => format!("Put another {} on {}", kind.map_or_else(|| "counter of a chosen kind".into(), |kind| format!("{} counter", counter_description(kind))), selector_description(triggering, what)),
         MoveCounters { from, to, kind, count } => format!("Move {} {} from {} onto {}", value_description(triggering.targeting_only(), count), kind.map_or_else(|| "counters of a chosen kind".into(), |kind| format!("{} counters", counter_description(kind))), selector_description(triggering, from), selector_description(triggering, to)),
         Sacrifice { who, what, optional, exploit } => match who {
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
@@ -4382,6 +4407,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
         }
+        EffectDuration::WhileSourceTapped => " for as long as this remains tapped",
         EffectDuration::WhileAffectedHasCounter(_) => " for as long as it has such a counter",
         EffectDuration::EndOfCombat => " until end of combat",
         EffectDuration::WhileYouControlAffected => " until you lose control of it",
@@ -4575,6 +4601,7 @@ pub(crate) fn activated_ability_description(ability: &ActivatedAbilityDefinition
         ActivationZone::Battlefield => {}
         ActivationZone::Hand => riders.push("Activate only from your hand".into()),
         ActivationZone::Graveyard => riders.push("Activate only from your graveyard".into()),
+        ActivationZone::Exile => riders.push("Activate only if this card is exiled".into()),
     }
     if *sorcery_timing {
         riders.push("Activate only as a sorcery".into());
@@ -4682,6 +4709,9 @@ fn modification_sentence(
             format!("{subject} becomes the chosen color in addition to its other colors{until}")
         }
         Modification::GrantEmbalm => format!("{subject} gains embalm{until}"),
+        Modification::TriggersAdditionalTime => format!(
+            "If a triggered ability of {subject} triggers, that ability triggers an additional time{until}"
+        ),
         Modification::AddChosenCreatureType => {
             format!("{subject} becomes the chosen creature type{until}")
         }
@@ -4813,6 +4843,7 @@ fn modification_sentence(
             }
             Restriction::CantBlock => format!("{subject} can't block{until}"),
             Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
+            Restriction::CantPhaseIn => format!("Permanents can't phase in{until}"),
             Restriction::BlocksEachCombat => format!("{subject} blocks each combat if able{until}"),
             Restriction::CantAttackAlone => format!("{subject} can't attack alone{until}"),
             Restriction::CantAttack => format!("{subject} can't attack{until}"),

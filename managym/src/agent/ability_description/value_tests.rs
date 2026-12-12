@@ -205,6 +205,7 @@ fn every_player_quantity_reaches_tokens_and_description() {
         CardsInHand => CardsInHand, "the number of cards in each opponent's hand";
         CardsInLibrary => CardsInLibrary, "the number of cards in each opponent's library";
         CardsInGraveyard => CardsInGraveyard, "the number of cards in each opponent's graveyard";
+        ExtraTurnsBegun => ExtraTurnsBegun, "the number of extra turns each opponent has begun";
         TurnsTaken => TurnsTaken, "the number of turns each opponent has taken";
         Speed => Speed, "each opponent's speed";
     }) {

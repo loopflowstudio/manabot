@@ -251,7 +251,7 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "d2e807247db0e2327beeb9c8fd47fcc412d05afef29f4b94a00771b60204e8ac",
+      "digest": "c45944effcafbace0311baa7bf3d6ff268890e6871fde8a773612a5a1be09086",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.choose_target",
@@ -385,6 +385,7 @@
               "mana_spent_casting": 3
             },
             "spells_cast": 1,
+            "cast_in_earlier_turn": true,
             "hand": [
               {
                 "text_box": "Whenever Gran-Gran becomes tapped, draw a card, then discard a card.\nNoncreature spells you cast cost {1} less to cast as long as there are three or more Lesson cards in your graveyard.",
@@ -1310,7 +1311,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "cfe187ddee228ff5a1f026c3763ff1392656894e2e379347b734627a6a322344"
+        "frame_hash": "f0c7b3cedb6ec49080d15218562be123eb978c675d1704617337a8c2d5bfa395"
       }
     },
     "LEARN": {
@@ -1493,7 +1494,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "c122e3b6779669e6ee99e86d0941ee3d5389c657f5c4cc796f901fd808d7b09f",
+      "digest": "3b127c9b2dbd2daf6a63f1d53a225acabfd71a4818a79dd1eb0db98d178e77ca",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.learn",
@@ -2037,8 +2038,10 @@
             "hand_hidden_count": 8,
             "turn_history": {
               "permanents_left": 1,
-              "nonland_permanents_left": 1
+              "nonland_permanents_left": 1,
+              "permanents_returned_to_hand": 1
             },
+            "cast_in_earlier_turn": true,
             "hand": [],
             "graveyard": [],
             "exile": [],
@@ -2331,7 +2334,7 @@
           "version": "2.0.0",
           "manifest_sha256": "f5c70dc828de578ed7ee3b833195dd57b65a1f4bcde2dc979710d4feff6f681d"
         },
-        "frame_hash": "4852210c5fa08b515fa1a32607960f18c6d97895f2820ac6f727250d383194c1"
+        "frame_hash": "d88ba0e02d210bd43cf82846694b8cd0e6ab77532a61e0e8b995b0c1f55ee185"
       }
     },
     "DISCARD": {
@@ -2364,7 +2367,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "ed1b61fc17e2035c58d974700de179defa41059ac60b668ae9fcee6210bef91a",
+      "digest": "7e6c133a040a36501623556ecbff2e966aca8232d9a55e20affc8edcf68a58f5",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.discard",
@@ -3128,7 +3131,7 @@
           "label": "Cast Callous Inspector"
         }
       ],
-      "digest": "1d2ef97439361781790e2714835d5f0d2b576f4ba2fda1edd79fa89b99c8b6cc",
+      "digest": "ed590392235f89b2f09ff74d17987d064fd4dd9d11e51950005aa4e34c45e346",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.declare_blocker",
@@ -3229,6 +3232,7 @@
             "sideboard_counts": {},
             "remaining_sideboard_counts": {},
             "spells_cast_last_turn": 1,
+            "cast_in_earlier_turn": true,
             "hand": [
               {
                 "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature dies, it deals 1 damage to you. Create a Clue token. (It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")",
@@ -3616,7 +3620,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "ed602cb9a58ba1dc197019d06d93a6a125351eccdee56891832341f2366d82cd"
+        "frame_hash": "276683ad3e5c282bbb5fdd4a33e2b1d0bab1a7fb95e84c96894efa18c70b0a22"
       }
     },
     "PAY_OR_NOT": {
@@ -3930,7 +3934,7 @@
           "label": "Target Savannah Lions"
         }
       ],
-      "digest": "66a3d36039373087dd9d665bd6535d666344e92e3290be8e328a2c6d8151e83d",
+      "digest": "b87b37d45dde7b461221f48ffa64a49d89dae6bd5221637c6195732ebd31c60b",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.pay_or_not",
@@ -4118,6 +4122,7 @@
               "mana_spent_casting": 1
             },
             "spells_cast": 1,
+            "cast_in_earlier_turn": true,
             "hand": [
               {
                 "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nOne or two target creatures each get +2/+1 until end of turn.",
@@ -4808,7 +4813,7 @@
           "hero": "Custom",
           "villain": "Custom"
         },
-        "frame_hash": "43f76d5be4e228509599ae23a4561d556e44610055f1ce117d9d0c92dfbc83f3"
+        "frame_hash": "ce3e7bdf214618ab8359c4959ad9d4c02e957ee010f732592c86b1154e9dcc93"
       }
     }
   },

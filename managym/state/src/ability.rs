@@ -1117,6 +1117,11 @@ pub enum Condition {
         #[author(flatten)]
         spell: CardPredicate,
     },
+    /// "If this spell is the first spell you've cast this game" (CR 601.2i):
+    /// this spell's own cast was its controller's first, asked of the spell
+    /// itself so a later response cast changes nothing. A copy was never
+    /// cast (CR 707.10), so it is not.
+    FirstSpellOfGame,
     /// "if you've cast another [predicate] spell this turn": a recorded cast
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
@@ -1227,6 +1232,12 @@ pub enum Condition {
     /// Resolution only: two distinct objects selected by `of` share a color
     /// (CR 105.2). Colorless is the absence of a color.
     ObjectsShareColor {
+        of: Box<ObjectSelector>,
+    },
+    /// Resolution only: one card type (CR 205.2) is common to every object
+    /// selected by `of`; true of none or one ("all cards exiled with this
+    /// Saga share a card type").
+    ObjectsShareCardType {
         of: Box<ObjectSelector>,
     },
     /// At least one selected attachment is attached to a permanent allowed by
@@ -1705,7 +1716,7 @@ impl Condition {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::ObjectsShareColor { of } => of.reads(read),
+            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => of.reads(read),
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
                     || attachment.reads(read)
@@ -1758,6 +1769,7 @@ impl Condition {
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
+            | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
             | Self::DealtCombatDamageBy { .. }
@@ -1779,7 +1791,9 @@ impl Condition {
                 .map(Self::needs)
                 .fold(Needs::default(), Needs::union),
             Self::Not(condition) => condition.needs(),
-            Self::ObjectsShareColor { of } => Needs::FRAME.union(of.needs()),
+            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => {
+                Needs::FRAME.union(of.needs())
+            }
             Self::AttachedTo {
                 attachment,
                 predicate,
@@ -1805,7 +1819,7 @@ impl Condition {
             Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
-            Self::CastFrom { .. } => Needs::SOURCE,
+            Self::CastFrom { .. } | Self::FirstSpellOfGame => Needs::SOURCE,
             Self::TriggeringHadCounters => Needs::TRIGGERING,
             Self::TriggeringMatches(predicate) => {
                 Needs::TRIGGERING.union(Needs::predicate(predicate))
@@ -2140,6 +2154,9 @@ pub enum TurnCount {
     /// Dilemmas the player faced: choices of one or more modes for a spell
     /// or ability (CR 700.17).
     DilemmasFaced,
+    /// Permanents put into their owner's hand from the battlefield, tokens
+    /// included (CR 400.3, 111.7), whoever returned them.
+    PermanentsReturnedToHand,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).
@@ -2881,6 +2898,9 @@ pub enum PlayerQuantity {
     TurnsTaken,
     /// The player's speed (CR 702.179f): `0` when they have none.
     Speed,
+    /// Extra turns this player has begun this game (CR 500.7): "haven't begun
+    /// an extra turn this game". A queued turn that never begins doesn't count.
+    ExtraTurnsBegun,
 }
 
 /// Bindings an expression can ask for. A bound role can have no subject,
@@ -5521,6 +5541,14 @@ pub enum Effect {
         kind: Option<CounterKind>,
         count: EffectValue,
     },
+    /// "Choose a counter on [what]. Put another counter of that kind on it"
+    /// (CR 122.1, 608.2d): the controller picks among the kinds `what` has,
+    /// no choice when it has one, and nothing happens when it has none.
+    AddAnotherCounter {
+        what: ObjectSelector,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        kind: Option<CounterKind>,
+    },
     /// The resolving player may perform these instructions.
     May {
         effects: Vec<Effect>,
@@ -7015,6 +7043,7 @@ impl Effect {
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
             | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. }
             | Self::May { .. }
             | Self::ChooseOne { .. } => false,
         }
@@ -7088,6 +7117,7 @@ impl Effect {
             | Self::RemoveCounters { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
             Self::Train
+            | Self::AddAnotherCounter { .. }
             | Self::PutCountersFrom { .. }
             | Self::Sacrifice { .. }
             | Self::Tap { .. }
@@ -7369,7 +7399,8 @@ impl Effect {
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
-            | Self::MoveCounters { .. } => None,
+            | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. } => None,
         }
     }
 
@@ -7402,6 +7433,7 @@ impl Effect {
             Effect::SelectObjects { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::AddCounterOfEachKind { what: selector }
+            | Effect::AddAnotherCounter { what: selector, .. }
             | Effect::RememberChoice { on: selector }
             | Effect::AddSpellEntryCounters {
                 spell: selector, ..
@@ -7689,7 +7721,8 @@ impl Effect {
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
-            | Self::MoveCounters { .. } => None,
+            | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. } => None,
         }
     }
 
@@ -7982,7 +8015,8 @@ impl Effect {
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
-            | Self::MoveCounters { .. } => (false, selected_in_library),
+            | Self::MoveCounters { .. }
+            | Self::AddAnotherCounter { .. } => (false, selected_in_library),
         };
         moves
             || self

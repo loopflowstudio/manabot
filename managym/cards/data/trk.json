@@ -129,6 +129,80 @@
     "text_box": "Create a 3/3 colorless Illusion artifact creature token.\nBeam me up {3}{G} (You may cast this card from your graveyard for {3}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.all_good_things",
+    "scryfall_id": "fe5dda31-159c-49c7-962e-a04b771256ea",
+    "name": "All Good Things...",
+    "mana_cost": "{3}{U}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 4},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"if": "ObjectsShareCardType", "of": "ExiledWithSource"},
+              "then": [{"effect": "GainLife", "amount": 10}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI, II, III — Draw two cards, then exile a card from your hand.\nIV — If all cards exiled with this Saga share a card type, you gain 10 life."
+  },
+  {
     "key": "trk.amok_time",
     "scryfall_id": "d31447b6-484f-4dda-b6af-ab068a84f896",
     "name": "Amok Time",
@@ -268,6 +342,49 @@
     "text_box": "When this creature enters, you may search your library for any number of cards named Andromedan Automatons, reveal them, put them into your hand, then shuffle."
   },
   {
+    "key": "trk.antagonist_incorporator",
+    "scryfall_id": "63918e59-0c03-4d98-9216-e58ee157b7ea",
+    "name": "Antagonist Incorporator",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsCombatDamage",
+                  "subject": "This",
+                  "to": "AnyPlayer",
+                  "per": "Object"
+                },
+                "program": [
+                  {
+                    "effect": "OptionalPayment",
+                    "cost": {"Mana": "{1}"},
+                    "if_paid": [{"effect": "CreateToken", "token": "token.borg", "count": 1}]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Artifact creatures you control have \"Whenever this creature deals combat damage to a player, you may pay {1}. If you do, create a 1/1 colorless Borg artifact creature token.\""
+  },
+  {
     "key": "trk.anthropological_mission",
     "scryfall_id": "93b458aa-a928-48ef-b685-1306cc65ad06",
     "name": "Anthropological Mission",
@@ -299,6 +416,48 @@
       }
     ],
     "text_box": "Whenever you cast a noncreature spell, put a quest counter on this enchantment. Draw a card. Then discard a card unless this enchantment has three or more quest counters on it."
+  },
+  {
+    "key": "trk.armus_skin_of_evil",
+    "scryfall_id": "c3ba1e0d-5e3d-4fa7-9b58-5b90944b43c5",
+    "name": "Armus, Skin of Evil",
+    "mana_cost": "{5}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ooze", "Horror"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{2}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": -4, "toughness": -4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\nAt the beginning of your end step, target opponent discards two cards.\n{2}{B}, Discard this card: Target creature gets -4/-4 until end of turn."
   },
   {
     "key": "trk.artificial_anomaly",
@@ -864,6 +1023,49 @@
     "text_box": "Strange new worlds — Reveal the top X cards of your library, where X is the number of differently named lands you control. Put all permanent cards revealed this way onto the battlefield tapped and the rest on the bottom of your library in a random order."
   },
   {
+    "key": "trk.brazen_bluff",
+    "scryfall_id": "5b306901-1bba-488b-866e-83aa162dab5a",
+    "name": "Brazen Bluff",
+    "mana_cost": "{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Stack"],
+            "whose": {"controlled_by": "Opponent"},
+            "none_of": [{"card_type": "Creature"}]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "TargetController",
+            "effects": [
+              {"effect": "May", "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]}
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {"Not": "Moved"},
+            "then": [
+              {
+                "effect": "MayCast",
+                "from": "Hand",
+                "predicate": {"none_of": [{"card_type": "Creature"}]},
+                "cost": "WithoutPayingManaCost"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose target noncreature spell an opponent controls. That player may exile it. If they don't, you may cast a noncreature spell from your hand without paying its mana cost."
+  },
+  {
     "key": "trk.cantankerous_captain",
     "scryfall_id": "2c053ec5-d1ea-4526-8a0d-e4dfafb8ecdf",
     "name": "Cantankerous Captain",
@@ -930,6 +1132,129 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 until end of turn. Then that creature gains menace until end of turn if creatures you control have total power 8 or greater. (It can't be blocked except by two or more creatures.)"
+  },
+  {
+    "key": "trk.captain_benjamin_sisko",
+    "scryfall_id": "51338fb2-13a3-41b8-981f-05fa35e87e2e",
+    "name": "Captain Benjamin Sisko",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.officer",
+              "count": {"value": "TurnHistory", "who": "You", "count": "DilemmasFaced"}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}{W}{U}{B}{R}{G}",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 5}, "to": "Exile"},
+          {
+            "effect": "MayCast",
+            "from": {"Objects": "Moved"},
+            "mana_value": {
+              "Below": {
+                "value": "Arithmetic",
+                "op": "Add",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Officer"
+                    }
+                  }
+                },
+                "right": 1
+              }
+            },
+            "any_number": true,
+            "cost": "WithoutPayingManaCost"
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your end step, create a 1/1 red Officer creature token for each dilemma you've faced this turn.\n{2}{W}{U}{B}{R}{G}, {T}: Exile the top five cards of your library. You may cast any number of spells with mana value less than or equal to the number of Officers you control from among those cards without paying their mana costs."
+  },
+  {
+    "key": "trk.captain_james_t_kirk",
+    "scryfall_id": "40a0466d-20bb-4ed5-858d-947fb9144580",
+    "name": "Captain James T. Kirk",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}],
+                [{"effect": "CreateToken", "token": "token.officer", "count": 1}],
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              ],
+              "min": 1,
+              "up_to": {
+                "value": "Arithmetic",
+                "op": "Max",
+                "left": 1,
+                "right": {
+                  "value": "Arithmetic",
+                  "op": "Sub",
+                  "left": 3,
+                  "right": {
+                    "value": "Arithmetic",
+                    "op": "Mul",
+                    "left": 2,
+                    "right": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever Captain Kirk enters or attacks, choose one. If you have no cards in hand, choose one or more instead.\n• Discard a card, then draw a card.\n• Create a 1/1 red Officer creature token.\n• Creatures you control get +1/+0 until end of turn."
   },
   {
     "key": "trk.captain_jean_luc_picard",
@@ -1062,6 +1387,57 @@
       }
     ],
     "text_box": "When Captain Archer enters, create Porthos, a legendary 1/1 green Dog creature token.\nFederation — {G}, {T}: Target creature you control gets +X/+X until end of turn, where X is the number of creature types among non-Borg creatures you control. Activate only as a sorcery."
+  },
+  {
+    "key": "trk.captain_kathryn_janeway",
+    "scryfall_id": "d17ea45c-7f9c-411f-b7d3-ca7100ffe53b",
+    "name": "Captain Kathryn Janeway",
+    "mana_cost": "{3}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"card_type": "Creature"},
+                  "another": true
+                }
+              }
+            }
+          },
+          "program": [
+            "RevealLibraryTop",
+            {
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Land"]},
+              "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Hand"}],
+              "otherwise": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Triggering",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "May",
+                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "AdditionalLandPlay"}],
+    "text_box": "You may play an additional land on each of your turns.\nWhenever Captain Janeway or another creature you control enters, that creature explores. (Reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on the creature, then put the card back or put it into your graveyard.)"
   },
   {
     "key": "trk.captain_michael_burnham",
@@ -1441,6 +1817,34 @@
     "text_box": "When this creature enters, put two +1/+1 counters on target creature.\nThis creature can't be blocked by creatures with power 2 or less.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
   },
   {
+    "key": "trk.collation_trimatrix",
+    "scryfall_id": "92c19351-0592-4269-90f4-2475d5529400",
+    "name": "Collation Trimatrix",
+    "mana_cost": "{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "Tap": [
+              {"predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}, "count": 3},
+              "Printed"
+            ]
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Tap three untapped artifact creatures you control: You draw a card and lose 1 life."
+  },
+  {
     "key": "trk.collective_drone",
     "scryfall_id": "65b74daa-4606-4118-9752-b0dcd7a3f486",
     "name": "Collective Drone",
@@ -1474,6 +1878,96 @@
       }
     ],
     "text_box": "Collective Drone's power is equal to the number of artifact creatures you control."
+  },
+  {
+    "key": "trk.combadge",
+    "scryfall_id": "8bcf6bb5-f689-4d61-8f69-3290eeab539d",
+    "name": "Combadge",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Communicator", "Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "While",
+                  "holds": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": {
+                          "AttachedTo": {
+                            "select": "Each",
+                            "clause": {
+                              "zones": ["Battlefield"],
+                              "whose": {"controlled_by": "You"},
+                              "card_type": "Creature"
+                            },
+                            "except": "This"
+                          }
+                        },
+                        "predicate": {"subtype": "Communicator"}
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "condition": {
+                    "when": "Attacks",
+                    "subject": "This",
+                    "per": "Object",
+                    "attackers": "Any"
+                  }
+                },
+                "program": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "This",
+                    "modification": {"Restriction": "CantBeBlocked"},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When you cast this spell, copy it. (The copy becomes a token.)\nEquipped creature has \"Whenever this creature attacks while you control another creature with a Communicator attached to it, this creature can't be blocked this turn.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
     "key": "trk.command_decision",
@@ -1723,6 +2217,41 @@
       }
     ],
     "text_box": "When Constable Odo enters, choose one —\n• Tap target creature an opponent controls. Put two stun counters on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\n• Investigate twice. (To investigate, create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
+    "key": "trk.crystalline_entity",
+    "scryfall_id": "cbc4ac70-0a4c-4973-a366-dd67d8901e21",
+    "name": "Crystalline Entity",
+    "mana_cost": "{8}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Elemental"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Artifact"}],
+                  "card_type": "Creature"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, if you cast it, destroy all nonartifact creatures."
   },
   {
     "key": "trk.culber_and_stamets_star_crossed",
@@ -2072,6 +2601,54 @@
     "text_box": "Choose one —\n• Temba, His Arms Wide — Target creature gets +3/+3 and gains trample until end of turn.\n• Shaka, When the Walls Fell — Each opponent sacrifices a nontoken artifact or enchantment of their choice."
   },
   {
+    "key": "trk.dathon_his_heart_open",
+    "scryfall_id": "f2fe4663-eaaf-42c3-90f9-07e68129352c",
+    "name": "Dathon, His Heart Open",
+    "mana_cost": "{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Tamarian", "Officer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Enchantment"}},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {"if": "TriggeringSpellMatches", "subtype": "Saga"},
+              "then": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Enchantment"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "AddAnotherCounter", "what": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast an enchantment spell, draw a card. If it's a Saga spell, Dathon deals 2 damage to each opponent.\n{2}: Choose a counter on target enchantment you control. Put another counter of that kind on it. Activate only as a sorcery."
+  },
+  {
     "key": "trk.david_and_carol_marcus_creators",
     "scryfall_id": "43091ed3-a412-48b4-8794-62c0a279e4b2",
     "name": "David and Carol Marcus, Creators",
@@ -2414,6 +2991,25 @@
     "text_box": "Choose X target creatures your opponents control. For each of them, create a token that's a copy of that creature, except it has changeling. Those tokens gain haste. Exile those tokens at the beginning of the next end step. (They're every creature type.)"
   },
   {
+    "key": "trk.dominion_saboteur",
+    "scryfall_id": "207c4369-220a-4eff-81dc-65872d6fc264",
+    "name": "Dominion Saboteur",
+    "mana_cost": "{4}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter"],
+    "power": 3,
+    "toughness": 3,
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]}},
+        "exceptions": ["Nonlegendary"],
+        "copied_counters": true
+      }
+    ],
+    "text_box": "You may have this creature enter as a copy of any artifact or creature on the battlefield, except it isn't legendary. If you do, it enters with additional counters on it equal to the same number and kinds of counters the copied permanent has on it."
+  },
+  {
     "key": "trk.dominion_supervisor",
     "scryfall_id": "5fa76320-24c0-4294-8ae4-fb39e171fbe6",
     "name": "Dominion Supervisor",
@@ -2541,6 +3137,134 @@
       }
     ],
     "text_box": "Other creatures you control with counters on them have hexproof.\nIf you would put one or more counters on a creature you control, put twice that many of each of those kinds of counters on that creature instead."
+  },
+  {
+    "key": "trk.dr_leonard_bones_mccoy",
+    "scryfall_id": "d8593bf7-5248-4f4a-bf8b-9816d2f76c6b",
+    "name": "Dr. Leonard \"Bones\" McCoy",
+    "mana_cost": "{1}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Doctor"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Graveyard"],
+                        "whose": {"owned_by": "You"},
+                        "none_of": [
+                          {"subtype": "Doctor"},
+                          {"card_type": "Instant"},
+                          {"card_type": "Sorcery"}
+                        ]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "max": 1,
+                      "another": true
+                    },
+                    "effects": [
+                      {
+                        "effect": "CreateDelayedTrigger",
+                        "event": "Dies",
+                        "frequency": "Once",
+                        "expiry": "ThisTurn",
+                        "remember": "Target",
+                        "program": [
+                          {
+                            "effect": "CreateDelayedTrigger",
+                            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                            "frequency": "Once",
+                            "expiry": "Never",
+                            "remember": "Triggering",
+                            "program": [
+                              {
+                                "effect": "Move",
+                                "what": "Remembered",
+                                "to": "Battlefield",
+                                "under": "Owner",
+                                "with_counters": [{"kind": "plus_one_plus_one"}]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Dr. McCoy enters, choose one —\n• Return target non-Doctor permanent card from your graveyard to your hand.\n• Choose up to one other target creature. When it dies this turn, return that card to the battlefield under its owner's control with a +1/+1 counter on it at the beginning of the next end step."
+  },
+  {
+    "key": "trk.dr_mccoy_surly_surgeon",
+    "scryfall_id": "b300d814-cf74-44ba-b253-ec179ec54a20",
+    "name": "Dr. McCoy, Surly Surgeon",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Doctor"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "DestroyInstead",
+        "whose": {"controlled_by": "You"},
+        "predicate": {"with_counter": "plus_one_plus_one", "card_type": "Creature"},
+        "another": true,
+        "remove": "plus_one_plus_one"
+      }
+    ],
+    "text_box": "When Dr. McCoy enters, put a +1/+1 counter on another target creature you control.\nIf another creature you control with a +1/+1 counter on it would be destroyed, instead remove all +1/+1 counters from it and all damage already dealt to it is healed."
   },
   {
     "key": "trk.dvana_tendi_optimistic_ensign",
@@ -2732,6 +3456,40 @@
     "text_box": "When this creature enters, put a +1/+1 counter on target creature. You gain 1 life."
   },
   {
+    "key": "trk.encounter_the_unknown",
+    "scryfall_id": "9a49f66c-7017-4ddd-8787-21d68fe1bff5",
+    "name": "Encounter the Unknown",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ],
+          [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              }
+            },
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Come in Peace — Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Shoot to Kill — Encounter the Unknown deals 2 damage to each creature and each player."
+  },
+  {
     "key": "trk.energize",
     "scryfall_id": "24e72db3-a8d9-4553-92fe-ba6e40c4f62e",
     "name": "Energize",
@@ -2759,6 +3517,42 @@
       }
     ],
     "text_box": "Return target creature an opponent controls to its owner's hand.\nBeam me up {3}{U} (You may cast this card from your graveyard for {3}{U} if you also return a creature you control to its owner's hand. Then exile this spell.)"
+  },
+  {
+    "key": "trk.engineered_explosives",
+    "scryfall_id": "ef2d8db7-3f86-4d87-97ca-368444dc7f16",
+    "name": "Engineered Explosives",
+    "mana_cost": "{X}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "exact_mana_value": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "charge"}
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "charge",
+        "count": "ColorsSpentToCast"
+      }
+    ],
+    "text_box": "Sunburst (This artifact enters with a charge counter on it for each color of mana spent to cast it.)\n{2}, Sacrifice this artifact: Destroy each nonland permanent with mana value equal to the number of charge counters on this artifact."
   },
   {
     "key": "trk.ensign_pavel_chekov",
@@ -2860,6 +3654,60 @@
       }
     ],
     "text_box": "When Enterprise NX-01 enters, tap target creature an opponent controls and put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)\nStation (Tap another creature you control: Put charge counters equal to its power on this Spacecraft. Station only as a sorcery. It's an artifact creature at 6+.)\n6+ | Flying, vigilance"
+  },
+  {
+    "key": "trk.erica_ortegas_plucky_pilot",
+    "scryfall_id": "3667eb41-598e-4543-97ed-6da961f8b567",
+    "name": "Erica Ortegas, Plucky Pilot",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pilot"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "program": [
+                    {
+                      "effect": "SelectCards",
+                      "from": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Land"
+                        }
+                      },
+                      "min": 1,
+                      "max": 1,
+                      "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhenever Erica Ortegas becomes tapped, you may put a land card from your hand onto the battlefield. If you do, return a land you control to its owner's hand at the beginning of the next end step."
   },
   {
     "key": "trk.excalbian_gamemaster",
@@ -3209,6 +4057,38 @@
     "text_box": "Search your library for a basic land card or Planet card, put it onto the battlefield tapped, then shuffle.\nBeam me up {1}{G} (You may cast this card from your graveyard for {1}{G} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.first_contact",
+    "scryfall_id": "5407e8f4-0c8e-4e66-9d2f-f22277aa38f4",
+    "name": "First Contact",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "MillCards", "count": 4},
+      {
+        "effect": "SelectCards",
+        "from": "CardsThisWay",
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+      },
+      {
+        "effect": "If",
+        "condition": "FirstSpellOfGame",
+        "then": [{"effect": "GainLife", "amount": 2}]
+      }
+    ],
+    "text_box": "Mill four cards. You may put a permanent card from among them into your hand. If this spell is the first spell you've cast this game, you gain 2 life. (To mill four cards, put the top four cards of your library into your graveyard.)"
+  },
+  {
     "key": "trk.free_borg_revolutionaries",
     "scryfall_id": "6711e910-e5a8-4602-9559-de5374bffff2",
     "name": "Free Borg Revolutionaries",
@@ -3332,6 +4212,39 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{5}{U}, {T}, Sacrifice this land: Draw two cards. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.general_chang_cold_warrior",
+    "scryfall_id": "c46a0910-215c-4757-8bfe-7eca479157a5",
+    "name": "General Chang, Cold Warrior",
+    "mana_cost": "{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior", "Officer"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Klingon"
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice a creature: Put a +1/+1 counter on each Klingon you control."
   },
   {
     "key": "trk.genesis_device",
@@ -3530,6 +4443,125 @@
     "text_box": "Flying\nWhen this creature enters, exile up to one other target nonland permanent you control. Return that card to the battlefield under its owner's control at the beginning of the next end step."
   },
   {
+    "key": "trk.gowron_eager_for_battle",
+    "scryfall_id": "d60613c2-5655-4051-babd-fc0f3a73fc77",
+    "name": "Gowron, Eager for Battle",
+    "mana_cost": "{2}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": {"Paid": "Sacrificed"},
+                  "predicate": {"subtype": "Klingon"}
+                }
+              },
+              "op": "Gt",
+              "right": 0
+            },
+            "then": [
+              {"effect": "DrawCards", "count": 1},
+              {"effect": "LoseLife", "player": "You", "amount": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever another creature dies, put a +1/+1 counter on Gowron.\nSacrifice another creature: Gowron gains trample until end of turn. If you sacrificed a Klingon this way, you draw a card and lose 1 life."
+  },
+  {
+    "key": "trk.grand_nagus_zek",
+    "scryfall_id": "47488f1e-512d-4dc6-a82d-1ead24d3276a",
+    "name": "Grand Nagus Zek",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ferengi", "Noble"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Dies",
+              "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Treasure"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Treasure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Grand Nagus Zek gets +1/+1 for each Treasure you control.\nWhenever another creature dies, create a Treasure token. This ability triggers only once each turn. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "trk.gray_and_adira_forever_joined",
     "scryfall_id": "eede6822-c8bc-4344-81a9-bc608245d5b6",
     "name": "Gray and Adira, Forever Joined",
@@ -3607,6 +4639,40 @@
     "text_box": "This spell costs {1} less to cast if it targets an attacking creature.\nTarget creature or Spacecraft's owner puts it on their choice of the top or bottom of their library."
   },
   {
+    "key": "trk.gul_dukat_colonial_prefect",
+    "scryfall_id": "7adc6373-1196-448f-8aee-cee7a890c724",
+    "name": "Gul Dukat, Colonial Prefect",
+    "mana_cost": "{4}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cardassian", "Rogue"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "LoseLife",
+                  "player": "You",
+                  "amount": {"value": "TurnHistory", "who": "You", "count": "LifeLost"}
+                }
+              ]
+            },
+            {"effect": "GainLife", "amount": "LifeLostThisWay"}
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nAt the beginning of each end step, each opponent loses life equal to the life that player lost this turn. You gain life equal to the life lost this way. (Damage causes loss of life.)"
+  },
+  {
     "key": "trk.gwyndala_the_progeny",
     "scryfall_id": "a82f5db5-787e-4e4a-ab3c-4a488c6f4990",
     "name": "Gwyndala, the Progeny",
@@ -3663,6 +4729,101 @@
       }
     ],
     "text_box": "When Gwyndala enters, create a colorless Equipment artifact token named Neuroflux Heirloom with \"Equipped creature gets +1/+1\" and equip {2}. Attach it to Gwyndala.\n{2}: Each Equipment token you control becomes a copy of target Equipment you control until end of turn."
+  },
+  {
+    "key": "trk.h_m_s_bounty_unlikely_timeship",
+    "scryfall_id": "d75f0991-39a3-474e-8c01-9b3363c41a9f",
+    "name": "H.M.S. Bounty, Unlikely Timeship",
+    "mana_cost": "{4}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Spacecraft"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Whale"},
+              "max": 1,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "AllOf": [
+                  {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "subtype": "Whale"
+                        }
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  {
+                    "if": "Compare",
+                    "left": {"value": "Player", "who": "You", "quantity": "ExtraTurnsBegun"},
+                    "op": "Eq",
+                    "right": 0
+                  }
+                ]
+              },
+              "then": [{"effect": "TakeExtraTurn"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}}, "Station"]}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": "StationAmount"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "charge"}},
+          "op": "Ge",
+          "right": 8
+        },
+        "modifications": ["BecomeCreature", {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "When H.M.S. Bounty enters, you may search your library for a Whale card, reveal it, put it into your hand, then shuffle.\nStation\n8+ | Flying\nWhenever H.M.S. Bounty deals combat damage to a player, draw a card. If you control a Whale and haven't begun an extra turn this game, take an extra turn after this one."
   },
   {
     "key": "trk.hemmer_fixing_what_is_broken",
@@ -3731,6 +4892,45 @@
       }
     },
     "text_box": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nCounter target spell with mana value 2 or less. If this spell was kicked, instead counter target spell."
+  },
+  {
+    "key": "trk.hit_it",
+    "scryfall_id": "6266506f-fabf-4b53-8f93-6e2115a3e5a4",
+    "name": "Hit It!",
+    "mana_cost": "{1}{R}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": 5}},
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ],
+              "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "Creatures you control have haste.\nWhen this enchantment enters, reveal the top five cards of your library. Put a land card from among them onto the battlefield tapped and the rest into your graveyard."
   },
   {
     "key": "trk.hive_mind_coprocessor",
@@ -4156,6 +5356,54 @@
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Each opponent sacrifices a nontoken creature of their choice.\nII — Investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nIII — You may sacrifice an artifact or creature. If you do, create two 2/2 black Romulan creature tokens."
   },
   {
+    "key": "trk.infinite_diversity",
+    "scryfall_id": "33ade614-3593-4055-8ecc-2d9e4858ba19",
+    "name": "Infinite Diversity",
+    "mana_cost": "{7}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_types_any": ["Instant", "Sorcery"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {
+            "effect": "Repeat",
+            "count": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"subtype": "Borg"}],
+                  "card_type": "Creature"
+                }
+              },
+              "property": {"Subtypes": "Creature"},
+              "aggregate": "Distinct"
+            },
+            "then": {
+              "effect": "MayCast",
+              "from": {"CopiesOf": "Moved"},
+              "cost": "WithoutPayingManaCost"
+            }
+          }
+        ]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "Federation — Exile target instant or sorcery card from your graveyard. Copy that card X times, where X is the number of creature types among non-Borg creatures you control. You may cast the copies without paying their mana costs. Exile Infinite Diversity."
+  },
+  {
     "key": "trk.interstellar_effigy",
     "scryfall_id": "4b7d505f-2a6b-4525-87c7-19e06d49c9df",
     "name": "Interstellar Effigy",
@@ -4335,6 +5583,43 @@
     "text_box": "Whenever Jett Reno becomes tapped, surveil 1. If her power is 4 or greater, instead draw a card.\nWhenever you face a dilemma, put a +1/+1 counter on Jett Reno. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.kai_winn_faithless_leader",
+    "scryfall_id": "973ab6cd-fc23-4816-aa08-f77c93e1b1d6",
+    "name": "Kai Winn, Faithless Leader",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bajoran", "Cleric"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"source_relation": "ChosenName"}
+          },
+          "program": [{"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "ActivatesAbility",
+            "who": "Opponent",
+            "source": {"source_relation": "ChosenName"}
+          },
+          "program": [{"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 3}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {"filter": "Nonland"}}}
+    ],
+    "text_box": "As Kai Winn enters, choose a nonland card name.\nWhenever an opponent casts a spell with the chosen name or activates an ability of a source with the chosen name, that player loses 3 life."
+  },
+  {
     "key": "trk.khaaaaaaaaaaaannn",
     "scryfall_id": "22c60c17-74ec-460b-bf7a-e56e42239826",
     "name": "Khaaaaaaaaaaaannn!",
@@ -4433,6 +5718,71 @@
     "text_box": "When Khan enters, you may sacrifice another creature or artifact. If you do, draw two cards.\nYou may cast this card from exile."
   },
   {
+    "key": "trk.kira_nerys_firebrand",
+    "scryfall_id": "81ad6427-e730-47c9-8310-6d3ca4b10c82",
+    "name": "Kira Nerys, Firebrand",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bajoran", "Soldier"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "attacking": true,
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "effect": {
+          "replace": "EntersAttacking",
+          "on": {
+            "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+          }
+        }
+      }
+    ],
+    "text_box": "Trample\nIf a creature you control would enter while you control an attacking creature, instead it enters tapped and attacking.\nWhenever another creature you control enters, it gets +1/+1 until end of turn."
+  },
+  {
     "key": "trk.kirk_commanding_officer",
     "scryfall_id": "245d0430-0967-44f1-8c59-985104a8db30",
     "name": "Kirk, Commanding Officer",
@@ -4508,6 +5858,46 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, exile the top card of your library. You may play that card this turn.\n{2}, Sacrifice Kirk: Destroy target artifact or enchantment."
   },
   {
+    "key": "trk.kobayashi_maru_scenario",
+    "scryfall_id": "c7fb72cc-1bc6-4774-9798-44824de46c72",
+    "name": "Kobayashi Maru Scenario",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Creature",
+                        "max_mana_value": 3
+                      },
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ],
+                [{"effect": "DrawCards", "count": 2}],
+                [{"effect": "CreateToken", "token": "token.officer", "count": 2}],
+                ["LoseGame"]
+              ],
+              "unchosen": true
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, choose one that hasn't been chosen —\n• Hail — Return up to one target creature an opponent controls with mana value 3 or less to its owner's hand.\n• Sensors — Draw two cards.\n• Transport — Create two 1/1 red Officer creature tokens.\n• Abandon Ship — You lose the game."
+  },
+  {
     "key": "trk.laan_noonien_singh_security",
     "scryfall_id": "afe08bef-b184-4b91-8d69-0101e183c3ff",
     "name": "La'An Noonien-Singh, Security",
@@ -4573,6 +5963,78 @@
       }
     ],
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, target creature can't block this turn."
+  },
+  {
+    "key": "trk.lieutenant_commander_data",
+    "scryfall_id": "c6d5da51-6c74-4dd5-a532-cf4c2a7b601c",
+    "name": "Lieutenant Commander Data",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Android", "Scientist"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "predicate": {"none_of": [{"card_type": "Creature"}]}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "RemoveCounters",
+            "from": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "count": 3
+          }
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever a player casts a noncreature spell, put a +1/+1 counter on Lieutenant Commander Data.\n{1}, Remove three counters from among creatures you control: Draw a card."
+  },
+  {
+    "key": "trk.live_long_and_prosper",
+    "scryfall_id": "0fc50ffc-3b4d-4fb3-898f-c308a63eb6e9",
+    "name": "Live Long and Prosper",
+    "mana_cost": "{5}{W}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SetLifeTotal",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Mul",
+          "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+          "right": 2
+        }
+      },
+      {
+        "effect": "DrawCards",
+        "count": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {"MaxHandSize": "Unlimited"},
+        "duration": "UntilYourNextTurn"
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nDouble your life total. Draw cards equal to the number of cards in your hand. You have no maximum hand size until your next turn."
   },
   {
     "key": "trk.locutus_the_one_who_speaks",
@@ -4728,6 +6190,78 @@
     "text_box": "If you would put one or more charge counters on an artifact you control, put twice that many charge counters on that artifact instead."
   },
   {
+    "key": "trk.lwaxana_troi_charming_guest",
+    "scryfall_id": "19bf2f2f-4be2-4958-bfab-eb46c9ca1995",
+    "name": "Lwaxana Troi, Charming Guest",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Betazoid", "Advisor"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "TriggersAdditionalTime",
+                "duration": "WhileSourceTapped"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": ["MayNotUntap"],
+    "text_box": "You may choose not to untap Lwaxana Troi during your untap step.\n{2}, {T}: Choose another target creature you control. For as long as Lwaxana Troi remains tapped, if a triggered ability of that creature triggers, that ability triggers an additional time."
+  },
+  {
+    "key": "trk.maco_strike_team",
+    "scryfall_id": "98a38e3f-e5ff-402f-9bcd-a03edc264688",
+    "name": "MACO Strike Team",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "by": "Opponent"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.officer", "count": 1, "tapped": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control becomes the target of a spell or ability an opponent controls, create a tapped 1/1 red Officer creature token."
+  },
+  {
     "key": "trk.make_it_so",
     "scryfall_id": "7149df19-4833-47ca-8add-b897f55b930c",
     "name": "Make It So",
@@ -4851,6 +6385,52 @@
     "text_box": "Flying, vigilance\nWhenever you face a dilemma, put a +1/+1 counter on this creature. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.miles_obrien_transporter_ops",
+    "scryfall_id": "e4f041b3-e785-45ba-9a7e-33878614d3b0",
+    "name": "Miles O'Brien, Transporter Ops",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Creature", "Artifact"]
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "PermanentsReturnedToHand"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When Miles O'Brien enters, return up to one other target creature or artifact you control to its owner's hand.\nAt the beginning of each end step, if a permanent was returned to your hand from the battlefield this turn, draw a card."
+  },
+  {
     "key": "trk.mirror_universe_intrusion",
     "scryfall_id": "3507f99b-15fb-4f66-9484-8e8115e7f5de",
     "name": "Mirror Universe Intrusion",
@@ -4919,6 +6499,21 @@
       }
     ],
     "text_box": "Deathtouch\n{2}: This creature gains reach until end of turn."
+  },
+  {
+    "key": "trk.mr_spock_science_officer",
+    "scryfall_id": "d19fc127-669e-4264-935a-e5991e6c0964",
+    "name": "Mr. Spock, Science Officer",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vulcan", "Human", "Scientist"],
+    "power": 2,
+    "toughness": 4,
+    "replacement_effects": [
+      {"replace": "DrawInstead", "who": "You", "effects": [{"effect": "DrawCards", "count": 2}]}
+    ],
+    "text_box": "If you would draw a card, draw two cards instead."
   },
   {
     "key": "trk.mugato",
@@ -5056,6 +6651,120 @@
       }
     ],
     "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Target creature gains flying until end of turn.\n• Surveil 1.\n{T}: Add {U}."
+  },
+  {
+    "key": "trk.nog_ambitious_cadet",
+    "scryfall_id": "b513dd60-8573-467b-9c6a-855a0ba86fca",
+    "name": "Nog, Ambitious Cadet",
+    "mana_cost": "{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ferengi", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Rogue"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Ferengi", "Scout"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 3, "toughness": 4}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantTriggered": {
+                    "Triggered": {
+                      "condition": {"when": "BecomesTapped", "subject": "This"},
+                      "program": [{"effect": "Surveil", "count": 2}]
+                    }
+                  }
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Scout"},
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Ferengi", "Officer"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantStatic": {
+                    "static": "PlayPermission",
+                    "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+                    "who": "You",
+                    "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+                  }
+                },
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantStatic": {"static": "PlayerHas", "modification": "AdditionalLandPlay"}
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\n{1}: If Nog is a Rogue, he becomes a Ferengi Scout with base power and toughness 3/4 and gains \"Whenever Nog becomes tapped, surveil 2.\"\n{3}: If Nog is a Scout, he becomes a Ferengi Officer and gains \"You may play lands from your graveyard\" and \"You may play an additional land on each of your turns.\""
+  },
+  {
+    "key": "trk.nyota_uhura_communications",
+    "scryfall_id": "b04066ef-ad43-4b40-b4ae-5d94f154261f",
+    "name": "Nyota Uhura, Communications",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"source_relation": "ManaValueEqualsChosenNumber"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": {"Number": {"max": 10}}}],
+    "text_box": "Hailing Frequencies — As Nyota Uhura enters, choose a number between 0 and 10.\nOpen a Channel — Whenever an opponent casts a spell with mana value equal to the chosen number, you draw a card."
   },
   {
     "key": "trk.oberth_class_starship",
@@ -5307,6 +7016,53 @@
     "text_box": "Look at the top two cards of your library. Put one of them into your hand and the other into your graveyard.\nBeam me up {1}{B} (You may cast this card from your graveyard for {1}{B} if you also return a creature you control to its owner's hand. Then exile this spell.)"
   },
   {
+    "key": "trk.peace_in_our_time",
+    "scryfall_id": "9dd522dd-a894-496e-9d31-68583dba7ecc",
+    "name": "Peace in Our Time",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
+            },
+            {
+              "effect": "If",
+              "condition": {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 1},
+              "then": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"Players": "TriggeringPlayer"},
+                  "modification": {"Restriction": "CantAttack"},
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "PutCounters", "on": "This", "kind": "peace", "amount": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": {"Counters": "peace"}},
+            "op": "Ge",
+            "right": 12
+          },
+          "program": ["WinGame"]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on each player's turn, that player may draw a card. If they do, they can't attack this turn and you put a peace counter on this enchantment.\nAt the beginning of your upkeep, if this enchantment has twelve or more peace counters on it, you win the game."
+  },
+  {
     "key": "trk.perils_of_the_past",
     "scryfall_id": "3df10e9a-efb6-4945-9b1b-29200688702a",
     "name": "Perils of the Past",
@@ -5529,6 +7285,29 @@
     "text_box": "Plasma Cascade deals 3 damage to any target. You may discard a card. If you do, draw a card."
   },
   {
+    "key": "trk.primary_unimatrix_adjunct",
+    "scryfall_id": "b94a582c-11bb-4463-a826-bd0c79366752",
+    "name": "Primary Unimatrix Adjunct",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Borg"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Artifact", "card_types_any": ["Creature"]}
+          }
+        },
+        "keywords": ["double_strike"]
+      }
+    ],
+    "text_box": "Artifact creatures you control have double strike."
+  },
+  {
     "key": "trk.pure_energy",
     "scryfall_id": "215709a8-044f-4fdb-b3ca-bd5a394b2a0f",
     "name": "Pure Energy",
@@ -5637,6 +7416,49 @@
     "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Target creature gets +1/+1 and gains vigilance until end of turn.\n• Surveil 1.\n{T}: Add {G}."
   },
   {
+    "key": "trk.q_stacking_the_deck",
+    "scryfall_id": "dcbe34db-0065-4960-92b8-3ea1d336e803",
+    "name": "Q, Stacking the Deck",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Q"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            "ShuffleLibrary",
+            {
+              "effect": "ExileUntil",
+              "player": "You",
+              "until": {"Card": {"none_of": [{"card_type": "Land"}]}},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {
+                    "GrantActivated": {
+                      "costs": [{"cost": "ExileFromHand"}],
+                      "zone": "Exile",
+                      "mana_cost": "{0}",
+                      "restrictions": {"own_turn_only": true},
+                      "effects": [{"effect": "MayCast", "from": {"CopiesOf": "This"}}]
+                    }
+                  },
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Q enters, shuffle your library, then exile cards from the top of your library until you exile a nonland card. That nonland card gains \"Exile a card from your hand: Create a copy of this card. You may cast the copy. Activate only during your turn and only if this card is exiled.\""
+  },
+  {
     "key": "trk.qonos",
     "scryfall_id": "f1558d93-8a8a-45e0-bcdc-e6cd42f716dc",
     "name": "Qo'noS",
@@ -5667,6 +7489,38 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}."
+  },
+  {
+    "key": "trk.quark_humble_proprietor",
+    "scryfall_id": "96104754-57e2-46e9-948d-628aab2aa0ad",
+    "name": "Quark, Humble Proprietor",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Ferengi", "Rogue"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "subtype": "Treasure"}
+          }
+        },
+        "kind": "CantBeSacrificed"
+      }
+    ],
+    "text_box": "You can't sacrifice Treasure tokens.\nAt the beginning of each upkeep, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
     "key": "trk.quarks_bar",
@@ -5965,6 +7819,43 @@
     "text_box": "When this creature enters, choose one —\n• You gain 3 life.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)"
   },
   {
+    "key": "trk.rok_tahk_budding_scientist",
+    "scryfall_id": "787bd19b-586e-4451-850b-60e0857bada0",
+    "name": "Rok-Tahk, Budding Scientist",
+    "mana_cost": "{4}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Brikar", "Scientist"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.murf", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [{"effect": "AddMana", "mana": "{G}{G}"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Creatures you control have \"{T}: Add {G}{G}.\"\nWhen Rok-Tahk enters, create Murf, a legendary 0/1 green Ooze Slug creature token with indestructible."
+  },
+  {
     "key": "trk.romulan_bird_of_prey",
     "scryfall_id": "6a461d90-6b7b-4777-958a-8a5d8365ad8c",
     "name": "Romulan Bird-of-Prey",
@@ -6050,6 +7941,78 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {U} or {B}."
+  },
+  {
+    "key": "trk.rules_of_acquisition",
+    "scryfall_id": "307c36ec-6fa1-4d4b-afcd-c3c83b876ee8",
+    "name": "Rules of Acquisition",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ForPlayer",
+                  "player": "EachOpponent",
+                  "effects": [{"effect": "DrawCards", "count": 3}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": {"TargetClause": 0},
+                  "what": "Target",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "If",
+                  "condition": "AllTargetsLegal",
+                  "then": [{"effect": "DrawCards", "count": 3}]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Follow the 3rd Rule — Gain control of target nonland permanent an opponent controls. That opponent draws three cards.\n• Follow the 98th Rule — Target opponent gains control of target nonland permanent you control. If they do, you draw three cards."
   },
   {
     "key": "trk.rutherford_upgraded_ensign",
@@ -6154,6 +8117,42 @@
       }
     ],
     "text_box": "Flash\nFederation — When Saavik enters, she deals X damage to target attacking or blocking creature an opponent controls, where X is the number of creature types among non-Borg creatures you control."
+  },
+  {
+    "key": "trk.salt_vampire",
+    "scryfall_id": "78faba81-01a3-489f-927e-1adaa8fe4436",
+    "name": "Salt Vampire",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Shapeshifter"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "SelectCards",
+              "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+              "predicate": {"none_of": [{"card_type": "Land"}]},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {"effect": "DrawCards", "who": {"TargetClause": 0}, "count": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhen this creature enters, look at target opponent's hand. You may choose a nonland card from it. If you do, that player exiles that card, then draws a card."
   },
   {
     "key": "trk.sarcophagus_ship_of_the_dead",
@@ -6382,6 +8381,33 @@
       }
     ],
     "text_box": "{T}: Add {R}.\n{3}, {T}: Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "trk.scotty_miracle_worker",
+    "scryfall_id": "42f77f9e-5e56-45ac-aa93-36353c92bca9",
+    "name": "Scotty, Miracle Worker",
+    "mana_cost": "{1}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "keyword": "BeamMeUp",
+        "terms": {
+          "predicate": {"any_of": [{"card_type": "Instant"}, {"card_type": "Sorcery"}]},
+          "own_turn_only": true,
+          "condition": "DuringMainPhase",
+          "cost": "GrantedBeamMeUp",
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "During your main phase, each card in your graveyard has beam me up. The beam me up cost is equal to that spell's mana cost. Scotty can't be beamed up to cast a spell this way. (Only instant and sorcery spells can be cast this way. You may cast a card from your graveyard for its beam me up cost if you also return another creature you control to its owner's hand. Then exile that spell.)"
   },
   {
     "key": "trk.sela_tal_shiar_paradox",
@@ -6689,6 +8715,38 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{4}{R}, {T}, Sacrifice this land: It deals 2 damage to target creature. Create a tapped Planet land token named New Planet with \"{T}: Add one mana of any color.\""
+  },
+  {
+    "key": "trk.species_8472",
+    "scryfall_id": "b3d74723-4c9e-4fe7-8276-05d5f1b7ba0c",
+    "name": "Species 8472",
+    "mana_cost": "{4}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Insect", "Beast"],
+    "power": 7,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {"value": "DistinctPermanentNames", "card_type": "Land"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "BlockRestriction": {
+          "CantBeBlockedBy": {"any_of": [{"card_type": "Artifact"}], "card_type": "Creature"}
+        }
+      },
+      {"AbilitiesCantTarget": {"CardType": "Artifact"}}
+    ],
+    "text_box": "Strange new worlds — When this creature enters, you gain life equal to the number of differently named lands you control.\nThis creature can't be blocked by artifact creatures.\nThis creature can't be the target of abilities from artifact sources your opponents control."
   },
   {
     "key": "trk.spock_always_your_friend",
@@ -7465,6 +9523,60 @@
     "text_box": "When this artifact enters, draw a card.\n{2}, {T}, Sacrifice this artifact: Choose one —\n• This artifact deals 2 damage to target opponent.\n• You gain 3 life."
   },
   {
+    "key": "trk.tell_me_what_you_see",
+    "scryfall_id": "e339c8fb-26d2-4514-aeb7-014274df0c9c",
+    "name": "Tell Me What You See",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"Mana": "{0}"},
+                  "if_paid": [
+                    {
+                      "effect": "ForPlayer",
+                      "player": "EachOpponent",
+                      "effects": [{"effect": "DrawCards", "count": 1}]
+                    }
+                  ],
+                  "if_declined": [
+                    {"effect": "LoseLife", "player": "You", "amount": 4},
+                    {
+                      "effect": "ForPlayer",
+                      "player": "EachOpponent",
+                      "effects": [{"effect": "Surveil", "count": 1}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Performs", "who": "You", "any_of": ["FaceDilemma"]},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{0}"},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, target opponent may have you draw a card. If they don't, they lose 4 life and you surveil 1.\nWhenever you face a dilemma, you may return this enchantment to its owner's hand. (You face a dilemma as you choose one or more modes for a spell or ability.)"
+  },
+  {
     "key": "trk.temporal_anomaly",
     "scryfall_id": "d2000219-0a57-48e6-ab0f-d5ad0fb7bcf6",
     "name": "Temporal Anomaly",
@@ -7780,6 +9892,61 @@
     "text_box": "Vigilance, ward {2}\nAt the beginning of each end step, if you faced a dilemma this turn, target opponent exiles cards from the top of their library until they exile a nonland card. You may cast that card without paying its mana cost. (You face a dilemma as you choose one or more modes for a spell or ability.)"
   },
   {
+    "key": "trk.the_city_on_the_edge_of_forever",
+    "scryfall_id": "aac6f64d-d39a-4994-bc70-6b477b2640f8",
+    "name": "The City on the Edge of Forever",
+    "mana_cost": "{3}{W}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "PhaseOut",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]}
+              }
+            },
+            {"effect": "CreateToken", "token": "token.human_0_1_w", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {"effect": "DrawCards", "count": 2},
+            {"effect": "LoseLife", "player": "EachPlayer", "amount": 2}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true,
+                  "card_type": "Creature"
+                }
+              }
+            },
+            {"effect": "If", "condition": "Moved", "then": [{"effect": "GainLife", "amount": 5}]}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — All artifacts and creatures phase out. Create a 0/1 white Human creature token with \"Permanents can't phase in.\" (Treat phased-out permanents and anything attached to them as though they don't exist.)\nII — You draw two cards and each player loses 2 life.\nIII — Sacrifice a creature token. If you do, you gain 5 life."
+  },
+  {
     "key": "trk.the_destruction_of_praxis",
     "scryfall_id": "3d33ac2a-73a9-4804-bf9f-c8cf4eea1c76",
     "name": "The Destruction of Praxis",
@@ -7888,6 +10055,125 @@
       }
     ],
     "text_box": "When The Duras Sisters die, create a 2/1 red Klingon Warrior creature token with haste."
+  },
+  {
+    "key": "trk.the_holodeck",
+    "scryfall_id": "57e830f5-564d-4899-87c0-74192c561fc8",
+    "name": "The Holodeck",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"AnyOf": ["OutsideGame", {"scope": "Zone", "zone": "Graveyard", "owner": "You"}]},
+        "who": "You",
+        "limit": "OnceEachTurn",
+        "terms": {
+          "predicate": {
+            "card_types_any": [
+              "Artifact",
+              "Battle",
+              "Creature",
+              "Enchantment",
+              "Land",
+              "Planeswalker"
+            ]
+          },
+          "play_lands": true,
+          "own_turn_only": true
+        }
+      }
+    ],
+    "text_box": "Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard."
+  },
+  {
+    "key": "trk.the_inner_light",
+    "scryfall_id": "af92a773-b237-4cd8-b50d-4f7c3b9290ed",
+    "name": "The Inner Light",
+    "mana_cost": "{3}{W}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "colors_any": ["Green", "White"],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {
+                    "Whenever": {
+                      "when": "DealsCombatDamage",
+                      "subject": "Remembered",
+                      "to": "AnyPlayer",
+                      "per": "Object"
+                    }
+                  },
+                  "frequency": "EachMatch",
+                  "expiry": "ThisTurn",
+                  "remember": "Target",
+                  "program": [{"effect": "DrawCards", "count": "TriggeringAmount"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "property": "Power",
+                "aggregate": "Max"
+              }
+            },
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Return target green or white creature card from your graveyard to the battlefield.\nII — Choose target creature. Whenever it deals combat damage to a player this turn, you draw that many cards.\nIII — You gain life equal to the greatest power among creatures you control. Create a Treasure token."
   },
   {
     "key": "trk.the_measure_of_a_man",
@@ -8021,6 +10307,63 @@
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Search your library for a basic Mountain card, put it onto the battlefield tapped, then shuffle.\nII — Whenever a creature you control enters this turn, put a +1/+1 counter on it and it gains haste until end of turn.\nIII — Sacrifice a land."
   },
   {
+    "key": "trk.the_needs_of_the_many",
+    "scryfall_id": "c779279f-681b-4107-b62c-5202c544d3e8",
+    "name": "The Needs of the Many",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["hexproof"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["indestructible"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "Hexproof",
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {}},
+            "recipient": {"Matching": {"players": "You"}},
+            "transform": "PreventAll"
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nCreatures you control gain hexproof and indestructible until end of turn. You gain hexproof until end of turn. Prevent all damage that would be dealt to you this turn. Exile The Needs of the Many."
+  },
+  {
     "key": "trk.the_traveler",
     "scryfall_id": "171932ba-26da-48e9-b8a2-c71aafe5c6a6",
     "name": "The Traveler",
@@ -8108,6 +10451,102 @@
       }
     ],
     "text_box": "This land enters tapped unless you control two or more other lands.\nWhen this land enters untapped, choose one —\n• Put target creature card from your graveyard on top of your library.\n• Surveil 1.\n{T}: Add {B}."
+  },
+  {
+    "key": "trk.the_wrath_of_khan",
+    "scryfall_id": "426d627e-bb88-4879-8d9f-db1babf22b15",
+    "name": "The Wrath of Khan",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "DealDamage", "amount": 4, "what": "Target"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "Combat"}},
+                  "frequency": "Once",
+                  "expiry": "ThisTurn",
+                  "remember": "Target",
+                  "program": [
+                    {
+                      "effect": "GainControl",
+                      "player": "You",
+                      "what": "Remembered",
+                      "duration": "EndOfTurn"
+                    },
+                    {"effect": "Untap", "what": "Remembered"},
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Remembered",
+                      "modification": {"AddKeywords": ["haste"]},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Hand"},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile"},
+                {"effect": "DrawCards", "count": 1}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "Sacrifice",
+                  "what": {
+                    "select": "Chosen",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"token": true}]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga deals 4 damage to target creature an opponent controls. At the beginning of the next combat this turn, gain control of that creature until end of turn. Untap it. It gains haste until end of turn.\nII — You may exile a card from your hand. If you do, draw a card.\nIII — Each opponent sacrifices a nontoken permanent of their choice."
   },
   {
     "key": "trk.theres_coffee_in_that_nebula",
@@ -9192,6 +11631,136 @@
     "text_box": "Lands you control enter untapped.\nWhen this enchantment enters, search your library for a basic land card or Planet card, reveal it, put it into your hand, then shuffle.\nStrange new worlds — {7}{U}{U}, Sacrifice this enchantment: Draw two cards. This ability costs {X} less to activate, where X is the number of differently named lands you control."
   },
   {
+    "key": "trk.wesley_crusher_starfleet_cadet",
+    "scryfall_id": "956eeb71-fd5f-4a26-aff6-77127c0ad4e7",
+    "name": "Wesley Crusher, Starfleet Cadet",
+    "mana_cost": "{2}{U}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Stack"], "none_of": [{"card_type": "Creature"}]},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {"effect": "CounterUnlessPays", "what": "Target", "cost": {"Mana": "{2}"}}
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1,
+                      "max_mana_value": 2
+                    },
+                    "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"Restriction": "CantBeBlocked"},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+                    "effects": [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "Target",
+                        "effects": [
+                          {"effect": "DrawCards", "count": 2},
+                          {"effect": "Discard", "count": 2}
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              ],
+              "min": 2,
+              "up_to": 2
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Wesley Crusher enters, choose two —\n• Counter target noncreature spell unless its controller pays {2}.\n• Return target creature with mana value 2 or less to its owner's hand.\n• Target creature can't be blocked this turn.\n• Target player draws two cards, then discards two cards."
+  },
+  {
+    "key": "trk.will_riker_first_in_the_field",
+    "scryfall_id": "9422d025-9460-44b6-8071-d896f20b87ea",
+    "name": "Will Riker, First in the Field",
+    "mana_cost": "{3}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Officer"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "RevealUntil",
+              "predicate": {"card_type": "Land"},
+              "count": 2,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Moved",
+                  "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+                },
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, reveal cards from the top of your library until you reveal two land cards. Put those land cards onto the battlefield and the rest on the bottom of your library in a random order. Sacrifice those lands at the beginning of your next end step."
+  },
+  {
     "key": "trk.worf_honor_bound_warrior",
     "scryfall_id": "b2d1955f-e834-4157-a139-9b6ec94bcd2a",
     "name": "Worf, Honor-Bound Warrior",
@@ -9271,6 +11840,60 @@
     "text_box": "Whenever you attack while creatures you control have total power 8 or greater, double Worf's power until end of turn.\nTap two untapped artifacts and/or creatures you control: Put a +1/+1 counter on Worf. Activate only as a sorcery."
   },
   {
+    "key": "trk.worf_intelligence_contractor",
+    "scryfall_id": "7df6c8c1-1f85-4c5d-a4f6-9ffcdad1b12e",
+    "name": "Worf, Intelligence Contractor",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Warrior", "Spy"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature",
+                  "max_mana_value": 3
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Untap", "what": "Target"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddSubtypes": ["Warrior"]},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Worf enters, for each opponent, gain control of up to one target creature that player controls with mana value 3 or less until end of turn. Untap those creatures. Until end of turn, they become Warriors in addition to their other types and gain haste."
+  },
+  {
     "key": "trk.xenobotanist",
     "scryfall_id": "20a97cda-42b2-44f1-8e77-f64dd1c98f6f",
     "name": "Xenobotanist",
@@ -9324,6 +11947,44 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "trk.year_of_hell",
+    "scryfall_id": "4ab931e9-fb07-4da2-a0d9-acfec2ac9e19",
+    "name": "Year of Hell",
+    "mana_cost": "{1}{U}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 1},
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 1},
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 1},
+            {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachPlayer"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II, III — Each player draws a card. This Saga deals 2 damage to each player."
   },
   {
     "key": "trk.zefram_cochrane_warp_pioneer",

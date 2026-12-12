@@ -2627,6 +2627,17 @@ impl Game {
     ) -> AdditionalTriggerCounts {
         use crate::state::card::AdditionalTriggerEvent;
         let mut counts = AdditionalTriggerCounts::default();
+        // A record on the creature (CR 603.2d), not an ability it has.
+        counts.any = self
+            .state
+            .effects
+            .on(source.object)
+            .filter(|effect| {
+                effect.modification == crate::state::effect::Modification::TriggersAdditionalTime
+            })
+            .count()
+            .try_into()
+            .unwrap_or(u16::MAX);
         if !self.layer_board().static_kinds.trigger_doubler {
             return counts;
         }
@@ -3978,8 +3989,8 @@ impl Game {
                     set,
                 });
                 who.includes(source_controller, *player)
-                    && played_from.is_none_or(|zone| zone == *from)
-                    && (!outside_hand || *from != ZoneType::Hand)
+                    && played_from.is_none_or(|zone| Some(zone) == *from)
+                    && (!outside_hand || *from != Some(ZoneType::Hand))
                     && self.object_matches_predicate(
                         *land,
                         predicate,
@@ -4380,12 +4391,12 @@ impl Game {
                     && (!not_owned_by_caster || self.state[*object].owner != caster)
                     && cast_from.is_none_or(|zone| {
                         self.spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from == zone)
+                            .is_some_and(|spell| spell.cast_from == Some(zone))
                     })
                     && (!cast_outside_hand
                         || self
                             .spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from != ZoneType::Hand))
+                            .is_some_and(|spell| spell.cast_from != Some(ZoneType::Hand)))
                     && self.object_matches_predicate(
                         *object,
                         predicate,
@@ -4640,9 +4651,9 @@ impl Game {
     /// The zone a cast spell was cast from, or a moved card came from.
     fn event_origin(&self, event: &GameEvent) -> Option<ZoneType> {
         match event {
-            GameEvent::SpellCast { object_id, .. } => {
-                self.spell_on_stack(*object_id).map(|spell| spell.cast_from)
-            }
+            GameEvent::SpellCast { object_id, .. } => self
+                .spell_on_stack(*object_id)
+                .and_then(|spell| spell.cast_from),
             GameEvent::CardMoved { from, .. } => *from,
             _ => None,
         }

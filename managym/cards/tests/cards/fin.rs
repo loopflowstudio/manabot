@@ -7708,7 +7708,7 @@ fn the_fire_crystal_reduces_only_generic_red_spell_costs_after_kicker_or_flashba
     cast_card(&mut s, chocobo);
     spend_colorless(&mut s);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.spent.total(), 5);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 4);
     settle(&mut s);
