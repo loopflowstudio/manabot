@@ -192,6 +192,10 @@ fn permanent_details_round_trip_alongside_historical_permanents() {
     row["remaining_activated_abilities"] =
         json!([{"label": "{T}: Add {R}", "granted": true, "source": "Magus of the Moon"}]);
     assert_eq!(round_trip(&row), row);
+    for colors in [json!(["Blue", "Red"]), json!([])] {
+        row["colors"] = colors;
+        assert_eq!(round_trip(&row), row);
+    }
     row["unknown_detail"] = json!(true);
     assert!(from_value::<LegacyPermanentView>(row).is_err());
 }

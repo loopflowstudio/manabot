@@ -285,6 +285,12 @@ these fields from the permanent, Scene encodes them as sparse programs on the
 permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
 `class_level`, `chosen_mode`), and frozen v11 policy inputs omit them.
 
+`Permanent.colors` reports a permanent's effective colors in WUBRG order
+whenever a Layer 5 effect changes them from its visible copiable colors (or
+from colorless for a face-down permanent). Observation JSON and Experience v1 omit
+`colors` for unchanged permanents and preserve `[]` for a permanent made
+colorless. Older captures without `colors` read as `None`.
+
 #### Empty combat steps
 
 When no creature was declared as an attacker or put onto the battlefield

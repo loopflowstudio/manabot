@@ -554,6 +554,9 @@ pub struct LegacyPermanentView {
     pub is_token: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exile_if_dies_this_turn: bool,
+    /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
     /// Exhaust abilities this object has used (CR 702.177a).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub exhausted_abilities: u32,

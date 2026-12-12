@@ -110,7 +110,7 @@ pub struct PermanentData<D: Detail> {
     pub object_id: Option<i32>,
     pub owner_id: i32,
     pub is_token: bool,
-    /// Effective colors when a layer changes the copiable colors.
+    /// Effective colors when a layer changes the copiable colors. An empty list means colorless.
     pub colors: Option<Vec<String>>,
     pub keyword_counter_timestamps: BTreeMap<String, i32>,
     /// Transformations of this exact permanent; repeated flips still count.
