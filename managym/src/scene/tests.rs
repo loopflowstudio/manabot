@@ -4574,3 +4574,49 @@ fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
         "shields on different sources stay separate"
     );
 }
+
+/// CR 601.2h: Throw's Unattach is paid with the cost, so the announced
+/// Equipment stays attached while the Scene asks for the payment.
+#[test]
+fn scene_keeps_announced_unattach_attached_until_payment() {
+    use crate::state::game_object::AttachmentTarget;
+    let mut game = priority_fixture(&[
+        "Captain America, First Avenger",
+        "Buster Sword",
+        "Hill Giant",
+    ]);
+    let captain = game
+        .scenario_force_battlefield(PlayerId(0), "Captain America, First Avenger", true)
+        .unwrap();
+    let sword = game
+        .scenario_force_battlefield(PlayerId(0), "Buster Sword", true)
+        .unwrap();
+    let host = game.state.permanents[captain].as_ref().unwrap().object;
+    game.state.permanents[sword].as_mut().unwrap().attached_to =
+        Some(AttachmentTarget::Permanent(host));
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("3"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain),
+    );
+    let sword_object = game.state.permanents[sword].as_ref().unwrap().object;
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == sword_object),
+    );
+    // Announced, not yet paid.
+    assert!(game.state.permanents[sword]
+        .as_ref()
+        .unwrap()
+        .attached_to
+        .is_some());
+    let scene = admitted_scene(&game, false);
+    assert!(
+        ask_text(&scene).contains(&AskTerm::Unattach.word()) || offers(&scene).count() >= 1,
+        "ask: {:?}",
+        ask_text(&scene)
+    );
+}
