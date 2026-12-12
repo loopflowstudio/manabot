@@ -70,6 +70,59 @@ fn captain_america_throws_the_chosen_equipment_and_divides_its_mana_value() {
     s.assert_life(1, 19);
 }
 
+/// Rolling back to the announcement of Throw restores the Equipment's
+/// attachment; replaying the same choices reaches the identical state
+/// (CR 602.2b, 732.1).
+#[test]
+fn captain_america_throw_rolls_back_to_the_announcement() {
+    let (mut s, captain, equipment) = captain_with_equipment(&["Buster Sword"]);
+    let sword = equipment[0];
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    throw(&mut s, captain);
+    let sword_object: ObjectId = card_of(&s, sword);
+    s.assert_exact_restore(|s| {
+        select_card(s, sword_object);
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+        );
+    });
+}
+
+/// Equipment is unattached as a cost, so a target that leaves before
+/// resolution does not bring it back and the remaining target is still hit
+/// (CR 608.2b, 601.2h).
+#[test]
+fn captain_america_throw_still_hits_the_remaining_target_after_one_is_lost() {
+    let (mut s, captain, equipment) = captain_with_equipment(&["Buster Sword"]);
+    let sword = equipment[0];
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_object: ObjectId = card_of(&s, giant);
+    throw(&mut s, captain);
+    let sword_object: ObjectId = card_of(&s, sword);
+    select_card(&mut s, sword_object);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    choose(
+        &mut s,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1),
+    );
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    choose_mode(&mut s, 2);
+    spend_colorless(&mut s);
+    crate::support::game::move_card(
+        &mut s,
+        giant_object,
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    settle(&mut s);
+    let permanents = &s.game().state.permanents;
+    assert!(permanents[sword].as_ref().unwrap().attached_to.is_none());
+    s.assert_life(1, 19);
+}
+
 /// Only Equipment worth at least one damage per target can be thrown.
 #[test]
 fn captain_america_cannot_throw_without_attached_equipment() {
