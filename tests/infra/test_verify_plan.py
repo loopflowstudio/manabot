@@ -2592,3 +2592,9 @@ def test_library_module_edits_select_hygiene_and_public_api_guards(
     assert academy_plan.python == (verify_plan.MODULE_HYGIENE,)
     assert academy_plan.rust == ()
     assert academy_plan.extension_command() is None
+
+
+def test_card_test_filterset_maps_digit_leading_sets_to_rust_modules() -> None:
+    selection = card_tests.CardTestSelection("a_g", ("5dn", "lea"))
+    assert "_5dn" in selection.filterset()
+    assert "|5dn" not in selection.filterset()
