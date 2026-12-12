@@ -1031,6 +1031,11 @@ impl Game {
                         program.source = self.activation_source(*source, viewer);
                         program.ability = Some(*ability_index);
                         program.x = *x;
+                        program.remembered = payment
+                            .receipt
+                            .paid_as(How::Unattached)
+                            .map(|object| self.object_reference(object, viewer))
+                            .collect();
                     }
                 }
                 match payment.owed.first() {
@@ -1198,6 +1203,11 @@ impl Game {
         program.ability = Some(targeting.ability_index);
         program.active_clause = Some(targeting.targets.clause);
         program.targets = self.answered_targets(&targeting.targets.answers, viewer);
+        program.remembered = targeting
+            .spent
+            .paid_as(How::Unattached)
+            .map(|object| self.object_reference(object, viewer))
+            .collect();
     }
 
     fn activation_source(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {

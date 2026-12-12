@@ -4576,7 +4576,8 @@ fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
 }
 
 /// CR 601.2h: Throw's Unattach is paid with the cost, so the announced
-/// Equipment stays attached while the Scene asks for the payment.
+/// Equipment stays attached while the Scene asks for Unattach, targets, and
+/// damage division, and remains observable on the announcement throughout.
 #[test]
 fn scene_keeps_announced_unattach_attached_until_payment() {
     use crate::state::game_object::AttachmentTarget;
@@ -4591,6 +4592,9 @@ fn scene_keeps_announced_unattach_attached_until_payment() {
     let sword = game
         .scenario_force_battlefield(PlayerId(0), "Buster Sword", true)
         .unwrap();
+    let giant = game
+        .scenario_force_battlefield(PlayerId(1), "Hill Giant", true)
+        .unwrap();
     let host = game.state.permanents[captain].as_ref().unwrap().object;
     game.state.permanents[sword].as_mut().unwrap().attached_to =
         Some(AttachmentTarget::Permanent(host));
@@ -4603,20 +4607,78 @@ fn scene_keeps_announced_unattach_attached_until_payment() {
         |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == captain),
     );
     let sword_object = game.state.permanents[sword].as_ref().unwrap().object;
-    step_offer(
-        &mut game,
-        |a| matches!(a, Action::SelectCard { object, .. } if *object == sword_object),
+    let sword_def = Some(game.state[sword_object].definition_id.0);
+
+    // PendingChoice::ActivationUnattach asks with AskTerm::Unattach while still attached.
+    let unattach_scene = admitted_scene(&game, false);
+    assert!(
+        ask_text(&unattach_scene).contains(&AskTerm::Unattach.word()),
+        "ask: {:?}",
+        ask_text(&unattach_scene)
     );
-    // Announced, not yet paid.
     assert!(game.state.permanents[sword]
         .as_ref()
         .unwrap()
         .attached_to
         .is_some());
-    let scene = admitted_scene(&game, false);
+
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == sword_object),
+    );
+
+    let assert_announced_unattach = |game: &Game, stage: &str| {
+        assert!(
+            game.state.permanents[sword]
+                .as_ref()
+                .unwrap()
+                .attached_to
+                .is_some(),
+            "{stage}: Equipment must remain attached until payment"
+        );
+        let scene = admitted_scene(game, false);
+        let selected: Vec<_> = answers(&scene, "selected").collect();
+        let [edge] = selected[..] else {
+            panic!("{stage}: expected one announced unattach selection edge, got {selected:?}");
+        };
+        assert_eq!(edge.source, scene.ask.holder, "{stage}");
+        assert_eq!(scene.nodes[edge.target].definition, sword_def, "{stage}");
+        let program = game
+            .announced_program(game.pending_choice.as_ref().unwrap(), PlayerId(0))
+            .unwrap();
+        assert_eq!(
+            program.remembered,
+            vec![game.object_reference(sword_object, PlayerId(0))],
+            "{stage}"
+        );
+    };
+
+    // PendingChoice::ActivatedTarget: announced, not yet paid.
+    assert_announced_unattach(&game, "ActivatedTarget");
+
+    // Choose two targets to enter PendingChoice::DivideAmount (Buster Sword MV 3).
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(PlayerId(1)), .. }),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == giant),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::Decline { .. }));
+    assert_announced_unattach(&game, "DivideAmount");
+
+    // Finish dividing damage; payment completes and unattaches the Equipment.
+    step_offer(&mut game, |a| matches!(a, Action::ChooseMode { mode: 2, .. }));
+    assert!(game.state.permanents[sword]
+        .as_ref()
+        .unwrap()
+        .attached_to
+        .is_none());
+    let stack_scene = admitted_scene(&game, false);
     assert!(
-        ask_text(&scene).contains(&AskTerm::Unattach.word()) || offers(&scene).count() >= 1,
-        "ask: {:?}",
-        ask_text(&scene)
+        answers(&stack_scene, "selected")
+            .any(|edge| stack_scene.nodes[edge.target].definition == sword_def),
+        "stacked activation should keep its unattached Equipment edge"
     );
 }

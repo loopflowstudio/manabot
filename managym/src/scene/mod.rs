@@ -1062,6 +1062,7 @@ impl Projection<'_> {
                 (How::Beheld, _) => answer(AnswerLabel::Beheld),
                 (How::Blighted, _) => answer(AnswerLabel::Blighted),
                 (How::Chosen, _) => answer(AnswerLabel::Chosen),
+                (How::Unattached, _) => answer(AnswerLabel::Selected),
                 _ => continue,
             };
             // The receipt names the card in hand that was chosen. Once the
