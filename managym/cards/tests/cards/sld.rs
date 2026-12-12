@@ -228,3 +228,22 @@ fn storm_force_of_nature_combat_damage_grants_storm_to_the_next_instant() {
     bolt_opponent(&mut s);
     s.assert_life(1, 8);
 }
+
+/// The grant names instants and sorceries: casting a creature spell first
+/// leaves it unspent, and the next bolt is still copied once per earlier spell
+/// (the creature spell counts toward storm).
+#[test]
+fn storm_grant_is_not_consumed_by_a_creature_spell() {
+    let mut s = five_color_setup(&["Lightning Bolt", "Mountain", "Hill Giant"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    storm_grant(&mut s);
+    cast(&mut s, "Hill Giant");
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    // The bolt and one copy for the Hill Giant.
+    s.assert_life(1, 14);
+}
