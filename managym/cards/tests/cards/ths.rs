@@ -513,3 +513,77 @@ fn purphoros_leaves_combat_when_devotion_drops_below_five() {
     assert!(combat.is_none_or(|c| !c.attackers().any(|a| a == god)));
     assert!(!s.game().state.permanents[god].as_ref().unwrap().attacking);
 }
+
+/// 2020-01-24: counters put on a God stay on it while it is not a creature.
+#[test]
+fn purphoros_keeps_counters_while_it_is_not_a_creature() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge", "Redcap Gutter-Dweller"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    set_counters(&mut s, god, CounterKind::PlusOnePlusOne, 2);
+    assert!(!purphoros_is_creature(&s, god));
+    assert_eq!(counters_of(&s, god, CounterKind::PlusOnePlusOne), 2);
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+    assert!(purphoros_is_creature(&s, god));
+    assert_eq!(s.game().characteristics(god).pt(), (8, 7));
+}
+
+/// 2020-01-24: losing all abilities does not stop the God ceasing to be a
+/// creature below five devotion.
+#[test]
+fn purphoros_without_abilities_still_stops_being_a_creature() {
+    let mut s = five_color_setup(&["Purphoros, God of the Forge"]);
+    let god = s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+    until_end_of_turn(&mut s, god, Modification::LoseAllAbilities);
+    assert!(!purphoros_is_creature(&s, god));
+}
+
+/// 2020-01-24: devotion, counting the entering God's own {R}, decides whether
+/// it entered as a creature for "whenever another creature enters" triggers.
+#[test]
+fn purphoros_entering_as_a_creature_triggers_another_purphoros() {
+    for (extra, damage) in [(Some("Monastery Swiftspear"), 2), (None, 0)] {
+        let mut s = five_color_setup(&[
+            "Purphoros, God of the Forge",
+            "Wall of Stone",
+            "Monastery Swiftspear",
+        ]);
+        s.force_permanent_on_battlefield(0, "Purphoros, God of the Forge");
+        s.force_permanent_on_battlefield(0, "Wall of Stone");
+        if let Some(extra) = extra {
+            s.force_permanent_on_battlefield(0, extra);
+        }
+        // Devotion before the second God enters is 3 or 4; its own {R}
+        // reaches five only with Monastery Swiftspear.
+        cast(&mut s, "Purphoros, God of the Forge");
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - damage, "{extra:?}");
+    }
+}
+
+/// 2020-01-24: devotion as the God enters decides whether replacement effects
+/// for entering creatures apply to it (Authority of the Consuls).
+#[test]
+#[ignore = "024b90: devotion ignores the entering God in the prospective entry view"]
+fn purphoros_enters_tapped_only_when_devotion_makes_it_a_creature() {
+    use crate::support::inspect::tapped;
+    for (extra, expect_tapped) in [
+        ("Redcap Gutter-Dweller", true),
+        ("Monastery Swiftspear", false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Purphoros, God of the Forge",
+            "Wall of Stone",
+            "Redcap Gutter-Dweller",
+            "Monastery Swiftspear",
+            "Authority of the Consuls",
+        ]);
+        s.force_permanent_on_battlefield(1, "Authority of the Consuls");
+        s.force_permanent_on_battlefield(0, "Wall of Stone");
+        s.force_permanent_on_battlefield(0, extra);
+        cast(&mut s, "Purphoros, God of the Forge");
+        settle(&mut s);
+        let god = s.battlefield_permanents_named(0, "Purphoros, God of the Forge")[0];
+        assert_eq!(tapped(&s, god), expect_tapped, "{extra}");
+    }
+}
