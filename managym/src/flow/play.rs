@@ -907,7 +907,7 @@ impl Game {
             .then(|| crate::cards::content_pack::spell_face(card, profile))
             .flatten()
             .filter(|face| {
-                zone == Some(ZoneType::Hand)
+                (zone == Some(ZoneType::Hand) && card.owner == player)
                     || face.types.is_land()
                     || !self.casts_only_from_hand(player)
             });
@@ -1375,7 +1375,7 @@ impl Game {
         }
         self.start_public_land_play(player, object);
         self.state.record_land_play();
-        if from != Some(ZoneType::Hand) {
+        if from != Some(ZoneType::Hand) || self.state[object].owner != player {
             super::turn::saturating_bump(
                 &mut self
                     .state
@@ -3698,7 +3698,8 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
-        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand);
+        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand)
+            || self.state[object].owner != player;
         if outside_hand {
             super::turn::saturating_bump(
                 &mut self

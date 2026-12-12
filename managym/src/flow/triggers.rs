@@ -4014,7 +4014,9 @@ impl Game {
                 });
                 who.includes(source_controller, *player)
                     && played_from.is_none_or(|zone| Some(zone) == *from)
-                    && (!outside_hand || *from != Some(ZoneType::Hand))
+                    && (!outside_hand
+                        || *from != Some(ZoneType::Hand)
+                        || self.state[*land].owner != *player)
                     && self.object_matches_predicate(
                         *land,
                         predicate,
@@ -4420,7 +4422,10 @@ impl Game {
                     && (!cast_outside_hand
                         || self
                             .spell_on_stack(*object)
-                            .is_some_and(|spell| spell.cast_from != Some(ZoneType::Hand)))
+                            .is_some_and(|spell| {
+                                spell.cast_from != Some(ZoneType::Hand)
+                                    || self.state[*object].owner != caster
+                            }))
                     && self.object_matches_predicate(
                         *object,
                         predicate,

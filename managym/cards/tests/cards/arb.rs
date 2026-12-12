@@ -90,3 +90,45 @@ fn maelstrom_pulse_checks_only_its_target_and_matches_actual_token_names() {
     assert_eq!(zone_of(&s, destroyed), None);
     assert_eq!(zone_of(&s, other), Some(ZoneType::Battlefield));
 }
+
+/// Sen Triplets' upkeep trigger lets its controller cast spells and play
+/// lands from the targeted opponent's hand for the turn, and not before the
+/// trigger resolves.
+#[test]
+fn sen_triplets_opens_the_opponents_hand_to_its_controller() {
+    use crate::support::{
+        game::move_from_library,
+        inspect::{can_cast, can_play_land},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::game_object::PlayerId,
+    };
+
+    let mut s = five_color_setup(&["Sen Triplets", "Gray Ogre", "Dryad Arbor"]);
+    s.force_permanent_on_battlefield(0, "Sen Triplets");
+    let mine = crate::support::game::move_to_hand(&mut s, "Gray Ogre");
+    let spell = move_from_library(&mut s, 1, "Gray Ogre", ZoneType::Hand);
+    let land = move_from_library(&mut s, 1, "Dryad Arbor", ZoneType::Hand);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Mountain");
+    }
+    assert!(can_cast(&s, mine), "baseline");
+    assert!(!can_cast(&s, spell) && !can_play_land(&s, land));
+    // Back in a new turn's upkeep, the trigger targets the lone opponent.
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    while s.action_space().kind != ActionSpaceKind::Priority
+        || s.action_space().player != Some(PlayerId(0))
+    {
+        if s.choose_target(managym::state::game_object::Target::Player(PlayerId(1))) {
+            continue;
+        }
+        s.pass_priority();
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_cast(&s, mine), "own hand still castable");
+    assert!(can_cast(&s, spell), "opponent's hand spell is castable");
+    assert!(can_play_land(&s, land), "opponent's hand land is playable");
+}
