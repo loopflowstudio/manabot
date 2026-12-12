@@ -58,7 +58,6 @@ from manabot.backends.torch import runtime
 from manabot.env.decision_settings import DecisionSettings
 from manabot.eval import tla_trophy_deals
 from manabot.eval.card_metrics import CARD_ROLLUPS
-from manabot.eval.tla_control import DEFAULT_EVAL_RESOURCES
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import validate_training_head_width
 from manabot.infra.files import atomic_json
@@ -902,7 +901,7 @@ def _shard_eval(
 ) -> EvalJob:
     return EvalJob(
         play_batch=tla_trophy_deals.play_batch,
-        workers=1,
+        workers=2,
         tournament=Benchmark(
             name=name,
             environment=environment,
@@ -918,9 +917,10 @@ def _shard_eval(
         ),
         setup=machine_setup(" --extra artifacts --extra evaluation"),
         extras=("artifacts", "evaluation"),
+        max_hours=COLAB_LEASE_HOURS,
         max_usd=EVAL_SHARD_USD,
-        max_attempts=1,
-        resources=DEFAULT_EVAL_RESOURCES,
+        max_attempts=4,
+        resources=Resources(vram_gb=6, ram_gb=12, vcpus=4),
     )
 
 
