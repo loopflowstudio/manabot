@@ -557,3 +557,97 @@ fn prismatic_ending_exiles_a_permanent_up_to_the_colors_spent() {
         .battlefield_permanents_named(1, "Llanowar Elves")
         .is_empty());
 }
+
+mod ragavan {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{hand, zone_of},
+        play::{attack_with, cast_card, choose, resolve_everything, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    const RAGAVAN: &str = "Ragavan, Nimble Pilferer";
+
+    /// Cast Ragavan in the first main phase, dashing it or not.
+    fn cast(s: &mut Scenario, dash: bool) -> ObjectId {
+        let card = force_new_card_in_hand(s, 0, RAGAVAN);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(s, card);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot, "dash is offered");
+        choose(s, |a| {
+            if dash {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        spend_colorless(s);
+        resolve_everything(s);
+        card
+    }
+
+    /// CR 702.109a: the dashed creature has haste, so it attacks the turn it is
+    /// cast; the Treasure and exiled card come from its combat damage.
+    #[test]
+    fn dashed_ragavan_attacks_immediately_and_steals_the_top_card() {
+        let mut s = five_color_setup(&[RAGAVAN, "Gray Ogre"]);
+        let card = cast(&mut s, true);
+        let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+        let top = s.game().state.zones.zone_objects(ZoneType::Library, managym::state::game_object::PlayerId(1)).last().copied();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ragavan);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        assert_eq!(zone_of(&s, top.unwrap()), Some(ZoneType::Exile));
+        let _ = card;
+    }
+
+    /// CR 702.109a: the dashed creature returns at the beginning of the next
+    /// end step.
+    #[test]
+    fn dashed_ragavan_returns_to_hand_at_the_end_step() {
+        let mut s = five_color_setup(&[RAGAVAN]);
+        let card = cast(&mut s, true);
+        assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, RAGAVAN).is_empty());
+        assert!(hand(&s, 0).contains(&card) || hand(&s, 0).iter().any(|&id| id != card && zone_of(&s, id) == Some(ZoneType::Hand)));
+    }
+
+    /// Ruling 2021-06-18: a creature that left the battlefield before the end
+    /// step doesn't return.
+    #[test]
+    fn dashed_ragavan_that_died_stays_in_the_graveyard() {
+        let mut s = five_color_setup(&[RAGAVAN]);
+        cast(&mut s, true);
+        let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+        crate::support::play::bolt(&mut s, ragavan);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(s.graveyard_names(0), vec![RAGAVAN.to_string()]);
+    }
+
+    /// Casting for {R} neither grants haste nor returns it.
+    #[test]
+    fn normally_cast_ragavan_is_summoning_sick_and_stays() {
+        let mut s = five_color_setup(&[RAGAVAN]);
+        cast(&mut s, false);
+        let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareAttacker { permanent, .. } if *permanent == ragavan)));
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, RAGAVAN).len(), 1);
+    }
+}

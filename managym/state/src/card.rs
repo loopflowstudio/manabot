@@ -4000,6 +4000,10 @@ pub enum AlternativeCost {
     },
     /// Evoke (CR 702.74a). The sacrifice is `Ability::evoke()`.
     Evoke(ManaCost),
+    /// Dash (CR 702.109a): "You may cast this spell for [cost]." The creature
+    /// has haste and returns to its owner's hand at the next end step; both
+    /// are authored on the card, keyed on `Condition::CastWithKeyword`.
+    Dash(ManaCost),
     /// Sneak (CR 702.190a): "You may cast this spell for [cost] if you also
     /// return an unblocked attacker you control to its owner's hand during
     /// the declare blockers step." Not a yes-or-no choice: the cast is
@@ -4074,6 +4078,7 @@ impl AlternativeCost {
         match self {
             Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
             Self::Evoke(cost)
+            | Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)
@@ -4171,6 +4176,7 @@ impl AlternativeCost {
         match self {
             Self::Sneak(_) => Some(PlayKeyword::Sneak),
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
+            Self::Dash(_) => Some(PlayKeyword::Dash),
             Self::Pay { .. } | Self::WebSlinging(_) | Self::Cleave(_) | Self::Overload(_) => None,
         }
     }
@@ -4181,6 +4187,7 @@ impl AlternativeCost {
         match self {
             Self::Pay { cost, .. } => cost.may_spend_mana(),
             Self::Evoke(cost)
+            | Self::Dash(cost)
             | Self::Sneak(cost)
             | Self::WebSlinging(cost)
             | Self::Cleave(cost)

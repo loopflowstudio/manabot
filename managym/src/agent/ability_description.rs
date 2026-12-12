@@ -5173,6 +5173,7 @@ pub(crate) fn play_keyword_words(keyword: PlayKeyword) -> &'static str {
         PlayKeyword::Escape => "escape",
         PlayKeyword::Warp => "warp",
         PlayKeyword::Evoke => "evoke",
+        PlayKeyword::Dash => "dash",
         PlayKeyword::Suspend => "suspend",
         PlayKeyword::Harmonize => "harmonize",
         PlayKeyword::BeamMeUp => "beam me up",

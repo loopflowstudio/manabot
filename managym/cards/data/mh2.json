@@ -317,6 +317,56 @@
     "text_box": "Converge — Exile target nonland permanent if its mana value is less than or equal to the number of colors of mana spent to cast this spell."
   },
   {
+    "key": "mh2.ragavan_nimble_pilferer",
+    "scryfall_id": "37108cd4-bbab-4ce3-9ed6-f60e8422e703",
+    "name": "Ragavan, Nimble Pilferer",
+    "mana_cost": "{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Monkey", "Pirate"],
+    "power": 2,
+    "toughness": 1,
+    "alternative_costs": [{"Dash": "{1}{R}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1},
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"}]
+            },
+            {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"CastWithKeyword": "Dash"},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "This",
+              "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Ragavan, Nimble Pilferer deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
+  },
+  {
     "key": "mh2.tireless_provisioner",
     "scryfall_id": "5c5be54d-660e-42ab-b5ea-5e1cf3bad0bc",
     "name": "Tireless Provisioner",

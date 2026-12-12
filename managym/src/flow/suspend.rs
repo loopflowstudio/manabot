@@ -131,8 +131,8 @@ impl Game {
     }
 
     /// "It gains haste until you lose control of the spell or the permanent
-    /// it becomes" (CR 702.62a).
-    pub(super) fn grant_suspend_haste(&mut self, object: ObjectId, controller: PlayerId) {
+    /// it becomes" (CR 702.62a); dash grants haste the same way (CR 702.109a).
+    pub(super) fn grant_cast_haste(&mut self, object: ObjectId, controller: PlayerId) {
         self.apply_continuous(
             None,
             controller,

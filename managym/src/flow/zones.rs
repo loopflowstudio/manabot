@@ -1824,10 +1824,15 @@ impl Game {
                         .collect()
                 })
                 .unwrap_or_default();
-            // CR 702.62a: copies aren't cast, and only a creature spell gains haste.
-            let suspend_cast = self.state[object_id].types.is_creature()
+            // CR 702.62a, 702.109a: copies aren't cast, and only a creature
+            // spell gains haste.
+            let hasty_cast = self.state[object_id].types.is_creature()
                 && cast.as_ref().is_some_and(|cast| {
-                    cast.payment.is_some() && cast.cast_keyword == Some(PlayKeyword::Suspend)
+                    cast.payment.is_some()
+                        && matches!(
+                            cast.cast_keyword,
+                            Some(PlayKeyword::Suspend | PlayKeyword::Dash)
+                        )
                 });
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
@@ -1842,8 +1847,8 @@ impl Game {
                 }
             }
             self.push_effects(carried);
-            if suspend_cast {
-                self.grant_suspend_haste(object_id, holder);
+            if hasty_cast {
+                self.grant_cast_haste(object_id, holder);
             }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
