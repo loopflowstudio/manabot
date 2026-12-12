@@ -118,3 +118,20 @@ fn mizzixs_mastery_casts_a_copy_of_the_exiled_card_and_exiles_itself() {
     assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, now(&s, mastery)), Some(ZoneType::Exile));
 }
+
+/// Pathbreaker Ibex: attackers gain trample and +X/+X for the greatest power.
+#[test]
+fn pathbreaker_ibex_pumps_creatures_by_the_greatest_power_and_grants_trample() {
+    use crate::support::{game::clear_summoning_sickness, inspect::keywords, play::attack_with};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Pathbreaker Ibex", "Gray Ogre"]);
+    let ibex = s.force_permanent_on_battlefield(0, "Pathbreaker Ibex");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ibex);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ibex);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ibex).power, 6, "3 + X(3)");
+    assert_eq!(s.game().characteristics(ogre).power, 5, "2 + X(3)");
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+}

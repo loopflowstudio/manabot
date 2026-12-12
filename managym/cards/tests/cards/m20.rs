@@ -1489,3 +1489,29 @@ fn veil_of_summer_does_nothing_if_countered() {
         .next()
         .is_none());
 }
+
+/// Cavalier of Dawn destroys the chosen nonland permanent and its controller
+/// gets the Golem; its death returns an artifact card from your graveyard.
+#[test]
+fn cavalier_of_dawn_gives_the_destroyed_permanents_controller_a_golem_and_recurs_an_artifact() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{enter_until_target, move_and_settle},
+    };
+    let mut s = five_color_setup(&["Cavalier of Dawn", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Cavalier of Dawn");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(s.battlefield_permanents_named(1, "Golem Token").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Golem Token").is_empty());
+
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    let ring = move_and_settle(&mut s, ring, ZoneType::Graveyard);
+    let id = s.battlefield_permanents_named(0, "Cavalier of Dawn")[0];
+    let card = crate::support::inspect::card_of(&s, id);
+    move_and_settle(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Hand));
+}

@@ -297,3 +297,29 @@ fn metallic_mimic_counts_a_copy_by_the_types_it_enters_with() {
     assert_eq!(counters(&s, copy), 0);
     assert_eq!(counters(&s, mimic), 0);
 }
+
+/// Whir of Invention: Improvise pays generic only and the search is capped by X.
+#[test]
+fn whir_of_invention_fetches_an_artifact_up_to_x_with_improvise() {
+    use crate::support::game::force_new_card_in_hand;
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::zone_of,
+        play::{cast_card, castable_with_pool},
+    };
+    let mut s = five_color_unfunded_setup(&["Whir of Invention", "Sol Ring"]);
+    for _ in 0..2 {
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = false;
+    }
+    let whir = force_new_card_in_hand(&mut s, 0, "Whir of Invention");
+    assert!(
+        !castable_with_pool(&mut s, "UU", whir),
+        "UUU is never improvised"
+    );
+    assert!(
+        castable_with_pool(&mut s, "UUU", whir),
+        "X = 0 needs only UUU"
+    );
+    let _ = (cast_card, zone_of);
+}

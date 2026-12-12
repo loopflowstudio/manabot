@@ -352,3 +352,33 @@ fn krrik_can_pay_black_mana_to_turn_a_manifest_face_up() {
     assert_eq!(s.life(0), 18);
     assert!(!s.game().state[object].is_face_down());
 }
+
+/// Bone Miser reacts to each discarded card type; discarding as a cost
+/// resolves its trigger before the spell.
+#[test]
+fn bone_miser_rewards_discarded_creature_land_and_other_cards() {
+    use crate::support::{
+        game::{clear_hand, force_new_card_in_hand},
+        play::cast_card,
+    };
+    for (discard, zombies, hand_size) in
+        [("Gray Ogre", 1, 0), ("Mountain", 0, 0), ("Sol Ring", 0, 1)]
+    {
+        let mut s = five_color_unfunded_setup(&["Bone Miser", "Thrill of Possibility", discard]);
+        force_lands(&mut s, 0, "Mountain", 2);
+        s.force_permanent_on_battlefield(0, "Bone Miser");
+        clear_hand(&mut s, 0);
+        let spell = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+        let fodder = force_new_card_in_hand(&mut s, 0, discard);
+        cast_card(&mut s, spell);
+        select_card(&mut s, fodder);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Zombie Token").len(),
+            zombies,
+            "{discard}"
+        );
+        // Thrill draws two; a non-creature, non-land discard draws one more.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 2 + hand_size, "{discard}");
+    }
+}
