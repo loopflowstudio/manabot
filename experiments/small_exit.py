@@ -157,11 +157,12 @@ PROBE_MAX_USD = Decimal("2.45")
 
 # Stage 3 (train): Colab-only placement (no RunPod).
 # - g4-6arm (default): pack all 6 runs (2 seeds x 3 arms) onto 1 colab-g4-s8
-#   (80 GiB VRAM, 100 GiB RAM, 16 vCPUs -> 10 GiB VRAM, 14 GiB RAM, 2 vCPUs/arm).
+#   (80 GiB VRAM, 100 GiB RAM, 16 vCPUs -> 6 GiB VRAM, 9 GiB RAM, 2 vCPUs/arm;
+#   Stage 2 measured 2.41 GiB peak VRAM and 5.59 GiB peak RSS at 128 streams).
 # - g4-3arm: 2 x colab-g4-s8 (3 arms/pod = 1 seed/pod, 5 vCPUs & 28 GiB RAM/arm).
 # - l4-3arm (fallback): 2 x colab-l4-4x-s2 (3 arms/pod = 1 seed/pod, 4 vCPUs & 14 GiB RAM/arm).
 TRAIN_MAX_HOURS = COLAB_LEASE_HOURS
-TRAIN_RESOURCES_G4_6ARM = Resources(vram_gb=10, ram_gb=14, vcpus=2)
+TRAIN_RESOURCES_G4_6ARM = Resources(vram_gb=6, ram_gb=9, vcpus=2)
 TRAIN_MAX_USD_G4_6ARM = Decimal("1.50")
 TRAIN_RESOURCES_G4_3ARM = Resources(vram_gb=20, ram_gb=28, vcpus=5)
 TRAIN_MAX_USD_G4_3ARM = Decimal("2.50")
@@ -803,7 +804,7 @@ def training_jobs(
     else:
         resources = TRAIN_RESOURCES_G4_6ARM
         cap = TRAIN_MAX_USD_G4_6ARM
-        workers = 2
+        workers = 4
 
     jobs: list[TrainingJob[Config]] = []
     for seed in SEEDS:

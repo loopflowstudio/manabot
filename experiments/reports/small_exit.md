@@ -1,6 +1,6 @@
 # Small-Model Scene ExIt vs. Pure RL on TLA
 
-> **Status: In progress — Stage 1 complete, launching Stage 2 throughput probe on Colab G4.** Hardware is Colab-only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Stage 0 (`15c5b2` Scene search parity + ExIt rollout reuse/parallel determinization/active-time milestones) and Stage 1 (`u400` anchors, both seeds) are complete.
+> **Status: In progress — Stages 1 & 2 complete, launching Stage 3 (6-hour matched trial) on `colab-g4-s8`.** Small-model Scene ExIt hit **105.9–114.8 retained labels/active-s** (~8× faster than `v11-w384l8` ExIt) with `99.75%` card-vector cache hit rate, `2.41 GiB` peak VRAM, `5.59 GiB` peak RSS, `0` fallbacks, and `0` timed Dynamo recompiles.
 
 Can online Expert Iteration (ExIt) beat pure damped-policy self-play at **equal wall time and equal dollar cost** on a compact Scene model where search rollouts are fast? This design compares `pure-rl`, `exit-hybrid`, and `exit-pure` over 6 active hours on two independent seeds of a **5.78M-parameter `w160l8-p4` RMSNorm+SwiGLU Scene Transformer** (`ema=0.99` with warmup), after measuring exact small-model Scene ExIt throughput and L40S-vs-Blackwell packing economics in a short probe. The entire four-stage study fits comfortably under **$25** (**~$12.35** expected settled spend under 6-arm L40S packing, or **~$19.45** under 3-arm L40S packing if vCPU contention requires 4 vCPUs/arm).
 
@@ -95,7 +95,27 @@ doppler run -p manabot -c prd -- doppler run -p loopflow -c prd -- \
 - **2026-12-11:** Design approved with one operational hardware change (keeping the same scientific question, model, teacher, and equal-active-time matching): run all training stages on Colab only (`colab-g4-s8` preferred, `colab-l4-4x-s2` fallback; no RunPod). Added `max_hours` (`5.0` anchor / `2.0` probe / `8.0` train) and `max_attempts=6` for clean Colab `exit 75` resumes, and switched Stage 2–3 placements to `g4-6arm` / `g4-3arm` / `l4-3arm`.
 - **2026-12-11:** Launched Stage 1 warm `u400` anchors at commit `e45f91b3e3ec` on `colab-g4-s8`: `small_exit/anchor-u400@81001` (`9d5533537cf94e2db3134376ea96a3f8`) and `small_exit/anchor-u400@81002` (`41e4939de2a649eeb42718f42df3e5ab`).
 - **2026-12-11:** Stage 1 completed cleanly on `colab-g4-s8` (`~25.66 CU / ~$2.56` total): `anchor-u400@81001` (`400` updates, `19.51M` transitions, `2.09h` active, `~11.14 CU / ~$1.11`, raw SHA-256 `3a34aa53...1400b`) and `anchor-u400@81002` (`400` updates, `20.12M` transitions, `1.61h` active, `~14.52 CU / ~$1.45`, raw SHA-256 `69463716...3899`). Updated `max_hours=11.9` across Colab G4 stages so short runs never truncate scarce G4 leases.
+- **2026-12-12:** Stage 2 6-cell throughput probe (`small_exit/throughput-probe-colab-g4@81001`, run `31a0f05cffc043de9e8d7ad41f0e6a16`, commit `9a7b4221a833`) finished cleanly on `colab-g4-s8-4cea2837dde6` (NVIDIA RTX PRO 6000 Blackwell, 48 host vCPUs, shared by 5 runs) in `~0.76 CU (~$0.08)`. Both `0h` anchor evaluations (`small_exit/evals-9ce515dd9648`, 128/128 deals, 0 dropped) also completed (`~2.04 CU / ~$0.20`). Set `TRAIN_RESOURCES_G4_6ARM = Resources(vram_gb=6, ram_gb=9, vcpus=2)` based on measured `2.41 GiB` peak VRAM and `5.59 GiB` peak RSS so all 6 Stage 3 runs pack symmetrically onto one `colab-g4-s8`.
 
 ## Results
 
-*Stage 1 complete (`~$2.56`); Stage 2 Colab G4 throughput probe launching now.*
+### Stage 2: Throughput & Resource Profile (`colab-g4-s8`, RTX PRO 6000 Blackwell, BF16)
+
+Measured from `anchor-u400@81001` on `colab-g4-s8-4cea2837dde6` (`48` host vCPUs, shared by 5 runs, `workers=4, threads=2`, `~$0.08` total):
+
+| Cell | Streams / FwdRows | Rollout Mana | Active s | Rate | Retained Roots | Labels / active-s | Repro Overrides / s | Override Rate | Split-Half Agr | Card-Vec Cache Hit | Peak RSS | Peak VRAM | New Dynamo Graphs |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `pure-rl-s256` | 256 / 512 | manual | 61.73 (4 upd) | 229.5 upd/hr | — | 2,815 tr/s | — | — | — | — | 5.50 GiB | 2.12 GiB | 0 |
+| `exit-s64-f512-auto` | 64 / 512 | auto | 32.74 | 105.3 gen/hr | 1,796 | 54.9 | 6.11 | 12.03% | 98.2% | 99.75% (281) | 5.50 GiB | 2.35 GiB | 1 |
+| **`exit-s128-f1024-auto`** | **128 / 1024** | **auto** | **32.02** | **105.8 gen/hr** | **3,390** | **105.9** | **12.84** | **13.45%** | **97.5%** | **99.75% (297)** | **5.59 GiB** | **2.41 GiB** | **0** |
+| `exit-s192-f1024-auto` | 192 / 1024 | auto | 45.18 | 75.2 gen/hr | 5,042 | 111.6 | 14.23 | 14.10% | 97.8% | 99.78% (308) | 5.73 GiB | 2.44 GiB | 0 |
+| `exit-s256-f2048-auto` | 256 / 2048 | auto | 57.24 | 59.5 gen/hr | 6,569 | 114.8 | 13.42 | 13.20% | 97.6% | 99.79% (312) | 4.94 GiB | 2.47 GiB | 0 |
+| `exit-s128-f1024-manual` | 128 / 1024 | manual | 32.33 | 104.7 gen/hr | 3,454 | 106.8 | 12.87 | 13.43% | 97.8% | 99.76% (298) | 4.58 GiB | 2.47 GiB | 0 |
+
+Key Stage 2 takeaways:
+- **7.5×–8.1× throughput jump over `v11-w384l8` ExIt (`105.9–114.8` vs. `14.1` labels/s).** In `exit-s128-f1024-auto` (`32.02 s` active), collection is `28.17 s` (`88.0%`: rollouts `18.43 s` with `load/encode = 0.0 s`, determinization `4.45 s`, live forward `2.28 s`, live step `0.63 s`, gate `0.22 s`) and learning is `3.85 s` (`12.0%`).
+- **Card-vector caching works as predicted:** `99.75%` cache hit rate (`297` misses = the unique TLA cards encoded once per generation).
+- **Zero operational failures:** `0` search fallbacks, `0` nonfinite steps, `0` Waterbend errors, `0` timed Dynamo recompiles after the initial ExIt cell.
+- **Stage 3 pick:** Keep locked `search_streams=128`, `forward_rows=1024`, `rollout_mana_payment="auto"`, `batch_roots=2048` (hits 95% of peak label throughput while updating policy weights ~106 times/hr vs. 60–75 times/hr at 192–256 streams) and pack all 6 Stage 3 runs symmetrically under `g4-6arm` (`6 GiB VRAM, 9 GiB RAM, 2 vCPUs` per arm) on `colab-g4-s8`.
+
+*Stage 3 matched 6-hour trial launching on `colab-g4-s8`.*
