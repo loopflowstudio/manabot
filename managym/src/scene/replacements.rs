@@ -595,7 +595,11 @@ impl Projection<'_> {
         self.ask_term = Some(AskTerm::Name);
         match after {
             AfterNaming::Entry { question } => {
-                self.event_prompt(frame)?;
+                if frame.batch.is_some() {
+                    self.event_prompt(frame)?;
+                } else {
+                    self.resolving_choice(frame, decision)?;
+                }
                 self.ask_text.extend(program(&question.kind)?);
             }
             AfterNaming::Exile { player, count } => {
