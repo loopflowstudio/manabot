@@ -113,8 +113,8 @@ NATIVELY_DESCRIBED = frozenset(
     """AddChosenColor AddChosenCreatureType AddColors AddTypes CantCast CantCastMoreThan
     CantPhaseIn Copy EntersWithCounters ExileOnResolve GrantActivated GrantEmbalm
     GrantStatic GrantTriggered GraveyardInstead LoyaltyAtInstantSpeed MaxHandSize
-    ModifyCounters ModifyDamage MultiplyTokens Regenerate SetChosenColor SetColors SetName
-    SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
+    ModifyCounters ModifyDamage MultiplyTokens NextSpellHasStorm Regenerate SetChosenColor
+    SetColors SetName SetTypes StateBasedActionDoesntApply TriggersAdditionalTime""".split()
 )
 
 
@@ -1869,6 +1869,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "controller_id": "controller",
         "hexproof_from": "hexproof from the observed source quality",
         "protection_from": "protection from the observed source quality",
+        "landwalk": "landwalk quality",
         "entry_controller_id": "entered under the entry controller's control",
         "tapped": "tapped",
         "damage": "damage",

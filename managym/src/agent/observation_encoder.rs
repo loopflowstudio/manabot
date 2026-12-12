@@ -31,10 +31,11 @@ use crate::{
     flow::turn::{PhaseKind, StepKind},
     state::{
         ability::DayNight,
-        card::{Keyword, SourceQuality},
+        card::{Keyword, QualityLeaf, SourceQuality},
         game_object::ObjectId,
         mana::{Color, ManaRestriction},
         predicate::GraveyardArrival,
+        subtype::subtypes,
         zone::ZoneType,
     },
 };
@@ -1570,7 +1571,20 @@ fn facts(
             ("StaticAbility::Landwalk", &permanent.landwalk),
         ] {
             for (ordinal, quality) in qualities.iter().enumerate() {
-                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);
+                let leaf = if ability == "StaticAbility::Landwalk" {
+                    // CR 702.14: "<Subtype>walk" names a registered subtype; other
+                    // landwalk qualities carry only the ability variant.
+                    let subtype = quality.strip_suffix("walk").unwrap_or(quality);
+                    Some(
+                        subtypes()
+                            .find(|known| *known == subtype)
+                            .map_or(QualityLeaf::Variant(ability.to_owned()), |known| {
+                                QualityLeaf::Text(known)
+                            }),
+                    )
+                } else {
+                    SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf)
+                };
                 let (token_kind, detail) = leaf
                     .as_ref()
                     .map_or((TokenKind::Variant, quality.as_str()), quality_token);

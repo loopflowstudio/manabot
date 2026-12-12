@@ -654,6 +654,9 @@ pub struct LegacyPermanentView {
     pub hexproof_from: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub protection_from: Vec<String>,
+    /// Landwalk qualities (CR 702.14), each as "<quality>walk".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub landwalk: Vec<String>,
     /// Face down (CR 708.2).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub face_down: bool,

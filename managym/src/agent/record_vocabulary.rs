@@ -192,6 +192,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
     out.record(Token, "CopyEffect", None);
     out.record(Token, POOLED_MANA, None);
     out.variant("StaticAbility::HexproofFrom");
+    out.variant("StaticAbility::Landwalk");
     out.variant("StaticAbility::AbilitiesCantTarget");
     out.variant("StaticAbility::Protection");
     out.variant("ChosenOpponent::Viewer");

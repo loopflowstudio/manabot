@@ -1840,6 +1840,13 @@
           "description": "Cast with an optional additional cost such as kicker (CR 118.8).",
           "type": "boolean"
         },
+        "landwalk": {
+          "description": "Landwalk qualities (CR 702.14), each as \"<quality>walk\".",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "loyalty_activated_this_turn": {
           "type": "boolean"
         },
