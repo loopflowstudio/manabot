@@ -1,0 +1,216 @@
+<h1>Ship review: tell same-named graveyard cards apart by how they arrived this turn</h1>
+
+<p><strong>Outcome:</strong> When you open a graveyard in Academy — or focus an off-board tray card such as a Mayhem copy of <em>Spider-Islanders</em> — cards that entered the graveyard this turn now tell you how they got there. Two same-named copies in one graveyard no longer look identical until you hover them, and cards from earlier turns (or imported MTG Arena logs) stay clean and unchanged.</p>
+
+<p><strong>Context:</strong> Follow-up to PR #1051, tracked in Task <code>a6fce1</code> and published on <a href="https://github.com/manabot-community/manabot/pull/1060">PR #1060</a> (<code>08f80441a</code> on base <code>e6dd788aa</code>). Review on phone over Tailscale: <a href="https://mini-heart.tail0eda02.ts.net">mini-heart.tail0eda02.ts.net</a> (Loopflow UI, tailnet-only). Reading order: <a href="tour.yaml" data-path=".lf/scratch/tour.yaml">.lf/scratch/tour.yaml</a> · Plan review: <a href="concept-review.html" data-path=".lf/scratch/concept-review.html">.lf/scratch/concept-review.html</a>.</p>
+
+<h2>What changes for the person</h2>
+
+<p><strong>Terms used below:</strong> <em>Experience v1</em> is the versioned JSON frame protocol that carries board state and offers between Managym and Academy (live play and saved replays). <em><code>LegacyCardView</code></em> is the per-card record inside Experience v1 for off-battlefield cards (hand, graveyard, exile, stack). <em>Mayhem</em> lets you cast a card from your graveyard if it was discarded this turn. <em>CR 400.7</em> (new object on zone change) and <em>CR 404.2</em> (graveyards are public) are the Magic Comprehensive Rules governing these flags.</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Before</strong> — graveyard popover &amp; Inspect</p>
+    <pre>Your graveyard
+  Spider-Islanders
+  Thrill of Possibility
+  Spider-Islanders</pre>
+    <p>Both copies read identically in the graveyard list, in <code>Inspect</code>, and in the Mayhem tray card's accessible name. You had to guess which copy was discarded this turn.</p>
+  </div>
+  <div slot="after">
+    <p><strong>After</strong> — graveyard popover, Inspect, and tray accessible name</p>
+    <pre>Your graveyard
+  Spider-Islanders
+  Thrill of Possibility · put into the graveyard this turn
+  Spider-Islanders · discarded this turn</pre>
+    <p>Hovering or focusing the discarded copy shows <code>Discarded this turn</code> in <code>Inspect</code>. The Mayhem tray card's <code>aria-label</code> includes <code>discarded this turn</code>. At turn change, all three flags clear and the rows return to bare names.</p>
+  </div>
+</lf-component>
+
+<p><strong>Wire payload emitted by Experience v1</strong> (omitted when false, so prior-turn cards and older recordings emit identical JSON):</p>
+
+<pre>{
+  "name": "Spider-Islanders", "zone": "GRAVEYARD",
+  "put_into_graveyard_this_turn": true,
+  "discarded_this_turn": true
+}</pre>
+
+<p><strong>Try it locally:</strong> run the live engine-to-Experience projection check (Spider-Islanders discarded to Thrill of Possibility, a second Spider-Islanders killed by Lightning Bolt, and turn-change expiry):</p>
+
+<pre>uv run python -m pytest tests/academy/test_experience_protocol.py -k graveyard_arrival</pre>
+
+<p>Or watch the graveyard popover in Chromium via Playwright (uses the built Academy UI):</p>
+
+<pre>npx --prefix academy/ui playwright test e2e/laptop-comfort.spec.ts -g "graveyard list"</pre>
+
+<h2>How it works</h2>
+
+<p>Four layers connect the engine's existing arrival tracking to Academy's board. Select a node to inspect its real diff and notes.</p>
+
+<div class="lf-split">
+  <div class="lf-sticky">
+    <lf-map group="node" lens-group="lens">
+      <lf-node key="engine" title="1. Engine &amp; Card">Already shipped (PR #1051): <code>TurnState::graveyard_arrivals</code> projected onto <code>managym.Card</code>.</lf-node>
+      <lf-node key="proj" title="2. Projection"><code>experience_projection.py</code> emits only true flags onto <code>LegacyCardView</code> dicts.</lf-node>
+      <lf-node key="wire" title="3. Experience v1 Schema">Rust authority, Pydantic mirror, generated JSON Schema, and TypeScript <code>CardState</code>.</lf-node>
+      <lf-node key="ui" title="4. Academy Surfaces">One helper (<code>cardTurnTerms</code>) drives <code>Inspect</code>, <code>BoardCard</code>, and graveyard popover rows.</lf-node>
+      <lf-lens key="flow" label="Engine → Academy">
+        <lf-tier label="Source (unchanged)">engine</lf-tier>
+        <lf-tier label="Projection">proj</lf-tier>
+        <lf-tier label="Wire Contract">wire</lf-tier>
+        <lf-tier label="Academy UI">ui</lf-tier>
+      </lf-lens>
+      <lf-edge from="engine" to="proj"/>
+      <lf-edge from="proj" to="wire"/>
+      <lf-edge from="wire" to="ui"/>
+    </lf-map>
+  </div>
+
+  <div>
+    <section data-panel="node:engine">
+      <h3>1. Canonical source (unchanged in this PR)</h3>
+      <p>The rules engine records each card's graveyard entry this turn as <code>Option&lt;GraveyardArrival&gt;</code> in <code>TurnState::graveyard_arrivals</code>, keyed by current <code>ObjectId</code> (CR 400.7) and cleared at turn change. Observation flattens that enum into three public booleans on <code>managym.Card</code>:</p>
+      <lf-file path="managym/src/agent/observation.rs" lines="2404-2409"></lf-file>
+      <p>No Rust engine, observation, PyO3 binding, or <code>public_api.json</code> files changed in this PR.</p>
+    </section>
+
+    <section data-panel="node:proj">
+      <h3>2. Experience projection</h3>
+      <p><code>_serialize_object</code> mirrors the existing <code>face_down</code> and <code>drawn_this_turn</code> pattern: emit each flag only when true so prior-turn graveyard cards keep byte-identical payloads.</p>
+      <lf-diff path="managym/experience_projection.py" lines="145-160">
+        <lf-note line="148">Public for both seats (CR 404.2), so no viewer-redaction branch is needed here — unlike <code>drawn_this_turn</code>.</lf-note>
+      </lf-diff>
+      <p><code>managym/academy/arena_watch.py</code> is untouched: imported MTG Arena logs omit all three keys rather than inventing unrecorded arrival history.</p>
+    </section>
+
+    <section data-panel="node:wire">
+      <h3>3. Experience v1 wire contract</h3>
+      <p>Rust's <code>LegacyCardView</code> is the schema authority (strict <code>deny_unknown_fields</code>); false values are skipped on serialization and default to <code>false</code> on read.</p>
+      <lf-diff path="managym/src/experience.rs" lines="333-348">
+        <lf-note line="337">Mirrors <code>managym.Card</code> field-for-field. See Decision 1 below on three bools vs an arrival enum.</lf-note>
+      </lf-diff>
+      <p>Mirrored identically in Python's Pydantic model (<code>managym/experience.py</code>), TypeScript's <code>CardState</code> (<code>academy/ui/src/lib/types.ts</code>), and regenerated into <code>protocol/experience-v1.schema.json</code>.</p>
+      <lf-diff path="managym/experience.py" lines="494-502"></lf-diff>
+      <lf-diff path="academy/ui/src/lib/types.ts" lines="32-40"></lf-diff>
+    </section>
+
+    <section data-panel="node:ui">
+      <h3>4. Academy UI: one phrasing helper, three surfaces</h3>
+      <p><code>cardTurnTerms</code> folds the three booleans back into at most one arrival phrase through an ordered chain, so even a hand-crafted payload with multiple flags never stacks duplicate graveyard lines:</p>
+      <lf-diff path="academy/ui/src/lib/board/inspect.ts" lines="95-107">
+        <lf-note line="101">Precedence: <code>discarded_this_turn</code> → <code>from_battlefield_this_turn</code> → <code>put_into_graveyard_this_turn</code>. Independent of <code>drawn_this_turn</code>.</lf-note>
+      </lf-diff>
+      <p>Three UI surfaces call <code>cardTurnTerms</code>:</p>
+      <lf-diff path="academy/ui/src/lib/board/Inspect.svelte" lines="53-65">
+        <lf-note line="57">Covers graveyard popover preview, off-board tray inspection, and history-line inspection automatically.</lf-note>
+      </lf-diff>
+      <lf-diff path="academy/ui/src/lib/board/BoardCard.svelte" lines="178-186">
+        <lf-note line="181">Off-board tray cards arrive via <code>offered</code> rather than <code>card</code>; narrowing on <code>'zone' in offered</code> adds the arrival phrase to <code>aria-label</code> without altering tray layout or FLIP travel IDs.</lf-note>
+      </lf-diff>
+      <lf-diff path="academy/ui/src/lib/board/Board.svelte" lines="2221-2231">
+        <lf-note line="2225">Caption lives inside the row <code>&lt;button&gt;</code>, so screen readers and Playwright locate the discarded copy directly even though the hover preview is <code>aria-hidden</code>.</lf-note>
+      </lf-diff>
+    </section>
+  </div>
+</div>
+
+<h3>Wire &amp; phrasing contract table</h3>
+
+<p>Reference for future consumers (replays, Arena imports, new graveyard mechanics):</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Scenario</th>
+      <th><code>put_into_graveyard_this_turn</code></th>
+      <th><code>from_battlefield_this_turn</code></th>
+      <th><code>discarded_this_turn</code></th>
+      <th>Academy phrase</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Spider-Islanders discarded to Thrill of Possibility</td>
+      <td><code>true</code></td>
+      <td><em>omitted</em></td>
+      <td><code>true</code></td>
+      <td><code>Discarded this turn</code></td>
+    </tr>
+    <tr>
+      <td>Spider-Islanders killed by Lightning Bolt</td>
+      <td><code>true</code></td>
+      <td><code>true</code></td>
+      <td><em>omitted</em></td>
+      <td><code>Put into the graveyard from the battlefield this turn</code></td>
+    </tr>
+    <tr>
+      <td>Thrill of Possibility after resolving from the stack</td>
+      <td><code>true</code></td>
+      <td><em>omitted</em></td>
+      <td><em>omitted</em></td>
+      <td><code>Put into the graveyard this turn</code></td>
+    </tr>
+    <tr>
+      <td>Prior turn, historical capture, or MTG Arena log</td>
+      <td><em>omitted</em></td>
+      <td><em>omitted</em></td>
+      <td><em>omitted</em></td>
+      <td><em>none</em></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Engine Budget &amp; runtime cost</h2>
+
+<p><strong>Engine Budget</strong> (CI's Rust headless throughput and search benchmark comparing <code>bench_steps</code> and <code>bench_search</code> against <code>main</code>) is triggered because this PR edits <code>managym/</code>, and is currently queued/running on <a href="https://github.com/manabot-community/manabot/pull/1060">PR #1060</a> (CI run <code>48970711522</code>, job <code>150620701384</code>).</p>
+
+<ul>
+  <li><strong>Zero engine hot-path edits:</strong> the only Rust source change is three <code>bool</code> fields on the serde/JSON-schema wire struct <code>LegacyCardView</code> in <code>managym/src/experience.rs</code> (plus its round-trip test in <code>managym/tests/experience_protocol_tests.rs</code>). Neither <code>bench_steps</code> nor <code>bench_search</code> touches <code>LegacyCardView</code>, and no files under <code>managym/src/flow/</code>, <code>managym/src/agent/</code>, <code>managym/state/</code>, or <code>managym/src/python/</code> changed.</li>
+  <li><strong>Projection &amp; payload cost:</strong> three Python attribute reads per off-battlefield card per Academy frame in <code>experience_projection.py</code>; zero extra dict keys or allocations when false; at most two short boolean keys on cards that entered a graveyard this turn; nothing on the training/policy path.</li>
+  <li><strong>Deferred CI checks:</strong> local Python and Playwright runs reused a prebuilt native extension (no binding changes). Full Rust, Python, Protocol v1 Conformance, Academy UI/Integration, and Engine Budget jobs are running in CI on commit <code>08f80441a</code>.</li>
+</ul>
+
+<h2>Trade-offs, settled defaults &amp; security</h2>
+
+<ul>
+  <li><strong>Single arrival phrase in Academy vs two clauses in semantic text (settled, reversible):</strong> <code>cardTurnTerms</code> renders only <code>Discarded this turn</code> for a discarded card instead of stacking <code>Put into the graveyard this turn</code> above it (semantic text in <code>manabot/semantic/text_observation.py</code> prints both). Reversing is a one-line change in <code>academy/ui/src/lib/board/inspect.ts</code>.</li>
+  <li><strong>Graveyard popover row captions added during concept review (settled, reversible):</strong> the initial plan excluded <code>Board.svelte</code>, which left two same-named graveyard rows indistinguishable until hovered (and unreachable by screen reader in float mode). Adding the muted <code>· &lt;term&gt;</code> caption inside each row button solved both; removing it is a three-line revert in <code>Board.svelte</code>.</li>
+  <li><strong>No extra visual chip on the Mayhem tray card (settled, reversible):</strong> the tray caption already names the Mayhem offer, so the tray <code>BoardCard</code> adds the arrival phrase to its accessible name only, avoiding visual clutter and preserving P/T plate layout and FLIP travel selectors.</li>
+  <li><strong>Schema strictness &amp; compatibility:</strong> omitting false flags keeps historical recordings and <code>protocol/fixtures/bolt-target.json</code> byte-identical. Because <code>LegacyCardView</code> uses <code>deny_unknown_fields</code> / <code>extra="forbid"</code>, an older strict reader will reject new frames where a flag is true — matching Experience v1's existing additive-field convention (<code>drawn_this_turn</code>, <code>Permanent.colors</code>).</li>
+  <li><strong>Security &amp; architecture reviews not needed:</strong> graveyards are public zones (CR 404.2), so both seats already see graveyard arrivals without a redaction rule; no auth, secrets, outbound traffic, or untrusted input boundaries change. No <code>lf security-review</code> or <code>lf arch-map</code> is warranted unless you choose option <code>1b</code> below.</li>
+</ul>
+
+<h2>Outside findings &amp; open decisions</h2>
+
+<p>Everything left outside this PR, plus one irreversible wire choice to confirm before merge.</p>
+
+<lf-component name="decision" id="f1" title="1. Wire shape: three optional booleans vs one graveyard_arrival enum (confirm before merge)" recommendation="Drop">
+  <p><strong>Why confirm now:</strong> Experience v1 frames are strict (<code>deny_unknown_fields</code>) and saved to disk. Once recordings carry these keys, renaming the wire shape means supporting both spellings for old recordings.</p>
+  <p><strong>Practical cost &amp; effect:</strong></p>
+  <ul>
+    <li><strong>1a — Keep three optional booleans (recommended, as built):</strong> zero extra work; keeps <code>LegacyCardView</code> a field-for-field mirror of <code>managym.Card</code>, Observation JSON, and Scene so <code>discarded_this_turn</code> greps identically everywhere. Four impossible boolean combinations remain representable on the wire, folded safely to one phrase by <code>cardTurnTerms</code>.</li>
+    <li><strong>1b — Switch to <code>graveyard_arrival?: "battlefield" | "discarded" | "other"</code> before merge (Fix here):</strong> ~30 min update across Rust schema, Pydantic model, Python projection, TypeScript types, tests, and docs. Makes illegal states unrepresentable on the wire, at the cost of a third spelling that <code>experience_projection.py</code> has to derive from <code>managym.Card</code>'s three bools.</li>
+  </ul>
+  <div data-choice="q1" data-label="1. Experience v1 wire shape">
+    <button data-value="1a">1a. Keep three optional bools (recommended)</button>
+    <button data-value="1b">1b. Switch to one graveyard_arrival enum before merge</button>
+  </div>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. Collapse Observation / managym.Card's three arrival booleans into one arrival enum" recommendation="File Task">
+  <p><strong>What's outside this PR:</strong> <code>managym.Card</code>, Observation JSON, and Scene already expose the three booleans (eight representable states, four legal) while the Rust engine stores <code>Option&lt;GraveyardArrival&gt;</code>. Closing that split requires a declared public-API break (<code>scripts/public_api.py record --allow-break</code>), Scene word updates, and frozen v10/v11 policy-column review, held for a <code>0.(Y+1).0</code> minor cut.</p>
+  <p><strong>Practical cost &amp; effect:</strong></p>
+  <ul>
+    <li><strong>2a — File a separate Task (recommended):</strong> records the minor-cut cleanup so the next arrival origin (for example, milled) does not grow a fourth boolean by default.</li>
+    <li><strong>2b — Drop:</strong> leave the three booleans on Observation indefinitely and revisit only if another arrival origin is needed.</li>
+  </ul>
+  <div data-choice="q2" data-label="2. Observation arrival enum follow-up">
+    <button data-value="2a">2a. File Task for next minor cut (recommended)</button>
+    <button data-value="2b">2b. Drop for now</button>
+  </div>
+  <p><button data-lf='{"kind":"task.create","title":"Collapse graveyard-arrival booleans into one arrival enum on Observation and managym.Card"}'>File follow-up Task</button></p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Zone popover row captions are gated on GRAVEYARD only" recommendation="Drop">
+  <p><strong>What's outside this PR:</strong> <code>Board.svelte</code> only renders <code>cardTurnTerms(card)</code> in zone popovers when <code>card.zone === 'GRAVEYARD'</code>, so <code>drawn_this_turn</code> would never caption a popover row. Today the popover only lists graveyard and exile, never hand. Cost of keeping as-is: zero; revisit only if a future hand/revealed-zone list reuses this dialog.</p>
+</lf-component>
