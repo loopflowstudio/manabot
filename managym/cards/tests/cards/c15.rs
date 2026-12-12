@@ -119,6 +119,48 @@ fn mizzixs_mastery_casts_a_copy_of_the_exiled_card_and_exiles_itself() {
     assert_eq!(zone_of(&s, now(&s, mastery)), Some(ZoneType::Exile));
 }
 
+/// Mizzix's Mastery overloaded exiles every instant and sorcery in the
+/// graveyard and offers a free copy of each.
+#[test]
+fn mizzixs_mastery_overload_copies_every_exiled_card() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    use crate::support::inspect::{now, offered_cards, zone_of};
+    use crate::support::play::{cast_profile, select_card, spend_colorless};
+    use managym::state::card::{SpellProfile, TextSwap};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
+    let bolts = [
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt"),
+        plant_in_graveyard(&mut s, 0, "Lightning Bolt"),
+    ];
+    let mastery = force_new_card_in_hand(&mut s, 0, "Mizzix's Mastery");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "5RRR");
+    cast_profile(&mut s, mastery, SpellProfile::Swapped(TextSwap::Overload));
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        if !offered_cards(&s).is_empty() {
+            break;
+        }
+        s.pass_priority();
+    }
+    let mut cast_copies = 0;
+    while !offered_cards(&s).is_empty() && cast_copies < 2 {
+        let offered = offered_cards(&s);
+        select_card(&mut s, offered[0]);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        cast_copies += 1;
+    }
+    settle(&mut s);
+    assert_eq!(cast_copies, 2, "both exiled Bolts are copied");
+    assert_eq!(s.life(1), 14, "two copies of Lightning Bolt dealt 3 each");
+    for bolt in bolts {
+        assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, now(&s, mastery)), Some(ZoneType::Exile));
+}
+
 /// Pathbreaker Ibex: attackers gain trample and +X/+X for the greatest power.
 #[test]
 fn pathbreaker_ibex_pumps_creatures_by_the_greatest_power_and_grants_trample() {

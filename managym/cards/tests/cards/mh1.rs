@@ -763,3 +763,32 @@ fn urza_makes_a_construct_and_taps_artifacts_for_blue() {
     let c = s.game().characteristics(tokens[0]);
     assert_eq!((c.power, c.toughness), (2, 2));
 }
+
+/// Urza's `{5}` ability exiles the top card of the library and lets you play
+/// it this turn without paying its mana cost.
+#[test]
+fn urza_five_exiles_the_top_card_and_plays_it_free() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::can_play_land;
+    use crate::support::play::{activate_first, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Urza, Lord High Artificer", "Forest"]);
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    clear_summoning_sickness(&mut s, urza);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "5");
+    activate_first(&mut s, urza);
+    settle(&mut s);
+    let exiled = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, managym::state::game_object::PlayerId(0))
+        .to_vec();
+    assert_eq!(exiled.len(), 1, "the shuffled library's top card is exiled");
+    let card = exiled[0];
+    assert!(
+        s.game().state[card].types.is_land() == can_play_land(&s, card),
+        "a land may be played from exile; a spell is cast instead"
+    );
+}

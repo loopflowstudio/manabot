@@ -486,3 +486,36 @@ fn tymna_offers_no_payment_without_combat_damage() {
     assert_eq!(s.life(0), life);
     let _ = PlayerId(0);
 }
+
+/// Tymna's trigger pays 1 life per opponent dealt combat damage this turn and
+/// draws that many cards.
+#[test]
+fn tymna_pays_life_to_draw_after_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::hand,
+        play::{attack_with, choose, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Tymna the Weaver", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Tymna the Weaver");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    assert!(s.life(1) < 20, "the opponent was dealt combat damage");
+    let life = s.life(0);
+    let cards = hand(&s, 0).len();
+    for _ in 0..3 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 1);
+    assert_eq!(hand(&s, 0).len(), cards + 1);
+}

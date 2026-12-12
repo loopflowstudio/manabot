@@ -576,3 +576,32 @@ fn light_up_the_stage_exiles_the_top_two_cards_and_grants_play() {
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
     assert!(can_play_land(&s, top[0]));
 }
+
+/// Spectacle (CR 702.137a): Light Up the Stage costs {R} once an opponent
+/// lost life this turn, and not before.
+#[test]
+fn light_up_the_stage_spectacle_needs_an_opponent_to_have_lost_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Light Up the Stage", "Lightning Bolt"]);
+    let light = force_new_card_in_hand(&mut s, 0, "Light Up the Stage");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        !castable(&mut s, light),
+        "{{R}} alone is not enough before the Bolt"
+    );
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 17);
+    s.set_player_mana_pool(0, "R");
+    assert!(
+        castable(&mut s, light),
+        "spectacle {{R}} after the opponent lost life"
+    );
+}

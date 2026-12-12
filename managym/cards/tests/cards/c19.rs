@@ -382,6 +382,10 @@ fn bone_miser_rewards_discarded_creature_land_and_other_cards() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), 2 + hand_size, "{discard}");
         // CR 106.4: the {B}{B} from a discarded land waits in the pool.
         let black = s.game().state.players[0].mana_pool.total();
-        assert_eq!(black, if discard == "Mountain" { 2 } else { 0 }, "{discard}");
+        assert_eq!(
+            black,
+            if discard == "Mountain" { 2 } else { 0 },
+            "{discard}"
+        );
     }
 }

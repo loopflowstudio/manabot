@@ -332,7 +332,10 @@ fn whir_of_invention_fetches_an_artifact_up_to_x_with_improvise() {
         .iter()
         .map(|o| s.game().state[*o].name.clone())
         .collect();
-    assert!(names.iter().all(|n| n == "Sol Ring"), "MV <= 1 only: {names:?}");
+    assert!(
+        names.iter().all(|n| n == "Sol Ring"),
+        "MV <= 1 only: {names:?}"
+    );
     assert!(!offered.is_empty());
     select_card(&mut s, offered[0]);
     settle(&mut s);
