@@ -38,7 +38,7 @@ use crate::{
     },
     state::{
         ability::{Effect, LibraryEnd, ObjectSelector, PaymentCost, TriggerRule},
-        card::{ActivatedAbilityDefinition, SpellProfile},
+        card::{ActivatedAbilityDefinition, LoyaltyCost, SpellProfile},
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::{Color, ManaCost},
         payment::{How, Toward},
@@ -115,26 +115,156 @@ fn tap_payment(paid: TapPayment, cost: &ManaCost) -> Result<Program, SceneReadEr
     }
 }
 
+fn resolution_cost(component: &CostComponent) -> Result<PaymentCost, SceneReadError> {
+    match component {
+        CostComponent::Mana { cost, help } if help.waterbend > 0 => {
+            Ok(PaymentCost::waterbend(cost.generic()))
+        }
+        CostComponent::Mana { cost, .. } => {
+            let mut cost = cost.clone();
+            cost.purpose = Default::default();
+            Ok(PaymentCost::Mana(cost))
+        }
+        CostComponent::Discard => Ok(PaymentCost::Discard),
+        CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
+        CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
+        CostComponent::DiscardMatching(predicate) => {
+            Ok(PaymentCost::DiscardMatching(predicate.clone()))
+        }
+        CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
+        CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
+        CostComponent::GetCounters(kind, count) => Ok(PaymentCost::GetCounters {
+            kind: *kind,
+            count: *count,
+        }),
+        CostComponent::Blight(count) => Ok(PaymentCost::Blight(*count)),
+        CostComponent::Sacrifice(cost, _) => Ok(PaymentCost::Sacrifice(cost.clone())),
+        CostComponent::ReturnToHand(cost, _) => Ok(PaymentCost::ReturnToHand(cost.clone())),
+        CostComponent::Tap(cost, toward) => Ok(PaymentCost::Tap(cost.clone(), *toward)),
+        CostComponent::TapPower { power, toward, .. } => Ok(PaymentCost::TapPower {
+            power: (*power).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32,
+            toward: *toward,
+        }),
+        CostComponent::Exile { what } => Ok(PaymentCost::Exile { what: what.clone() }),
+        CostComponent::ExileFromHand(predicate) => {
+            Ok(PaymentCost::ExileFromHand(predicate.clone()))
+        }
+        CostComponent::ExileFromGraveyard {
+            predicate,
+            remaining,
+        } => Ok(PaymentCost::ExileFromGraveyard {
+            predicate: predicate.clone(),
+            count: *remaining,
+        }),
+        CostComponent::ExileFromGraveyardSymbols {
+            predicate,
+            color,
+            min_symbols,
+            ..
+        } => Ok(PaymentCost::ExileFromGraveyardSymbols {
+            predicate: predicate.clone(),
+            color: *color,
+            min_symbols: *min_symbols,
+        }),
+        CostComponent::Forage { .. } => Ok(PaymentCost::Forage),
+        CostComponent::Behold {
+            predicate,
+            remaining,
+            exile,
+            ..
+        } => Ok(PaymentCost::Behold {
+            predicate: (**predicate).clone(),
+            count: *remaining,
+            exile: *exile,
+        }),
+        CostComponent::BeholdChosenType {
+            predicate, count, ..
+        } => Ok(PaymentCost::BeholdChosenType {
+            predicate: (**predicate).clone(),
+            count: *count,
+        }),
+        CostComponent::Choose(clause) => Ok(PaymentCost::Choose(clause.clone())),
+        CostComponent::Reveal(predicate) => Ok(PaymentCost::Reveal((**predicate).clone())),
+        CostComponent::RemoveCounters {
+            from,
+            kind,
+            remaining,
+            ..
+        } => Ok(PaymentCost::RemoveCounters {
+            from: from.clone(),
+            kind: *kind,
+            count: *remaining,
+        }),
+        CostComponent::RemoveSourceCounters(kind, count) => Ok(PaymentCost::RemoveCounters {
+            from: ObjectSelector::This,
+            kind: Some(*kind),
+            count: (*count).clamp(0, i32::from(u16::MAX)) as u16,
+        }),
+        CostComponent::AddCounters(kind, count) => Ok(PaymentCost::AddCounters {
+            kind: *kind,
+            count: *count,
+        }),
+        CostComponent::Loyalty(delta) => Ok(PaymentCost::Loyalty(LoyaltyCost::Fixed(
+            (*delta).clamp(i32::from(i16::MIN), i32::from(i16::MAX)) as i16,
+        ))),
+        CostComponent::Source(how) => Ok(PaymentCost::Object {
+            what: ObjectSelector::This,
+            how: *how,
+        }),
+        CostComponent::ExileGrantor(_) => Ok(PaymentCost::Object {
+            what: ObjectSelector::Grantor,
+            how: How::Exiled,
+        }),
+        CostComponent::TapGrantor(_) => Ok(PaymentCost::Object {
+            what: ObjectSelector::Grantor,
+            how: How::Tapped,
+        }),
+        CostComponent::AnyOf(branches) => {
+            let options = branches
+                .iter()
+                .map(|branch| {
+                    let mut parts = branch
+                        .iter()
+                        .map(resolution_cost)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    Ok(if parts.len() == 1 {
+                        parts.pop().expect("single branch part")
+                    } else {
+                        PaymentCost::All(parts)
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(PaymentCost::AnyOf(options))
+        }
+        CostComponent::TapPays { .. } => Err(SceneReadError::projection("unknown resolving cost")),
+    }
+}
+
+fn public_cost_component(component: &CostComponent) -> CostComponent {
+    match component {
+        CostComponent::Mana { cost, help } => {
+            let mut cost = cost.clone();
+            cost.purpose = Default::default();
+            let mut help = *help;
+            help.delve = None;
+            CostComponent::Mana { cost, help }
+        }
+        CostComponent::AnyOf(branches) => CostComponent::AnyOf(
+            branches
+                .iter()
+                .map(|branch| branch.iter().map(public_cost_component).collect())
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
 fn resolution_costs(payment: &PaymentProgress) -> Result<Program, SceneReadError> {
     // Use the printed payment vocabulary for the parts still owed.
     let costs = payment
         .owed
         .iter()
-        .map(|component| match component {
-            CostComponent::Mana { cost, help } if help.waterbend > 0 => {
-                Ok(PaymentCost::waterbend(cost.generic()))
-            }
-            CostComponent::Mana { cost, .. } => Ok(PaymentCost::Mana(cost.clone())),
-            CostComponent::Discard => Ok(PaymentCost::Discard),
-            CostComponent::DiscardAtRandom => Ok(PaymentCost::DiscardAtRandom),
-            CostComponent::DiscardHand => Ok(PaymentCost::DiscardHand),
-            CostComponent::DiscardMatching(predicate) => {
-                Ok(PaymentCost::DiscardMatching(predicate.clone()))
-            }
-            CostComponent::Life(life) => Ok(PaymentCost::Life(*life)),
-            CostComponent::LifeForMana(_) => Ok(PaymentCost::Life(LifePayment::LIFE)),
-            _ => Err(SceneReadError::projection("unknown resolving cost")),
-        })
+        .map(resolution_cost)
         .collect::<Result<Vec<_>, _>>()?;
     program(&costs)
 }
@@ -558,13 +688,17 @@ impl<'game> Projection<'game> {
         } else if matches!(component, CostComponent::ExileFromHand(_)) {
             self.ask_term = Some(AskTerm::ExileFromHand);
         } else {
-            self.ask_text = program(component)?;
+            self.ask_text = program(&public_cost_component(component))?;
         }
         self.offers(actions, |view, action| match action {
             Action::SelectCard { object, .. } => Ok((Vec::new(), Some(view.card(*object)?))),
             Action::ChooseMode { mode, .. } => {
                 let text = match component {
-                    CostComponent::AnyOf(costs) => program(&costs[*mode])?,
+                    CostComponent::AnyOf(costs) => {
+                        let branch: Vec<_> =
+                            costs[*mode].iter().map(public_cost_component).collect();
+                        program(&branch)?
+                    }
                     CostComponent::BeholdChosenType { .. } => {
                         match view.game.behold_type_option(*mode) {
                             Some(BeholdTypeOption::Type(name)) => program(&name)?,
@@ -611,12 +745,14 @@ impl<'game> Projection<'game> {
             component @ (CostComponent::AnyOf(_)
             | CostComponent::BeholdChosenType { .. }
             | CostComponent::Exile { .. }
+            | CostComponent::ExileFromGraveyard { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
             | CostComponent::Choose(_)
             | CostComponent::Sacrifice(..)
-            | CostComponent::ReturnToHand(..)),
+            | CostComponent::ReturnToHand(..)
+            | CostComponent::Tap(..)),
         ) = payment.current()
         {
             return self.component_offers(component, actions);

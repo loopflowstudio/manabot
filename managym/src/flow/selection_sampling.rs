@@ -545,6 +545,9 @@ impl Game {
                             matches!(decision, Decision::SelectObjects { player, from: Some(SelectionDomain::Zone(source)), .. }
                                 if source.owner == owner && source.zone == zone
                                     && self.shares_information(viewer, *player))
+                                || matches!(decision, Decision::ExileLinked { player, owner: target_owner, zone: target_zone, .. }
+                                    if *target_owner == owner && *target_zone == zone
+                                        && self.shares_information(viewer, *player))
                         })
                     }))
     }

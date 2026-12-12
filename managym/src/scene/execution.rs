@@ -186,6 +186,7 @@ impl Projection<'_> {
             FrameCompletion::Event { event, .. } => {
                 let (event, player) = match event {
                     GameEvent::Scried { player } => ("GameEvent::Scried", player),
+                    GameEvent::Proliferated { player } => ("GameEvent::Proliferated", player),
                     GameEvent::Surveilled { player } => ("GameEvent::Surveilled", player),
                     GameEvent::Connived { player } => ("GameEvent::Connived", player),
                     GameEvent::LibrarySearched { player } => ("GameEvent::LibrarySearched", player),
