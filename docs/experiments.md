@@ -313,7 +313,10 @@ transitions, exposures or dollars.
 
 The standing TLA trophy recipe, `tla-v4`, trains the Scene `W384L12_P6` policy
 (`W256L12_P6` is the smaller preset) and exports EMA weights, with one epoch of
-256-row packed minibatches and a 4,000-update learning schedule. Training uses
+256-row packed minibatches and a 4,000-update learning schedule. Each update
+closes at exactly 64 decisions per stream (`batch_closure="exact-quota"`), so
+updates are smaller and come about 3.7× as often as with complete games; the
+update-indexed schedule decays correspondingly sooner in wall time. Training uses
 `bf16` on CUDA, and `float32` on CPU and MPS. Passing `scene=None` selects the
 deprecated v11 recipe, which reproduces recorded `0.3.x` experiments.
 [Recipe](../manabot/recipes/tla_trophy.py)
@@ -612,8 +615,9 @@ evaluation call takes checkpoints from one Etude job and policy role.
   - Combat-probe saturation averaged over the candidate's final 50 updates
     (`u751–800` for `MEDIUM`, `u3951–4000` for `LARGE`) no higher than the
     cohort's ceiling, read separately for `combat/attack/saturated` and
-    `combat/block/saturated` (`tla-v4` Scene runs set `combat_probe_every=0` by
-    default, so this guard applies when combat probes are enabled). Until a
+    `combat/block/saturated`. Scene saturation climbs with update count, and
+    exact-quota runs take ~3.7× more updates per hour, so read Scene runs
+    against an update-matched control. Until a
     newer control cohort sets full-horizon baselines, both presets keep the
     worst `MEDIUM` control seed's `u351–400` means as their ceiling (`tla-v1`:
     15.1% attack and 11.1% block; `tla-v2`: 9.3% attack and 4.6% block).

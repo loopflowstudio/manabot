@@ -939,6 +939,50 @@ impl VectorEnv {
         )
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn scene_rows_for_players(
+        &mut self,
+        players: &[Option<usize>],
+        capacity: usize,
+        overflow: crate::agent::observation_encoder::ActionOverflow,
+        card_frames: bool,
+    ) -> Result<
+        (
+            Vec<ObservationRead>,
+            Vec<Option<Result<crate::Scene, crate::SceneReadError>>>,
+        ),
+        ObservationWriteError,
+    > {
+        let reads = self.observation_reads(players)?;
+        let active: Vec<bool> = players.iter().map(Option::is_some).collect();
+        let scenes = self.map_active_slots(
+            Some(&active),
+            || None,
+            |slot, env, state| {
+                state.readable()?;
+                let player = players[slot].ok_or_else(|| {
+                    AgentError("active slot missing requested viewer".to_string())
+                })?;
+                let count = if env.current_agent_index() == Some(player) {
+                    crate::agent::observation_encoder::policy_action_count(
+                        env.action_count()?,
+                        capacity,
+                        overflow,
+                    )?
+                } else {
+                    0
+                };
+                Ok::<_, ObservationWriteError>(Some(env.scene_for_player(
+                    player,
+                    count,
+                    card_frames,
+                )))
+            },
+        )?;
+        Ok((reads, scenes))
+    }
+
     /// Retain the exact surfaced offers before a strict batch can mutate any row.
     /// Paused streams need no frame and must not be queried for a live decision.
     pub fn semantic_decision_frames_json(

@@ -245,7 +245,7 @@ class _SnapshotRollout:
     starts: Iterator[SnapshotBranch | None]
     ready: list[int]
     plan: BatchPlan | None = None
-    frozen: RecordedSpans | None = None
+    frozen: RecordedSpans | RecordedScenes | None = None
 
 
 @dataclass
@@ -1282,10 +1282,9 @@ def open_weighted_collector(
         or root is not None
         or opponent_mode != "self"
         or learning_seats == "one"
-        or batch_closure != "complete-games"
     ):
         raise ValueError(
-            "Scene collection requires both-seat complete games without history"
+            "Scene collection requires both-seat self-play without history"
         )
     if snapshot_vector is not None and workers != 1:
         raise ValueError("a custom snapshot vector requires workers=1")
@@ -2016,7 +2015,7 @@ def _collect(
             snapshots,
         )
 
-    frozen_cuts: RecordedSpans | None = None
+    frozen_cuts: RecordedSpans | RecordedScenes | None = None
     if two_seat_exact:
         cuts = [
             row
@@ -2595,16 +2594,16 @@ def _pool_quota_active(collector: Collector, num_steps: int) -> np.ndarray:
 
 def _freeze_cut_bootstraps(
     collector: Collector,
-    frozen: RecordedSpans | None,
+    frozen: RecordedSpans | RecordedScenes | None,
     cuts: list[int],
     *,
     expected_generations: Mapping[int, int | None] | None = None,
     expected_seeds: Mapping[int, int] | None = None,
     label: str = "cut bootstrap",
-) -> RecordedSpans | None:
+) -> RecordedSpans | RecordedScenes | None:
     """Freeze viewer-safe observations for every pending slot at a cut without retiring games.
 
-    Reads at most two passes of `observations_for_players` (one per open seat),
+    Reads at most two passes of per-player observations (one per open seat),
     validates each read against the stream's live generation, seed and revision,
     and finalizes pending rows with their frozen bootstrap index. Never clears
     `_game_actions` or resets `_game_started`.
@@ -2612,10 +2611,6 @@ def _freeze_cut_bootstraps(
     if not cuts:
         return frozen
     env = collector._env
-    space = collector._input.v11
-    assert space is not None
-    if frozen is None:
-        frozen = RecordedSpans(space)
     generations = (
         expected_generations
         if expected_generations is not None
@@ -2629,11 +2624,82 @@ def _freeze_cut_bootstraps(
         for row in cuts
     }
     revisions: dict[int, int] = {}
+    if isinstance(collector._input, SceneCollection):
+        scene_frozen = (
+            frozen
+            if isinstance(frozen, RecordedScenes)
+            else RecordedScenes(collector._input.space)
+        )
+        for index in range(max(map(len, viewers.values()))):
+            rows = np.array(
+                [row for row, seats in viewers.items() if index < len(seats)],
+                dtype=np.intp,
+            )
+            if not len(rows):
+                continue
+            players: list[int | None] = [None] * collector.num_envs
+            for row in rows:
+                players[int(row)] = viewers[int(row)][index]
+            reads, selected, failures = collector._input.space.read_vector_for_players(
+                env, players
+            )
+            if len(reads) != len(rows):
+                raise ValueError(f"missing {label} read")
+            for row, read in zip(rows, reads, strict=True):
+                slot = int(row)
+                if (
+                    read.slot != slot
+                    or read.player != players[slot]
+                    or read.game_id != generations[slot]
+                    or read.seed != seeds[slot]
+                    or read.revision != revisions.setdefault(slot, read.revision)
+                ):
+                    raise ValueError(f"{label} read identity mismatch in slot {slot}")
+            if failures:
+                if not collector.game_errors:
+                    raise AgentError(next(iter(failures.values())).message)
+                mask = [slot in failures for slot in range(collector.num_envs)]
+                frames = env.native.semantic_decision_frames_json(mask)
+                for slot, failure in failures.items():
+                    seat = players[slot]
+                    assert seat is not None
+                    _settle_attempt(
+                        collector,
+                        slot,
+                        seeds[slot],
+                        int(seat),
+                        "unreadable",
+                        error_class=AgentError.__name__,
+                        error=failure.message,
+                        frame_json=frames[slot],
+                        unreadable_site=failure.site,
+                    )
+                    collector._needs_refill.add(slot)
+                    viewers[slot] = []
+                if collector.game_error_state.stop_reason:
+                    raise GameErrorLimit(collector.game_error_state.stop_reason)
+            surviving = [int(row) for row in rows if int(row) not in failures]
+            if surviving:
+                first = scene_frozen.append(selected)
+                for offset, slot in enumerate(surviving):
+                    _finalize(
+                        collector,
+                        2 * slot + viewers[slot][index],
+                        reward=0.0,
+                        done=False,
+                        bootstrap_index=first + offset,
+                    )
+        return scene_frozen
+    space = collector._input.v11
+    assert space is not None
+    if frozen is None:
+        frozen = RecordedSpans(space)
+    assert isinstance(frozen, RecordedSpans)
     for index in range(max(map(len, viewers.values()))):
         rows = np.array(
             [row for row, seats in viewers.items() if index < len(seats)], dtype=np.intp
         )
-        players: list[int | None] = [None] * collector.num_envs
+        players = [None] * collector.num_envs
         for row in rows:
             players[int(row)] = viewers[int(row)][index]
         reads, batch = env.observations_for_players(players)
@@ -3152,7 +3218,7 @@ def _build_packed_batch(
     slots: list[int],
     *,
     snapshots: _SnapshotRollout | None = None,
-    frozen: RecordedSpans | None = None,
+    frozen: RecordedSpans | RecordedScenes | None = None,
     explicit_spans: bool = False,
 ) -> RolloutBatch:
     rows: list[_Transition] = []
@@ -3193,7 +3259,7 @@ def _build_packed_batch(
 
 
 def frozen_bootstraps(
-    frozen: RecordedSpans | None,
+    frozen: RecordedSpans | RecordedScenes | None,
     spans: list[TrajectorySpan],
     input: CollectionInput,
 ) -> tuple[PolicyRows, tuple[TrajectorySpan, ...], int]:
@@ -3223,7 +3289,7 @@ def _build_batch(
     shape: tuple[int, int],
     *,
     snapshots: _SnapshotRollout | None = None,
-    frozen: RecordedSpans | None = None,
+    frozen: RecordedSpans | RecordedScenes | None = None,
     spans: list[TrajectorySpan] | None = None,
 ) -> RolloutBatch:
     """Assemble surviving decisions and their behavior in learner row order."""

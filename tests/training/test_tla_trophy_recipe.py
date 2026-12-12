@@ -76,7 +76,8 @@ def test_standing_settings_use_scene_w384l12(
         max_actions=64, action_overflow="first-legal"
     )
     assert medium.checkpoint_weights == "ema"
-    assert medium.run_settings.combat_probe_every == 0
+    assert medium.batch_closure == "exact-quota"
+    assert medium.run_settings.combat_probe_every == 5
     assert (medium.learning.ema, medium.learning.ema_warmup) == (0.99, True)
     assert medium.precision == "bf16"
     assert cpu_smoke.precision == "float32"
@@ -109,6 +110,7 @@ def test_scene_none_keeps_the_recorded_v11_recipe(
     assert recorded.model.attention_qk_norm
     assert recorded.model.attention_qk_norm_scale == 1.3
     assert recorded.checkpoint_weights == "raw"
+    assert recorded.batch_closure == "complete-games"
     assert recorded.run_settings == tla_trophy.Config().run_settings
     assert recorded.observation.max_facts == 2048
     assert recorded.observation.max_stack_objects == 32

@@ -49206,6 +49206,154 @@
    "sha256": "1b846fdb3ab5f94a9c7683704c532ddacd7f0cc790e6d5b1b7a61d6c5f96357e",
    "bytes": 11295
   },
+  "experiments/data/mtg691/complete-games-40902/00000100-raw.safetensors": {
+   "sha256": "3fa9d0e77cf48ec3e8c2aa541901ad7b656db5364a6cf9f64bad67858158269c",
+   "bytes": 115031026
+  },
+  "experiments/data/mtg691/complete-games-40902/00000200-raw.safetensors": {
+   "sha256": "e9245de9112e6518957de066fbe971713adc1d79b9d2f362d883541c744a15e5",
+   "bytes": 115031026
+  },
+  "experiments/data/mtg691/complete-games-40902/00000800-raw.safetensors": {
+   "sha256": "dd4b150965c0dcfcfb1a1b745a995b1c9d9c5aca1b2a5e23d94bc5ae94184201",
+   "bytes": 115031034
+  },
+  "experiments/data/mtg691/complete-games-40902/attempt-counts.json": {
+   "sha256": "a99cdd6eec69c97ccd20bd6bbf20f267b45e60708a77853a94630bcbced39bfd",
+   "bytes": 190
+  },
+  "experiments/data/mtg691/complete-games-40902/complete-games@40902-0000.jsonl": {
+   "sha256": "85f886fddfa0ae89e11e67cd4c9f8565615489ba096662ba0cd0cde455796a07",
+   "bytes": 80063
+  },
+  "experiments/data/mtg691/complete-games-40902/diagnostics-0000.jsonl": {
+   "sha256": "1f91bb521a754a1b6e77efe05d3840f82af07e4f285b4e045a8ef4e2d2826e04",
+   "bytes": 430336
+  },
+  "experiments/data/mtg691/complete-games-40902/updates.csv": {
+   "sha256": "a7adf4645a41d1de61fe79e6fd4712daa827002103a7deddc2505d75179640f0",
+   "bytes": 241366
+  },
+  "experiments/data/mtg691/evaluations/closure-fdn-early-native-v4-complete-games-40902-u100.csv.gz": {
+   "sha256": "83457df1a04ff3fa715f8e32cdfe7824877a2fc9dd178ff6b809f565aa7efc55",
+   "bytes": 2954
+  },
+  "experiments/data/mtg691/evaluations/closure-fdn-early-native-v4-exact-quota-40901-u100.csv.gz": {
+   "sha256": "73f9396d2a443dda6aa1e0721ea94ef0f865364b94887dd7f18993f6d2d92953",
+   "bytes": 2936
+  },
+  "experiments/data/mtg691/evaluations/closure-fdn-early-native-v4-exact-quota-40902-u100.csv.gz": {
+   "sha256": "eee00f97b9eefbdf2792f2a7055d66fa969c8a54c8c0d017b4ac91e0805b5254",
+   "bytes": 2945
+  },
+  "experiments/data/mtg691/evaluations/closure-fdn-equal-time-exact-quota-40902-u800.csv.gz": {
+   "sha256": "6ba065cb5e029beedaf12b615e34cf7b916deb126e2a9617162b9f57536326b2",
+   "bytes": 12084
+  },
+  "experiments/data/mtg691/evaluations/closure-fdn-native-v4-complete-games-40902-u200.csv.gz": {
+   "sha256": "209454125d87c10561446bf1e36b195be773cf4c642cf22940f8b3c011e8057e",
+   "bytes": 12066
+  },
+  "experiments/data/mtg691/evaluations/closure-fdn-native-v4-exact-quota-40901-u800.csv.gz": {
+   "sha256": "7d4e2830d1b0baf6ecce908238955c59d0602767a2801fa5fe7c85c68c94aac8",
+   "bytes": 12083
+  },
+  "experiments/data/mtg691/evaluations/closure-fdn-native-v4-exact-quota-40902-u800.csv.gz": {
+   "sha256": "cd293345f4e1adc3f9475ce91ccd48fad86adf40105de502676d5ca4068c1fb9",
+   "bytes": 12085
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-early-native-v4-complete-games-40902-u100.csv.gz": {
+   "sha256": "b5f87704978b7352c4b9b5f8e73a9e06bbd2436437cce7a1c1d43a53b2126804",
+   "bytes": 2940
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-early-native-v4-exact-quota-40901-u100.csv.gz": {
+   "sha256": "c193df6291b65b491010f29f0acad8dcbdb73844880f755a27d63bda83c34b8d",
+   "bytes": 2932
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-early-native-v4-exact-quota-40902-u100.csv.gz": {
+   "sha256": "5042f9be5094045104caf391614d84145d0bc512822e52b4d2fb1b66bcdb3bf1",
+   "bytes": 2943
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-equal-time-exact-quota-40902-u800.csv.gz": {
+   "sha256": "9d58a4a9a6ac296a7b4a49d915c232e5e8209bcd0c7c83a01690768b49797958",
+   "bytes": 12068
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-native-v4-complete-games-40902-u200.csv.gz": {
+   "sha256": "ddd9842af117adc873f6bc4d7927c86999696c8b4780af7ef6117608cb46e9ba",
+   "bytes": 12068
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-native-v4-exact-quota-40901-u800.csv.gz": {
+   "sha256": "8225d7f905cc761bd204f26bfd4330e9478b01e1821f1e92e193b2c25e2b418a",
+   "bytes": 12071
+  },
+  "experiments/data/mtg691/evaluations/closure-tla-native-v4-exact-quota-40902-u800.csv.gz": {
+   "sha256": "7599a5731622afd2525c2847749b67706c2d9f624d6f1f548de2d000e51259ad",
+   "bytes": 12082
+  },
+  "experiments/data/mtg691/evaluations/evals-4cacefcbb257-control-u200-native-rows.json.gz": {
+   "sha256": "21b4f8917d463cdc9d5520bb97a809b20f953a8311141dfbea04ab3b65817d5c",
+   "bytes": 260566
+  },
+  "experiments/data/mtg691/evaluations/failures/evals-9ee65aacf224/fdn-102/candidate__opponent.54101.2.jsonl": {
+   "sha256": "0487c3b36346bbe8346cba8a905359801023cb12f48507c8f3083cba55c38b2f",
+   "bytes": 88863
+  },
+  "experiments/data/mtg691/evaluations/failures/evals-9ee65aacf224/fdn-102/diagnostic-candidate__opponent.54101.2.json": {
+   "sha256": "e6102abfafafca75025e8f1cf432784439b36b97368fcb040321b5d4f9cb53f0",
+   "bytes": 21988
+  },
+  "experiments/data/mtg691/evaluations/failures/evals-9ee65aacf224/fdn-102/rows.json": {
+   "sha256": "633128123d46dfa805e22da5e8698e04f990e554e0613354a67e5f2f066350ba",
+   "bytes": 10074
+  },
+  "experiments/data/mtg691/exact-quota-40901/00000100-raw.safetensors": {
+   "sha256": "9d72c100628296b730cf9bf22ee0fbd1ff029cbcdf89324ad2347ed0a43c57ca",
+   "bytes": 115031018
+  },
+  "experiments/data/mtg691/exact-quota-40901/00000800-raw.safetensors": {
+   "sha256": "021d8ca2eb6f1291f968ad364531c392d45df56ec74e0df5637c505f0fc6af62",
+   "bytes": 115031026
+  },
+  "experiments/data/mtg691/exact-quota-40901/attempt-counts.json": {
+   "sha256": "0fa76abf44434bdc36fc23fdbd3ebcb8ca9acc4d323ddca2d5dda2bff4869e7c",
+   "bytes": 182
+  },
+  "experiments/data/mtg691/exact-quota-40901/diagnostics.jsonl": {
+   "sha256": "f27797bfbcd06f31838c8cc8a53ad4d475a585d2a5a375004cbf76b84c088221",
+   "bytes": 242440
+  },
+  "experiments/data/mtg691/exact-quota-40901/exact-quota@40901-0000.jsonl": {
+   "sha256": "1c596fcf1f7c2b0542ab447dd376d70e2c8573982e4783ca2291bbb0fcc30b08",
+   "bytes": 60933
+  },
+  "experiments/data/mtg691/exact-quota-40901/updates.csv": {
+   "sha256": "8bc1a5b582cd2e4ad9311b68a93ecd87ad9d62a5eb124b0f134c67a7622259d2",
+   "bytes": 250557
+  },
+  "experiments/data/mtg691/exact-quota-40902/00000100-raw.safetensors": {
+   "sha256": "c39d0bca6a702569757e28dd53d97ca4420dca8523972ad69f7dececae00e62a",
+   "bytes": 115031018
+  },
+  "experiments/data/mtg691/exact-quota-40902/00000800-raw.safetensors": {
+   "sha256": "cd22b4f1409447e5c2dcc8eb32c265a201eae7e9f8d86c1e59fa6df89ee7e409",
+   "bytes": 115031026
+  },
+  "experiments/data/mtg691/exact-quota-40902/attempt-counts.json": {
+   "sha256": "1a2102718127890721917698fa96f75c662ddd93c8f26de64da6f9cca61bb0a3",
+   "bytes": 182
+  },
+  "experiments/data/mtg691/exact-quota-40902/diagnostics-0000.jsonl": {
+   "sha256": "48fd6632624036933326974628453095ba3250e3cc48c12c44105889403511f3",
+   "bytes": 101778
+  },
+  "experiments/data/mtg691/exact-quota-40902/exact-quota@40902-0000.jsonl": {
+   "sha256": "4cf87c8315d1c6e96c910306e5d565fb6e7054313c654c68ede863aa559cb02b",
+   "bytes": 20548
+  },
+  "experiments/data/mtg691/exact-quota-40902/updates.csv": {
+   "sha256": "d23f36a0701dad7c98ac72cde5de9e0f88075822274fd6f5f0d5bd2a0b49a1ae",
+   "bytes": 250209
+  },
   "experiments/data/mtg696/ep1-lr1/00000400-raw.safetensors": {
    "sha256": "6febf8e3f4616fddb71fcbb44db860305b51b87fbae86f3f8f86fbc2335b6fa8",
    "bytes": 113208474

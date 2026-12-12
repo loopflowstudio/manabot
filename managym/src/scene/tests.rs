@@ -4599,6 +4599,54 @@ fn scene_offers_declining_an_optional_token_replacement() {
     }
 }
 
+#[test]
+fn scene_project_for_player_matches_chooser_and_hides_opponent_hand() {
+    let mut game = priority_fixture(&["Hill Giant", "Gray Ogre"]);
+    let chooser = game.action_space().unwrap().player.unwrap();
+    let other = game.next_player(chooser);
+    let chooser_card = hand_card(&mut game, chooser, "Hill Giant");
+    let other_card = hand_card(&mut game, other, "Gray Ogre");
+    game.publish_action_space(game.priority_action_space(chooser));
+
+    let live = project_with_offer_limit(&game, 64, false)
+        .unwrap()
+        .admit()
+        .unwrap();
+    let acting = project_for_player(&game, chooser, 64, false)
+        .unwrap()
+        .admit()
+        .unwrap();
+    assert_eq!(acting.viewer, live.viewer);
+    assert_eq!(acting.nodes.len(), live.nodes.len());
+    assert_eq!(acting.edges.len(), live.edges.len());
+    assert_eq!(acting.action_metadata, live.action_metadata);
+
+    let paused = project_for_player(&game, other, 64, false)
+        .unwrap()
+        .admit()
+        .unwrap();
+    assert_eq!(paused.viewer, other);
+    assert!(paused.action_metadata.is_empty());
+    assert_eq!(offers(&paused).count(), 0);
+    let hill_giant = game.state[chooser_card]
+        .definition_id
+        .catalog_id()
+        .unwrap()
+        .0;
+    let gray_ogre = game.state[other_card].definition_id.catalog_id().unwrap().0;
+    let hand_defs: Vec<_> = paused
+        .nodes
+        .iter()
+        .filter_map(|node| match &node.data {
+            NodeData::Object(obj) if obj.zone == ZoneType::Hand as i32 + 1 => node.definition,
+            _ => None,
+        })
+        .collect();
+    assert!(hand_defs.contains(&gray_ogre));
+    assert!(!hand_defs.contains(&hill_giant));
+    assert!(project_for_player(&game, PlayerId(99), 64, false).is_err());
+}
+
 /// Lie in Wait has returned Tarmogoyf and its damage waits on a replacement
 /// order, so the frame still holds the power the card left with.
 #[test]

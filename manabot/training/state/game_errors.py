@@ -283,15 +283,22 @@ def open_ledger(
 ) -> tuple[GameErrorLedger, GameErrorState]:
     """Create this attempt's ledger; return it with the state `parents` settled.
 
-    Parent ledgers stay immutable. A malformed or torn ledger fails closed: no
-    guessed counter can grant more allowance. `path` must not exist.
+    Parent ledgers stay immutable. A newline-terminated malformed line fails
+    closed so no guessed counter can grant more allowance; an unterminated
+    trailing partial line at EOF (such as from an ENOSPC/SIGKILL mid-write) is
+    ignored as uncommitted. `path` must not exist.
     """
     state = GameErrorState()
     expected_policy = policy.model_dump(mode="json")
     for parent in parents:
         with Path(parent).open() as stream:
             for line in stream:
-                entry = json.loads(line)
+                try:
+                    entry = json.loads(line)
+                except json.JSONDecodeError:
+                    if not line.endswith("\n"):
+                        break
+                    raise
                 if entry["policy"] != expected_policy:
                     raise ValueError("game error ledger policy mismatch")
                 state = settle(

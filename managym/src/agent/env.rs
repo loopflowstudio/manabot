@@ -1676,6 +1676,20 @@ impl Env {
         crate::scene::project_with_offer_limit(game, limit, card_frames)?.admit()
     }
 
+    #[cfg(feature = "python")]
+    #[doc(hidden)]
+    pub fn scene_for_player(
+        &self,
+        player_index: usize,
+        limit: usize,
+        card_frames: bool,
+    ) -> Result<crate::Scene, crate::SceneReadError> {
+        let game = self.game.as_ref().ok_or_else(|| {
+            crate::scene::SceneReadError::projection("Scene requires an active game")
+        })?;
+        crate::scene::project_for_player(game, PlayerId(player_index), limit, card_frames)?.admit()
+    }
+
     /// Manifest of the catalog this match runs on.
     pub fn content_pack_manifest(&self) -> Result<ContentPackManifest, AgentError> {
         self.game.as_ref().ok_or_else(|| {

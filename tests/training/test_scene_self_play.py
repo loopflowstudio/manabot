@@ -1703,6 +1703,63 @@ def test_scene_projection_error_aborts_update_with_current_decision(
             close_collector(collector)
 
 
+def test_scene_exact_quota_bootstraps_resumes_and_probes_combat(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from manabot.infra.run_settings import RunSettings
+
+    base = gray_ogre_self_play(horizon=4)
+    values = base.model_dump(exclude={"model"}) | {
+        "scene": SceneConfig(
+            16,
+            2,
+            depth=1,
+            encoder="transformer",
+            backbone="rmsnorm_swiglu",
+        ),
+        "learning": DampedPolicyLearning(
+            gradient="damped_policy",
+            min_advantage=0,
+            ema=0.99,
+            ema_warmup=True,
+        ),
+        "batch_closure": "exact-quota",
+        "streams": 4,
+        "transitions": 6,
+        "workers": 1,
+        "checkpoint_every": 1,
+        "checkpoint_weights": "ema",
+        "run_settings": RunSettings(combat_probe_every=1),
+    }
+    settings = SelfPlay.model_validate(values)
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+
+    logged: list[dict[str, Any]] = []
+    for target, resume in ((2, False), (3, True)):
+        with (
+            attempt(tmp_path, resume=resume) as run,
+            patch.object(run, "log", wraps=run.log) as log,
+        ):
+            policy = self_play(settings, run, updates=target)
+        for call in log.call_args_list:
+            if call.args and "bootstrapped_tail_fraction" in call.args[0]:
+                logged.append(call.args[0])
+        assert policy.name == f"{target:08d}-ema.safetensors" and policy.is_file()
+
+    assert len(logged) == 3
+    assert all(row["rows"] == 24 for row in logged)
+    assert any(row["bootstrapped_tail_fraction"] > 0 for row in logged)
+    assert all(row["numerical/nonfinite_count"] == 0 for row in logged)
+    assert all(row["numerical/rejected_steps"] == 0 for row in logged)
+    assert all("time/combat_probe" in row for row in logged)
+    assert any("combat/attack/saturated" in row for row in logged)
+    restored, space = TorchBackend().load_policy(
+        tmp_path / "out/policies/00000003-ema.safetensors"
+    )
+    assert isinstance(restored, ScenePolicy)
+    assert isinstance(space, SceneSpace)
+
+
 # compatibility: remove in 0.4.0 (retire-v11-flat)
 def test_scene_resumes_a_run_recorded_with_observation_settings(
     tmp_path: Path,

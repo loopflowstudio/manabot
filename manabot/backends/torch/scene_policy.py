@@ -382,6 +382,7 @@ class ScenePolicy(nn.Module):
         *,
         inference: bool = False,
         layout: InferenceLayout | None = None,
+        allow_empty_actions: bool = False,
     ) -> PreparedScene[np.ndarray]: ...
 
     # Scene rows have one layout; a v11 `layout` does not apply to them.
@@ -391,6 +392,7 @@ class ScenePolicy(nn.Module):
         *,
         inference: bool = False,
         layout: InferenceLayout | None = None,
+        allow_empty_actions: bool = False,
     ) -> SceneInput[Tensor] | PreparedScene[np.ndarray]:
         if isinstance(scene, SceneRows):
             return prepare_rows(
@@ -398,8 +400,19 @@ class ScenePolicy(nn.Module):
                 self.vocabulary,
                 encoder=self.config.encoder,
                 prepare_cards=not inference,
+                allow_empty_actions=allow_empty_actions,
             )
         return self.prepare_many([scene])[0]
+
+    @torch.no_grad()
+    def evaluate(
+        self, batch: PreparedScene[np.ndarray]
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Run one admitted Scene batch without gradients and return host arrays."""
+        inputs = on_device(batch, self.words.weight.device)
+        logits, values = self.forward_distribution(inputs)
+        logits = logits.masked_fill(~inputs.legal, -1e8)
+        return to_numpy(logits), to_numpy(values[:, 0])
 
     def check_observation(
         self, rows: SceneRows, *, layout: InferenceLayout | None = None

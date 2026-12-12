@@ -904,3 +904,23 @@ def test_replay_resource_limit_on_a_restored_memory_boundary() -> None:
         and result["matches_error"]
     )
     assert result["action_index"] == len(receipt.actions) - 1
+
+
+def test_open_ledger_ignores_unterminated_eof_tail_and_rejects_newline_corruption(
+    tmp_path: Path,
+) -> None:
+    policy = GameErrorPolicy(window=4, warmup=4)
+    first, state = open_ledger(tmp_path / "0000.jsonl", policy)
+    state = append_attempt(first, state, attempt(False, 0), {})
+    state = append_attempt(first, state, attempt(True, 1), {})
+    with first.path.open("a") as stream:
+        stream.write('{"attempt": {"outcome": "completed", "secon')
+    _, restored = open_ledger(
+        tmp_path / "0001.jsonl", policy, parents=[str(first.path)]
+    )
+    assert restored == state
+
+    corrupted = tmp_path / "corrupted.jsonl"
+    corrupted.write_text(first.path.read_text() + "\n")
+    with pytest.raises(json.JSONDecodeError):
+        open_ledger(tmp_path / "0002.jsonl", policy, parents=[str(corrupted)])

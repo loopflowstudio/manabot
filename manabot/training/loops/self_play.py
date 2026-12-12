@@ -1267,8 +1267,7 @@ def step(
     counts.optimizer_exposures += metrics.get("optimizer_exposures", 0)
     probe: dict[str, float | int] = {}
     every = settings.run_settings.combat_probe_every
-    # The probe edits v11 observation columns.
-    if settings.scene is None and every and counts.updates % every == 0:
+    if every and counts.updates % every == 0:
         with collector.operation("combat_probe"), learner.forward_precision():
             started = perf_counter()
             probe = combat_probe(

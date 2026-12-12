@@ -515,6 +515,46 @@ impl PyVectorEnv {
         Ok((batch.into(), errors))
     }
 
+    #[pyo3(signature = (players, capacity, action_overflow, card_frames=false))]
+    fn _scene_rows_for_players(
+        &mut self,
+        py: Python<'_>,
+        players: Vec<Option<usize>>,
+        capacity: usize,
+        action_overflow: &str,
+        card_frames: bool,
+    ) -> PyResult<(
+        Vec<ObservationRead>,
+        crate::PackedScenesHandle,
+        Vec<(usize, String, String)>,
+    )> {
+        if capacity == 0 {
+            return Err(PyValueError::new_err(
+                "Scene action capacity must be positive",
+            ));
+        }
+        let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
+        let (reads, batch, errors) = py
+            .allow_threads(|| {
+                let (reads, scenes) =
+                    self.inner
+                        .scene_rows_for_players(&players, capacity, overflow, card_frames)?;
+                let mut errors = Vec::new();
+                let batch = crate::PackedScenes::from_scenes(scenes.iter().enumerate().filter_map(
+                    |(slot, result)| match result.as_ref()? {
+                        Ok(scene) => Some(scene),
+                        Err(error) => {
+                            errors.push((slot, error.site(), error.to_string()));
+                            None
+                        }
+                    },
+                ));
+                Ok((reads, batch, errors))
+            })
+            .map_err(map_write_error)?;
+        Ok((reads, batch.into(), errors))
+    }
+
     fn observation_rows(&self, py: Python<'_>) -> PyResult<Vec<(Py<ObservationBatch>, usize)>> {
         self.packed
             .as_ref()

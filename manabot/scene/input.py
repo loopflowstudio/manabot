@@ -446,8 +446,9 @@ def prepare_rows(
     *,
     encoder: Encoder,
     prepare_cards: bool = True,
+    allow_empty_actions: bool = False,
 ) -> PreparedScene[np.ndarray]:
-    rows.check_action_support()
+    rows.check_action_support(allow_empty=allow_empty_actions)
     if not rows.scenes:
         raise IndexError("tuple index out of range")
     graph, legal, offer_slots, programs = _prepare_batch(

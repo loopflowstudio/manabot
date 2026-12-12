@@ -61,6 +61,7 @@ from experiments import (
     opponent_memory,
     seat_comparison,
     tla_aligned_bf16,
+    tla_batch_closure,
     tla_compile,
     tla_fdn_epoch_bracket,
     tla_frontier,
@@ -191,6 +192,15 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         {"solo-timing": 1, "v3-parity-rerun": 1, "integrated-scale": 1},
     ),
     (tla_frontier, ("--revision", "HEAD"), FRONTIER_JOBS),
+    (
+        tla_batch_closure,
+        (),
+        {
+            "scene-complete-games": 2,
+            "scene-exact-quota": 2,
+            "scene-exact-quota-matched": 2,
+        },
+    ),
     (tla_scene_parity, (), {"scene-smoke": 1, "scene-medium": 2}),
     (
         tla_scene_program_compile,
@@ -326,6 +336,7 @@ def test_current_experiment_files_match_inventory() -> None:
         "seat_comparison",
         "state_reinjection",
         "tla_aligned_bf16",
+        "tla_batch_closure",
         "tla_compile",
         "tla_fdn_epoch_bracket",
         "tla_frontier",

@@ -32,6 +32,7 @@ from manabot.scene.config import SceneConfig
 from manabot.training.deck_schedule import DeckSchedule
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import (
+    BatchClosure,
     DampedPolicyLearning,
     IterationSchedule,
     Kickstart,
@@ -149,8 +150,10 @@ def settings(
         )
     local = config.device == "cpu"
     model = observation = decisions = None
-    run_settings = config.run_settings
     checkpoint_weights: Literal["ema", "raw"] = "ema"
+    # Scene closes each update at exactly streams × transitions decisions
+    # (experiments/reports/tla_batch_closure.md).
+    batch_closure: BatchClosure = "exact-quota"
     # compatibility: remove in 0.4.0 (retire-v11-flat)
     if scene is None:
         warnings.warn(
@@ -170,11 +173,10 @@ def settings(
             max_events=32,
         )
         checkpoint_weights = "raw"
+        batch_closure = "complete-games"
     else:
         validate_training_head_width(scene.width, scene.heads)
         decisions = DecisionSettings(max_actions=64, action_overflow="first-legal")
-        # Combat probes edit v11 observation columns.
-        run_settings = run_settings.model_copy(update={"combat_probe_every": 0})
     learning = DampedPolicyLearning(
         gradient="damped_policy",
         iteration_schedule=IterationSchedule(
@@ -202,6 +204,7 @@ def settings(
         streams=config.streams,
         threads=config.threads,
         transitions=1 if local else 64,
+        batch_closure=batch_closure,
         workers=config.workers,
         precision=precision,
         collection_rows=config.rows if scene is not None else None,
@@ -209,7 +212,7 @@ def settings(
         learner_rows=config.rows,
         checkpoint_every=config.checkpoint_every,
         checkpoint_weights=checkpoint_weights,
-        run_settings=run_settings,
+        run_settings=config.run_settings,
         game_errors=GameErrorPolicy(
             threshold=0.25,
             window=100,

@@ -10,13 +10,15 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ACTION_TYPE_DIM, ObservationSpace
 from manabot.policy.inference import InferenceLayout
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.readings import write_numeric_column
 from manabot.policy.spans import ObservationSelection
+from manabot.scene.rows import SceneRows, SceneSpace
 from manabot.training.rollout.collection import RolloutBatch
+import managym
 
 
 @dataclass(frozen=True)
@@ -177,6 +179,50 @@ def combat_samples(
             )
 
 
+def scene_combat_samples(
+    policy: BackendPolicy,
+    rows: SceneRows,
+    layout: InferenceLayout | None,
+) -> Iterator[tuple[str, str, np.ndarray]]:
+    """Per-decision declare–decline gaps and saturation for Scene observations."""
+    prepared = policy.prepare(rows, layout=layout)
+    logits, _ = policy.evaluate(prepared)
+    declared = np.asarray([meta[:, 1] > 0 for meta in rows.action_metadata], dtype=bool)
+    if (
+        declared.ndim != 2
+        or declared.shape[1] != 2
+        or not np.all(declared.sum(axis=1) == 1)
+    ):
+        raise ValueError("scene_combat_samples requires two-offer declare/decline rows")
+    yes = declared.argmax(axis=1)
+    no = 1 - yes
+    indexes = np.arange(len(rows))
+    base = logits[indexes, yes].astype(np.float64) - logits[indexes, no]
+    yield "gap", "decisions", base
+    # The rarer offer is selected about once in 10,000 at |gap| = 9.2.
+    yield "saturated", "decisions", np.abs(base) > 9.2
+
+
+def scene_gaps(
+    policy: BackendPolicy,
+    chunks: Iterable[SceneRows],
+    *,
+    layout: InferenceLayout | None = None,
+) -> dict[str, float | int]:
+    """Pool Scene combat gap and saturation readings across chunks."""
+    samples: dict[tuple[str, str], list[np.ndarray]] = {}
+    for chunk in chunks:
+        for key, count_key, values in scene_combat_samples(policy, chunk, layout):
+            samples.setdefault((key, count_key), []).append(values)
+
+    metrics: dict[str, float | int] = {}
+    for (key, count_key), parts in samples.items():
+        values = np.concatenate(parts)
+        metrics[key] = float(values.mean())
+        metrics[count_key] = len(values)
+    return metrics
+
+
 def combat_probe(
     policy: BackendPolicy,
     batch: RolloutBatch,
@@ -186,12 +232,28 @@ def combat_probe(
 ) -> dict[str, float | int]:
     """Measure each available kind on at most limit collected decisions per kind.
 
-    Rows are prepared under the layout the batch was collected with.
+    Rows are prepared under the layout the batch was collected with. Scene
+    policies report two-offer log-odds gaps and saturation without v11 board edits.
     """
     if execution_rows is not None and execution_rows < 1:
         raise ValueError("execution_rows must be positive")
+    if isinstance(policy.observation_space, SceneSpace):
+        metrics: dict[str, float | int] = {}
+        for kind, index in (
+            ("attack", int(managym.ActionEnum.DECLARE_ATTACKER)),
+            ("block", int(managym.ActionEnum.DECLARE_BLOCKER)),
+        ):
+            selected = combat_rows(batch, index, ACTION_TYPE_DIM, limit)
+            width = execution_rows or limit
+            chunks = (
+                batch.observations(selected[start : start + width]).observation
+                for start in range(0, len(selected), width)
+            )
+            for name, value in scene_gaps(policy, chunks, layout=batch.layout).items():
+                metrics[f"combat/{kind}/{name}"] = value
+        return metrics
     columns = combat_columns(policy.observation_space)
-    metrics: dict[str, float | int] = {}
+    metrics = {}
     for kind, index in (
         ("attack", columns.declare_attacker),
         ("block", columns.declare_blocker),

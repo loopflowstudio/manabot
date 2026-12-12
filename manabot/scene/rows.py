@@ -142,6 +142,24 @@ class SceneSpace:
         order = np.searchsorted(np.flatnonzero(active), slots)
         return rows.select(order), failures
 
+    def read_vector_for_players(
+        self, env: "RecordedVectorEnv", players: Sequence[int | None]
+    ) -> tuple[list[managym.ObservationRead], "SceneRows", dict[int, SceneReadFailure]]:
+        """Project requested seats without advancing games; return reads, rows, and failures."""
+        reads, packed, errors = env.native._scene_rows_for_players(
+            list(players),
+            self.settings.max_actions,
+            self.settings.action_overflow,
+            self.card_frames,
+        )
+        failures = {
+            slot: SceneReadFailure(site, message) for slot, site, message in errors
+        }
+        batch = PackedScenes(packed)
+        surviving = sum(1 for read in reads if read.slot not in failures)
+        rows = tuple(batch.row(i) for i in range(surviving))
+        return reads, SceneRows(rows, self.settings.max_actions), failures
+
 
 def _scene_dtype(fields: str, *, real: tuple[str, ...] = ()) -> np.dtype:
     return np.dtype(
@@ -321,9 +339,10 @@ class SceneRows:
         assert len(scene.batch.scenes) == 1, "comparison needs one encoded decision"
         return scene.batch.handle.tables()
 
-    def check_action_support(self) -> None:
+    def check_action_support(self, *, allow_empty: bool = False) -> None:
         counts = self.action_counts
-        if ((counts < 1) | (counts > self.action_capacity)).any():
+        minimum = 0 if allow_empty else 1
+        if ((counts < minimum) | (counts > self.action_capacity)).any():
             raise ValueError("Scene offers exceed the admitted action support")
 
     def select(self, indexes: np.ndarray | slice) -> "SceneRows":
@@ -379,7 +398,13 @@ class RecordedScenes:
         self.scenes.extend(rows.scenes)
         return start
 
-    def arrays(self, indexes: np.ndarray) -> SceneRows:
+    @property
+    def rows(self) -> int:
+        return len(self.scenes)
+
+    def arrays(self, indexes: np.ndarray | None = None) -> SceneRows:
+        if indexes is None:
+            return SceneRows(tuple(self.scenes), self.action_capacity)
         return SceneRows(
             tuple(self.scenes[int(index)] for index in indexes), self.action_capacity
         )
