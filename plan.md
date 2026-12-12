@@ -567,3 +567,6 @@ Committed Simulacrum Synthesizer (big, 26322452d), Sword of Fire and Ice (dst), 
 
 ### Pass 41 recon (no code changed)
 Slice 4 not started in code. Findings for next pass: `Effect::MoveCounters` is at `managym/src/flow/resolution.rs:2962` and batches with `EventBinding::None` (line ~3047); model the new binding on `EventBinding::CountersPut` (touch points: `flow/decision.rs:2815`, `flow/statics.rs:3106` `frame.counters_put`, `agent/effect_execution/execution_note.rs:709`, `agent/record_vocabulary.rs:639`, `agent/ability_description.rs:1537`). Start with CountersMoved (smallest, unlocks Black Panther), then excess_to, any_number, and check `PaymentCost::All` of two `ExileFromHand` in `flow/payment.rs` before adding any variant.
+
+### Pass 42 (CountersMoved) — a925855e9
+Added `EventBinding::CountersMoved`, `EffectFrame.counters_moved`, `EffectValue::CountersMovedThisWay` (sum of committed removals; reset at MoveCounters start). Projected in record_vocabulary, ability_description, execution_note, effect_execution. Engine check + value_tests/record_vocabulary pass. Black Panther card itself and its directed tests not yet authored (sld set file). Next: DealDamage.excess_to, ChangeTarget.any_number, check PaymentCost::All of two ExileFromHand.
