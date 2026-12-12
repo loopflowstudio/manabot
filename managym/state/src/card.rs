@@ -974,6 +974,10 @@ pub enum Restriction {
     /// "Can't be beamed up" (CR 702.196b): it can't be returned to pay a
     /// beam me up cost. It can still be returned any other way.
     CantBeBeamedUp,
+    /// "Permanents can't phase in" (CR 702.26, 101.2): while any phased-in
+    /// permanent has it, nothing phases in. Read from the phased-in battlefield
+    /// because the permanents it holds back don't exist (CR 702.26d).
+    CantPhaseIn,
 }
 
 impl Restriction {
@@ -1000,6 +1004,7 @@ impl Restriction {
         Self::CantHaveCountersPutOnIt,
         Self::CantBeSacrificed,
         Self::CantBeBeamedUp,
+        Self::CantPhaseIn,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -1786,6 +1791,13 @@ pub enum ReplacementEffect {
     EntersTapped {
         on: EntryScope,
     },
+    /// "Instead it enters tapped and attacking" (CR 614.1c, 508.4, 506.3): a
+    /// matching creature entering during its controller's combat enters
+    /// tapped, attacking a defender that controller chooses. It was never
+    /// declared as an attacker, so "attacks" abilities don't trigger.
+    EntersAttacking {
+        on: EntryScope,
+    },
     /// This object enters tapped unless its entering controller meets the
     /// stated exception (CR 614.1c, 614.12).
     EntersTappedUnless(EntryUnless),
@@ -1880,6 +1892,11 @@ pub enum ReplacementEffect {
         /// CR 707.9e: these counters belong to this entry instruction.
         #[serde(skip_serializing_if = "Option::is_none")]
         additional_counters: Option<(CounterKind, EffectValue)>,
+        /// "...enters with additional counters on it equal to the same number
+        /// and kinds of counters the copied permanent has" (CR 707.9e, 122.6).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        copied_counters: bool,
         /// "When you do": a reflexive trigger of the entering permanent
         /// (CR 603.12) whose context is the chosen graveyard card.
         #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1892,6 +1909,20 @@ pub enum ReplacementEffect {
     /// A shield counter against an effect's destruction (CR 122.1c): instead
     /// remove one from this permanent.
     ShieldDestruction,
+    /// "If [another] [matching] creature [whose] would be destroyed, instead
+    /// remove all [kind] counters from it and all damage dealt to it is
+    /// healed" (CR 614.1a, 701.8a, 120.6). Unlike regeneration it neither
+    /// taps nor removes from combat.
+    DestroyInstead {
+        #[serde(skip_serializing_if = "Whose::is_any")]
+        whose: Whose,
+        predicate: Box<CardPredicate>,
+        /// "Another": not the permanent that has this replacement.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        another: bool,
+        remove: CounterKind,
+    },
 }
 
 /// An instruction a mana ability may carry beyond its output without
@@ -2870,6 +2901,8 @@ pub enum ActivationZone {
     Battlefield,
     Hand,
     Graveyard,
+    /// CR 113.6: an ability granted to a card that works only while it is exiled.
+    Exile,
 }
 
 impl ActivationZone {
@@ -2878,6 +2911,7 @@ impl ActivationZone {
             Self::Battlefield => ZoneType::Battlefield,
             Self::Hand => ZoneType::Hand,
             Self::Graveyard => ZoneType::Graveyard,
+            Self::Exile => ZoneType::Exile,
         }
     }
 }
@@ -3508,6 +3542,9 @@ pub enum StaticAbility {
     /// only during deck construction and does not affect format legality (CR 113.6n).
     AnyNumberInDeck,
     HexproofFrom(SourceQuality),
+    /// "This creature can't be the target of abilities from [quality] sources
+    /// your opponents control" (CR 115.9): hexproof from abilities only.
+    AbilitiesCantTarget(SourceQuality),
     Protection(SourceQuality),
     /// Each matching player has this rule while `condition` holds for the
     /// source's controller ("During your turn, your opponents can't cast spells").
@@ -3634,6 +3671,9 @@ pub enum StaticAbility {
     /// "Untap this during each other player's untap step" (CR 502.3): it
     /// untaps in its controller's opponents' untap steps as well as theirs.
     UntapsDuringOtherUntapSteps,
+    /// "You may choose not to untap this during your untap step" (CR 502.3):
+    /// asked of its controller each untap step it is tapped.
+    MayNotUntap,
     /// "[spells] you cast have casualty N" (CR 702.153a): each instance is
     /// its own optional sacrifice of a creature with power N or greater, and
     /// copies the spell when paid.

@@ -1427,10 +1427,8 @@ fn facts(
                 ValueChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
-                // A number is chosen only while an instruction resolves
-                // (`Effect::ChooseValue`); no permanent records one. Chosen
-                // objects are relation rows (`chosen_permanents`).
-                // The frozen layout has no anchor-word fact.
+                // Chosen objects are relation rows (`chosen_permanents`).
+                // Numbers and anchor words have no fact in the frozen layout.
                 ValueChoice::AnchorWord(_) | ValueChoice::Number(_) | ValueChoice::Objects(_) => {
                     None
                 }
@@ -2154,6 +2152,7 @@ mod tests {
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
+                copied_counters: false,
                 then: Vec::new(),
             }];
         let entry = game.zone_move_proposal(token, ZoneType::Battlefield, ZoneEntry::default());
@@ -2405,6 +2404,8 @@ mod tests {
                 spells_cast: 0,
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
+                extra_turns_begun: 0,
+                cast_in_earlier_turn: false,
                 additional_combats: 0,
                 additional_upkeep_steps: 0,
                 additional_end_steps: 0,
@@ -2453,6 +2454,8 @@ mod tests {
                 spells_cast: 0,
                 spells_cast_last_turn: 0,
                 extra_turns: 0,
+                extra_turns_begun: 0,
+                cast_in_earlier_turn: false,
                 additional_combats: 0,
                 additional_upkeep_steps: 0,
                 additional_end_steps: 0,

@@ -124,6 +124,8 @@ pub(crate) struct TargetingSource {
     colors: u8,
     types: u16,
     subtypes: SubtypeSet,
+    /// The source is an ability, not a spell (CR 115.9, 113.3).
+    from_ability: bool,
 }
 
 #[inline]
@@ -145,6 +147,7 @@ impl TargetingSource {
             colors,
             types: types_mask(&face.types),
             subtypes: SubtypeSet::new(&face.subtypes, face.has_all_creature_types()),
+            from_ability: false,
         }
     }
 
@@ -155,6 +158,7 @@ impl TargetingSource {
             colors: Color::bits(&view.colors),
             types: types_mask(&view.types),
             subtypes: SubtypeSet::new(&view.subtypes, view.has_all_creature_types()),
+            from_ability: false,
         }
     }
 
@@ -168,6 +172,7 @@ impl TargetingSource {
                 &facts.subtypes,
                 lki.creature_types.is_all() && facts.types.has_creature_subtypes(),
             ),
+            from_ability: false,
         }
     }
 
@@ -566,6 +571,24 @@ impl<'a> GameValueEnv<'a> {
                             }
                         }
                     }
+                }
+            }
+            ObjectSelector::AttachedTo(hosts) if frame.is_none() => {
+                // Every attachment of the permanents `hosts` names: "another
+                // creature you control with a Communicator attached".
+                let mut named = Vec::new();
+                let collect: &mut dyn FnMut(
+                    ObjectId,
+                    Option<(PermanentId, &super::statics::Characteristics)>,
+                ) = &mut |object, _| named.push(object);
+                self.for_each_object(hosts, collect)?;
+                for host in named
+                    .into_iter()
+                    .filter_map(|host| game.state.permanent_of(host))
+                {
+                    game.attachments(host)
+                        .filter_map(|id| game.permanent_object(id))
+                        .for_each(|object| visit(object, None));
                 }
             }
             ObjectSelector::Zone(zone) => {
@@ -977,15 +1000,19 @@ impl Game {
         controller: PlayerId,
         source: ObjectId,
     ) -> TargetingSource {
+        let ability = |source: TargetingSource| TargetingSource {
+            from_ability: true,
+            ..source
+        };
         if let Some(id) = self.state.permanent_of(source) {
-            TargetingSource::layered(controller, &self.layer_view(id))
+            ability(TargetingSource::layered(controller, &self.layer_view(id)))
         } else if let Some(lki) = self.object_lki(source) {
-            TargetingSource::from_lki(controller, lki)
+            ability(TargetingSource::from_lki(controller, lki))
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
             let printing = self.recorded_spell_printing(source, spell.profile);
             TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
         } else {
-            self.face_targeting_source(controller, self.state.source_base(source).1)
+            ability(self.face_targeting_source(controller, self.state.source_base(source).1))
         }
     }
 
@@ -2746,7 +2773,22 @@ impl Game {
                 modification,
                 duration,
             } => {
-                let affected = self.continuous_affected(affected, frame);
+                let affected = match modification {
+                    // "That card gains '...'" for an ability that works from
+                    // another zone (CR 113.6): the card is not a permanent.
+                    Modification::GrantActivated(ability)
+                        if ability.zone != crate::state::card::ActivationZone::Battlefield =>
+                    {
+                        self.select(affected, frame)
+                            .into_iter()
+                            .filter(|&object| {
+                                self.state.zones.zone_of(object) == Some(ability.zone.zone())
+                            })
+                            .map(Affected::Object)
+                            .collect()
+                    }
+                    _ => self.continuous_affected(affected, frame),
+                };
                 if affected.is_empty() {
                     return None;
                 }
@@ -3014,6 +3056,55 @@ impl Game {
                     },
                 ];
                 frame.batch = Some(self.event_batch(EventBinding::None, events));
+                None
+            }
+            Effect::AddAnotherCounter { what, kind } => {
+                // CR 122.1, 608.2d: the kind is chosen among those present as it resolves.
+                let [id] = self.selected_permanents(what, frame)[..] else {
+                    return None;
+                };
+                let permanent = self.state.permanents[id].as_ref()?;
+                let kind = match *kind {
+                    Some(kind) => kind,
+                    None => {
+                        let present: Vec<_> = CounterKind::ALL
+                            .into_iter()
+                            .filter(|kind| permanent.counter_count(*kind) > 0)
+                            .collect();
+                        match present[..] {
+                            [] => return None,
+                            [only] => only,
+                            _ => {
+                                let options = present.into_iter().map(|kind| {
+                                    vec![Effect::AddAnotherCounter {
+                                        what: what.clone(),
+                                        kind: Some(kind),
+                                    }]
+                                });
+                                return Some(Decision::ChooseOption {
+                                    player: frame.controller,
+                                    options: options.collect(),
+                                });
+                            }
+                        }
+                    }
+                };
+                if permanent.counter_count(kind) <= 0 || !self.can_have_counters_put_on(id) {
+                    return None;
+                }
+                let object = self.permanent_object(id)?;
+                frame.batch = Some(self.event_batch(
+                    EventBinding::None,
+                    [ProposedEvent::CounterChange {
+                        provenance: crate::flow::proposed_event::CounterProvenance::new(
+                            crate::flow::proposed_event::EventCause::Effect,
+                        ),
+                        target: object,
+                        kind,
+                        delta: 1,
+                        by: Some(frame.controller),
+                    }],
+                ));
                 None
             }
             Effect::Sacrifice {
@@ -6886,6 +6977,7 @@ impl Game {
                 colors: 0,
                 types: 0,
                 subtypes: SubtypeSet::default(),
+                from_ability: false,
             },
             Asker::Rules,
         )
@@ -6921,6 +7013,9 @@ impl Game {
                             || (opposing && view.keywords.has(Keyword::Hexproof))
                             || view.static_abilities.iter().any(|ability| match ability {
                                 StaticAbility::HexproofFrom(q) => opposing && source.matches(*q),
+                                StaticAbility::AbilitiesCantTarget(q) => {
+                                    opposing && source.from_ability && source.matches(*q)
+                                }
                                 _ => source.is_warded_off_by(ability, permanent.controller),
                             });
                         !disallowed
@@ -6943,7 +7038,7 @@ impl Game {
             Target::StackSpell(object) => self.spell_on_stack(object).is_some_and(|spell| {
                 // Copies are not cast (CR 707.10). A hand belongs to the card's owner (CR 400.3).
                 let cast_from_owners_hand =
-                    spell.cast_from == ZoneType::Hand && self.state.card_of(object).is_some();
+                    spell.cast_from == Some(ZoneType::Hand) && self.state.card_of(object).is_some();
                 spec.targets_permanent.as_deref().is_none_or(|clause| {
                     self.with_layer_board(|board| {
                         spell.answers.chosen.iter().any(|target| match *target {

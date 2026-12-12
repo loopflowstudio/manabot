@@ -460,6 +460,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::SetName("Humble Merchant".into())),
         permanent(Modification::AllCreatureTypes),
         permanent(Modification::GrantEmbalm),
+        permanent(Modification::TriggersAdditionalTime),
         permanent(Modification::NoManaCost),
         (
             true,
@@ -513,6 +514,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::EndOfCombat => 10.0,
         EffectDuration::YourNextUntapStep => 11.0,
         EffectDuration::WhileYouControlAffected => 12.0,
+        EffectDuration::WhileSourceTapped => 13.0,
     }
 }
 
@@ -708,6 +710,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
         extra_turns: _,
+        extra_turns_begun: _,
         beginning: _,
         resume_with: _,
         additional_combats: _,
@@ -728,6 +731,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
     let managym::flow::turn::TurnCasts {
         this_turn: _,
         unidentified: _,
+        cast_in_earlier_turn: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
@@ -765,6 +769,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         cards_put_into_exile: _,
         tokens_created: _,
         dilemmas_faced: _,
+        permanents_returned_to_hand: _,
         plus_one_counters_put_on_creatures: _,
         counters_put_on_creatures: _,
         searched_library: _,
@@ -815,6 +820,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             Seen::Via("Scene turn facts and the optional replacement offer that reads it"),
         ),
         ("history.dilemmas_faced", Seen::Via("Scene turn facts")),
+        ("history.permanents_returned_to_hand", Seen::Via("Scene turn facts")),
         ("casts.previous.casts", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.unidentified", Seen::Via("PlayerData.spells_cast_last_turn")),
         ("casts.previous.active_player", Seen::Via("TurnData.last_turn_player_id")),
@@ -826,6 +832,8 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "extra_turns",
             Seen::Player(player::EXTRA_TURNS, player::EXTRA_TURNS + 1),
         ),
+        ("extra_turns_begun", Seen::Via("Scene player facts")),
+        ("casts.cast_in_earlier_turn", Seen::Via("Scene player facts")),
         (
             "beginning",
             Seen::Via("the scheduled-turn continuation program until the turn starts, then its records and delayed triggers"),
@@ -1068,6 +1076,7 @@ effect_variants! {
     SeparatePiles,
     Proliferate,
     AddCounterOfEachKind,
+    AddAnotherCounter,
     RememberChoice,
     FlipCoins,
     Surveil,
@@ -1377,6 +1386,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Proliferate,
         Effect::AddCounterOfEachKind {
             what: ObjectSelector::This,
+        },
+        Effect::AddAnotherCounter {
+            what: ObjectSelector::This,
+            kind: None,
         },
         Effect::RememberChoice {
             on: ObjectSelector::This,
@@ -2084,6 +2097,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::WarpedThisTurn { .. } => "Condition::WarpedThisTurn",
         Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
+        Condition::FirstSpellOfGame => "Condition::FirstSpellOfGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2112,6 +2126,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
         Condition::MovedMatching { .. } => "Condition::MovedMatching",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
+        Condition::ObjectsShareCardType { .. } => "Condition::ObjectsShareCardType",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
         Condition::TriggeringSpellManaFrom(_) => "Condition::TriggeringSpellManaFrom",
@@ -2163,6 +2178,7 @@ fn condition_witnesses() -> Vec<Condition> {
             },
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
+        Condition::FirstSpellOfGame,
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
@@ -2222,6 +2238,9 @@ fn condition_witnesses() -> Vec<Condition> {
             predicate: CardPredicate::creature(),
         },
         Condition::ObjectsShareColor {
+            of: Box::new(ObjectSelector::CardsThisWay),
+        },
+        Condition::ObjectsShareCardType {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
@@ -2341,6 +2360,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "gran_gran_reduction_threshold_noncreature_and_generic_floor",
         ),
         StaticAbility::HexproofFrom(_) => witnessed("StaticAbility::HexproofFrom", Seen::Via("its learning tokens and the legal actions"), "Knight of Grace", "dom", "knights_restrict_opposing_sources_and_count_either_battlefield"),
+        StaticAbility::AbilitiesCantTarget(_) => witnessed("StaticAbility::AbilitiesCantTarget", Seen::Via("its learning tokens and the legal actions"), "Species 8472", "trk", "species_8472_cannot_be_targeted_by_opponents_artifact_abilities"),
         StaticAbility::Protection(_) => witnessed("StaticAbility::Protection", Seen::Via("its learning tokens and the legal actions"), "Progenitus", "con", "progenitus_protection_covers_targets_blocks_damage_and_attachments"),
         StaticAbility::PlayerHas { .. } => witnessed("StaticAbility::PlayerHas", Seen::Via("its learning tokens and the legal actions"), "Crystal Barricade", "fdn", "crystal_barricade_gives_its_controller_hexproof"),
         StaticAbility::SpellsCantBeCountered(_) => witnessed("StaticAbility::SpellsCantBeCountered", Seen::Via("its learning tokens and the legal actions"), "Sphinx of the Final Word", "ogw", "sphinx_keeps_its_controllers_instant_on_the_stack"),
@@ -2479,6 +2499,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Amazing Spider-Man",
             "spm",
             "amazing_spider_man_grants_web_slinging_to_colored_legendary_spells",
+        ),
+        StaticAbility::MayNotUntap => witnessed(
+            "StaticAbility::MayNotUntap",
+            Seen::Via("the untap step's choice and the permanent's tapped column"),
+            "Lwaxana Troi, Charming Guest",
+            "trk",
+            "lwaxana_asks_at_untap_and_staying_tapped_keeps_the_doubling_across_turns",
         ),
         StaticAbility::UntapsDuringOtherUntapSteps => witnessed(
             "StaticAbility::UntapsDuringOtherUntapSteps",
@@ -2746,6 +2773,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             unless: None,
         }),
         StaticAbility::UntapsDuringOtherUntapSteps,
+        StaticAbility::MayNotUntap,
         StaticAbility::SpellsHaveCasualty {
             predicate: CardPredicate::default(),
             power: 1,
@@ -4543,6 +4571,8 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         spells_cast => [column(PlayerTurnState, turn_state::SPELLS_CAST)],
         spells_cast_last_turn => [column(PlayerTurnState, turn_state::SPELLS_CAST_LAST_TURN)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
+        extra_turns_begun => [Encoded::Excluded("v11 columns are frozen; the Scene player facts carry it")],
+        cast_in_earlier_turn => [Encoded::Excluded("v11 columns are frozen; the Scene player facts carry it")],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
         additional_upkeep_steps => [Encoded::Excluded("v11 columns are frozen; the Scene turn schedule carries it")],
         additional_end_steps => [column(Player, player::ADDITIONAL_END_STEPS)],
@@ -4574,6 +4604,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         cards_put_into_exile => [Encoded::Excluded("v11 policy inputs are frozen")],
         tokens_created => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it, and the offer to replace shows the window is open")],
         dilemmas_faced => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it")],
+        permanents_returned_to_hand => [Encoded::Excluded("a fixed column would widen the frozen player turn state; the Scene turn fact carries it")],
         plus_one_counters_put_on_creatures => [column(PlayerTurnState, turn_state::PLUS_ONE_COUNTERS_PUT_ON_CREATURES)],
         counters_put_on_creatures => [Excluded("v11 columns are frozen; the Scene turn-history fact carries it")],
         searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],

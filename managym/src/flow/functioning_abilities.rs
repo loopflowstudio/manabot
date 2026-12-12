@@ -126,6 +126,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::FlashIf(_) | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
+        | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::Protection(_)
         | StaticAbility::PlayerHas { .. }
         | StaticAbility::SpellsCantBeCountered(_)
@@ -152,6 +153,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
+        | StaticAbility::MayNotUntap
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
         | StaticAbility::SpellsHaveConspire { .. }
@@ -248,9 +250,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::DrawInstead { .. } | ReplacementEffect::ConniveInstead { .. } => {
             FunctionZones::Default
         }
-        ReplacementEffect::Regenerate | ReplacementEffect::ShieldDestruction => {
-            FunctionZones::Default
-        }
+        ReplacementEffect::Regenerate
+        | ReplacementEffect::ShieldDestruction
+        | ReplacementEffect::DestroyInstead { .. } => FunctionZones::Default,
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }
@@ -258,6 +260,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             on: EntryScope::This,
         }
         | ReplacementEffect::EntersUntapped {
+            on: EntryScope::This,
+        }
+        | ReplacementEffect::EntersAttacking {
             on: EntryScope::This,
         }
         | ReplacementEffect::EntersTappedUnless(_)
@@ -278,6 +283,9 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
             ..
         }
         | ReplacementEffect::EntersTapped {
+            on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
+        }
+        | ReplacementEffect::EntersAttacking {
             on: EntryScope::Matching { .. } | EntryScope::EnchantedPlayer(_),
         }
         | ReplacementEffect::EntersUntapped {

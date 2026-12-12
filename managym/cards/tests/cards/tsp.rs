@@ -194,7 +194,7 @@ fn think_twice_flashback_moves_to_stack_before_mana_and_cannot_self_exile() {
     cast_card(&mut s, twice);
     let spell = now(&s, twice);
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Stack));
-    assert_eq!(top_spell(&s).cast_from, ZoneType::Graveyard);
+    assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
     assert_eq!(
         top_spell(&s).leave_stack,
         managym::state::permission::LeaveStack::Exile,

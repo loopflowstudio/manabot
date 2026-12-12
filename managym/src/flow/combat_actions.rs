@@ -1009,15 +1009,31 @@ impl Game {
     }
 
     pub(crate) fn eligible_attackers(&self, player: PlayerId) -> Vec<PermanentId> {
+        if !self.player_can_attack(player) {
+            return Vec::new();
+        }
         self.iter_battlefield_permanents(player)
-            .filter(|&permanent_id| self.permanent_can_attack(permanent_id))
+            .filter(|&id| self.creature_can_attack(id))
             .collect()
+    }
+
+    fn player_can_attack(&self, player: PlayerId) -> bool {
+        !self.player_has(
+            player,
+            &crate::state::effect::Modification::Restriction(Restriction::CantAttack),
+        )
+    }
+
+    fn permanent_can_attack(&self, id: PermanentId) -> bool {
+        self.state.permanents[id].as_ref().is_some_and(|permanent| {
+            self.creature_can_attack(id) && self.player_can_attack(permanent.controller)
+        })
     }
 
     /// Whether a permanent can be declared as an attacker (CR 508.1a):
     /// a creature that can tap, without defender unless an effect lets it
     /// attack as though it didn't have defender (Platypus-Bear).
-    fn permanent_can_attack(&self, permanent_id: PermanentId) -> bool {
+    fn creature_can_attack(&self, permanent_id: PermanentId) -> bool {
         let Some(permanent) = self.state.permanents[permanent_id].as_ref() else {
             return false;
         };

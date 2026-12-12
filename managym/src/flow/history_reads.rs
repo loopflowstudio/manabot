@@ -68,6 +68,7 @@ player_history_facts! {
     CardsPutIntoExile,
     TokensCreated,
     DilemmasFaced,
+    PermanentsReturnedToHand,
 }
 
 impl PlayerHistoryFact {
@@ -120,6 +121,7 @@ impl PlayerHistoryFact {
             TurnCount::CardsPutIntoExile => Self::CardsPutIntoExile,
             TurnCount::TokensCreated => Self::TokensCreated,
             TurnCount::DilemmasFaced => Self::DilemmasFaced,
+            TurnCount::PermanentsReturnedToHand => Self::PermanentsReturnedToHand,
             TurnCount::DamageTaken => {
                 return Self::CombatDamageTaken
                     .bit(turn)
@@ -555,7 +557,9 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
         let reads = match name {
             "Expend" => Player::ManaSpentCasting.bit(ThisTurn),
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
-            "CastThisTurn" | "CastAnotherThisTurn" => Player::SpellsCast.bit(ThisTurn),
+            "CastThisTurn" | "CastAnotherThisTurn" | "FirstSpellOfGame" => {
+                Player::SpellsCast.bit(ThisTurn)
+            }
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
             "AttackedThisCombat" => HistoryReads::ATTACKS,

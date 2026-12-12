@@ -702,6 +702,7 @@ fn object_clause_zone_audit_checks_alternatives_and_entry_copies() {
                 on: EntryCopyScope::This(clause(zone)),
                 exceptions: vec![],
                 additional_counters: None,
+                copied_counters: false,
                 then: Vec::new(),
             }],
             ..Default::default()
@@ -1182,6 +1183,7 @@ impl TargetAudit {
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
                 | Effect::AddCounterOfEachKind { .. }
+                | Effect::AddAnotherCounter { .. }
                 | Effect::RememberChoice { .. }
                 | Effect::FlipCoins { .. }
                 | Effect::RollDie { .. }
@@ -2410,6 +2412,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
                             | ReplacementEffect::ModifyDraw { .. }
                             | ReplacementEffect::ReplaceTokenCreation { .. }
@@ -2773,9 +2776,11 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Dalkovan Packbeasts",
             "Devastating Onslaught",
             "Dominion Infiltration",
+            "Dr. Leonard \"Bones\" McCoy",
             "Dragonback Lancer",
             "Elrond, Moon-Reader",
             "Ennis, Debate Moderator",
+            "Erica Ortegas, Plucky Pilot",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",
@@ -2861,6 +2866,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "Will Riker, First in the Field",
         ],
     ),
     (
@@ -2887,8 +2893,10 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 7] = [
             "Summon: Leviathan",
             "Summon: Leviathan",
             "The Clone Saga",
+            "The Inner Light",
             "The Last Ronin",
             "The Naked Time",
+            "The Wrath of Khan",
             "Thunder of Unity",
             "Thunder of Unity",
             "Wall of Tears",

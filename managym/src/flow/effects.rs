@@ -78,13 +78,18 @@ impl Game {
         };
         let effect_source = source_object.or(source);
         let source_object = match duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 let Some(permanent) = source_object.and_then(present_permanent) else {
                     return;
                 };
                 if duration == EffectDuration::WhileYouControlSource
                     && permanent.controller != controller
                 {
+                    return;
+                }
+                if duration == EffectDuration::WhileSourceTapped && !permanent.tapped {
                     return;
                 }
                 source_object
@@ -644,7 +649,9 @@ impl Game {
         // CR 702.26f: a "for as long as" duration can't see a phased-out
         // object. The duration ends rather than resuming at phase-in.
         self.end_effects(|effect| match effect.duration {
-            EffectDuration::WhileYouControlSource | EffectDuration::WhileSourceOnBattlefield => {
+            EffectDuration::WhileYouControlSource
+            | EffectDuration::WhileSourceOnBattlefield
+            | EffectDuration::WhileSourceTapped => {
                 effect.source_object.is_some_and(|id| objects.contains(&id))
             }
             EffectDuration::WhileAffectedHasCounter(_) => {
@@ -695,12 +702,30 @@ impl Game {
         set
     }
 
+    /// CR 702.26, 101.2: a phased-in permanent says permanents can't phase in.
+    /// Only asked while something is phased out.
+    fn phasing_in_is_prevented(&self) -> bool {
+        if !self.may_have_restriction(Restriction::CantPhaseIn) {
+            return false;
+        }
+        self.state
+            .permanents
+            .iter()
+            .enumerate()
+            .any(|(slot, permanent)| {
+                permanent
+                    .as_ref()
+                    .is_some_and(|permanent| !permanent.phased_out)
+                    && self.has_restriction(PermanentId(slot), Restriction::CantPhaseIn)
+            })
+    }
+
     /// CR 702.26a: as `player`'s untap step begins, the permanents they
     /// control that phased out directly phase in, and with each one
     /// whatever phased out attached to it. Phasing in is no zone change: no
     /// trigger sees it, and counters and attachments stay (CR 702.26d).
     pub(crate) fn phase_in(&mut self, player: PlayerId) {
-        if !self.state.any_phased_out() {
+        if !self.state.any_phased_out() || self.phasing_in_is_prevented() {
             return;
         }
         let phased: Vec<(PermanentId, ObjectId, PlayerId, Option<ObjectId>)> = self
@@ -833,6 +858,7 @@ impl Game {
                     effect.duration,
                     EffectDuration::WhileYouControlSource
                         | EffectDuration::WhileSourceOnBattlefield
+                        | EffectDuration::WhileSourceTapped
                 ) && effect.source_object == Some(object))
         });
     }

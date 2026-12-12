@@ -177,7 +177,7 @@ impl HistoryFold {
                         (
                             spell.profile,
                             spell.spent.total(),
-                            spell.cast_from != ZoneType::Hand,
+                            spell.cast_from != Some(ZoneType::Hand),
                         )
                     })
                     .or_else(|| {
@@ -185,7 +185,7 @@ impl HistoryFold {
                             (
                                 spell.profile,
                                 spell.spent.total(),
-                                spell.cast_from != ZoneType::Hand,
+                                spell.cast_from != Some(ZoneType::Hand),
                             )
                         })
                     })
@@ -204,7 +204,7 @@ impl HistoryFold {
                 });
             }
             GameEvent::LandPlayed { player, from, .. } => {
-                history[player.0].plays_outside_hand += u16::from(from != ZoneType::Hand);
+                history[player.0].plays_outside_hand += u16::from(from != Some(ZoneType::Hand));
             }
             GameEvent::CardMoved {
                 object_id,
@@ -254,6 +254,8 @@ impl HistoryFold {
                         u16::from(from == Some(ZoneType::Graveyard));
                     history[owner.0].cards_put_into_exile += u16::from(to == ZoneType::Exile);
                 }
+                history[owner.0].permanents_returned_to_hand +=
+                    u16::from(left && to == ZoneType::Hand);
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,
@@ -530,6 +532,7 @@ impl TurnHistory {
                 cards_put_into_exile: _,
                 tokens_created: _,
                 dilemmas_faced: _,
+                permanents_returned_to_hand: _,
                 // Bound-only.
                 land_entered,
                 plus_one_counters_put_on_creatures,

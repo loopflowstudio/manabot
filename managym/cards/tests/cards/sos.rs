@@ -459,7 +459,7 @@ fn prepared_copy_follows_its_controllers_cast_permission() {
     cast_card(&mut s, copy);
     let spell = top_spell(&s);
     assert_eq!(spell.controller, PlayerId(1));
-    assert_eq!(spell.cast_from, ZoneType::Exile);
+    assert_eq!(spell.cast_from, Some(ZoneType::Exile));
     assert!(s.game().state.turn.cast_of(spell.object).is_some());
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Exile, 0);
@@ -7076,7 +7076,7 @@ fn practiced_offense_independent_targets_keyword_choice_and_flashback() {
     let in_graveyard = now(&s, offense);
     announce(&mut s, in_graveyard);
     let spell = top_spell(&s);
-    assert_eq!(spell.cast_from, ZoneType::Graveyard);
+    assert_eq!(spell.cast_from, Some(ZoneType::Graveyard));
     assert_eq!(spell.spent.total(), 2);
     assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 3);
     resolve_top(&mut s);

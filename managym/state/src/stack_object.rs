@@ -56,7 +56,9 @@ impl TargetAnswers {
 pub struct SpellOnStack {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub leave_stack: crate::permission::LeaveStack,
-    pub cast_from: super::zone::ZoneType,
+    /// The zone it was cast from (CR 601.2a); `None` from outside the game
+    /// (CR 400.11), which is no zone.
+    pub cast_from: Option<super::zone::ZoneType>,
     /// A prepare spell, including copies of a prepare spell (CR 723.3d).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
@@ -122,6 +124,10 @@ pub fn serialize_spell_modes<S: serde::Serializer>(
     map.end()
 }
 
+fn cast_from_hand(zone: &Option<super::zone::ZoneType>) -> bool {
+    *zone == Some(super::zone::ZoneType::Hand)
+}
+
 /// The choices and face to copy if the triggering spell has left the stack.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct CopiableSpell {
@@ -165,8 +171,8 @@ pub struct SpellLki {
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub x: u8,
     /// Where it was cast from (CR 601.2a), for "cast from outside your hand".
-    #[serde(skip_serializing_if = "super::zone::ZoneType::is_hand")]
-    pub cast_from: super::zone::ZoneType,
+    #[serde(skip_serializing_if = "cast_from_hand")]
+    pub cast_from: Option<super::zone::ZoneType>,
     /// The mana actually spent to cast it (CR 601.2h) and the objects
     /// that produced it, for "mana spent to cast" and "mana from a
     /// Treasure was spent" after the spell has left the stack.

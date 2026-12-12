@@ -375,6 +375,7 @@ impl CastOffer {
             // These price a play permission; no resolving instruction states them.
             PlayCost::Sneak(_)
             | PlayCost::BeamMeUp(_)
+            | PlayCost::GrantedBeamMeUp
             | PlayCost::WaterbendManaValue
             | PlayCost::Foretell
             | PlayCost::PayLifeManaValue => return None,
@@ -651,23 +652,28 @@ impl Game {
         player: PlayerId,
         object: ObjectId,
         profile: SpellProfile,
-        zone: ZoneType,
+        zone: Option<ZoneType>,
         rules: &PlayerPlayRules,
     ) -> Cow<'static, [PlayRoute]> {
         let card = &self.state[object];
-        if !matches!(
-            zone,
-            ZoneType::Hand | ZoneType::Exile | ZoneType::Graveyard | ZoneType::Library
-        ) {
+        // `None` is outside the game (CR 400.11), where only a sideboard card
+        // its owner chooses for themselves can be named.
+        let playable = match zone {
+            Some(zone) => matches!(
+                zone,
+                ZoneType::Hand | ZoneType::Exile | ZoneType::Graveyard | ZoneType::Library
+            ),
+            None => {
+                self.decision_controller(player) == player
+                    && self.outside_game_card(player, object).is_some()
+            }
+        };
+        if !playable {
             return Cow::Borrowed(&[]);
         }
-        let hand = zone == ZoneType::Hand && card.owner == player;
-        if hand
-            && rules.play_permissions.is_empty()
-            && !card
-                .play_permissions()
-                .any(|play| play.from == PlayScope::ThisCard(zone))
-        {
+        let this_card = |play: &crate::state::permission::StaticPlay| matches!(play.from, PlayScope::ThisCard(from) if Some(from) == zone);
+        let hand = zone == Some(ZoneType::Hand) && card.owner == player;
+        if hand && rules.play_permissions.is_empty() && !card.play_permissions().any(this_card) {
             return Cow::Borrowed(&[PlayRoute::Hand]);
         }
         let mut routes = Vec::new();
@@ -687,10 +693,7 @@ impl Game {
         }
         if card.owner == player {
             for (slot, ability) in self.functioning_object_statics_indexed(object) {
-                if ability
-                    .play_permission()
-                    .is_some_and(|play| play.from == PlayScope::ThisCard(zone))
-                {
+                if ability.play_permission().is_some_and(this_card) {
                     routes.push(PlayRoute::SelfCard(
                         u8::try_from(slot).expect("static ability slot"),
                     ));
@@ -702,33 +705,33 @@ impl Game {
         for entry in &rules.play_permissions {
             let play = &entry.ability;
             let owner = card.owner;
-            let order = match play.from {
+            let order = play.from.places().iter().find_map(|place| match *place {
                 PlayScope::Zone {
                     zone: from,
                     owner: who,
-                } if zone == from && who.includes(entry.controller, owner) => {
-                    u8::from(play.limit == PlayLimit::OncePerPermanentTypeEachTurn)
-                }
+                } if zone == Some(from) && who.includes(entry.controller, owner) => Some(u8::from(
+                    play.limit == PlayLimit::OncePerPermanentTypeEachTurn,
+                )),
                 PlayScope::LibraryTop { owner: who }
-                    if zone == ZoneType::Library
+                    if zone == Some(ZoneType::Library)
                         && who.includes(entry.controller, owner)
-                        && self.state.zones.top(zone, owner) == Some(object) =>
+                        && self.state.zones.top(ZoneType::Library, owner) == Some(object) =>
                 {
-                    u8::from(play.limit != PlayLimit::Unlimited)
+                    Some(u8::from(play.limit != PlayLimit::Unlimited))
                 }
                 PlayScope::ExiledWithSource {
                     owner: who,
                     this_turn,
-                } if zone == ZoneType::Exile
+                } if zone == Some(ZoneType::Exile)
                     && who.includes(entry.controller, owner)
                     && self.is_exiled_with(object, entry.source, this_turn) =>
                 {
-                    0
+                    Some(0)
                 }
                 PlayScope::ExiledWithCounter {
                     counter,
                     owner: who,
-                } if zone == ZoneType::Exile
+                } if zone == Some(ZoneType::Exile)
                     && who.includes(entry.controller, owner)
                     && self
                         .state
@@ -736,10 +739,12 @@ impl Game {
                         .get(&object)
                         .is_some_and(|counters| counters.get(counter) > 0) =>
                 {
-                    1
+                    Some(1)
                 }
-                _ => continue,
-            };
+                PlayScope::OutsideGame if zone.is_none() && owner == entry.controller => Some(0),
+                _ => None,
+            });
+            let Some(order) = order else { continue };
             if play.limit == PlayLimit::OncePerPermanentTypeEachTurn {
                 let Some(face) = crate::cards::content_pack::spell_face(card, profile) else {
                     continue;
@@ -895,9 +900,7 @@ impl Game {
         rules: &PlayerPlayRules,
     ) -> impl Iterator<Item = CastChoices> + '_ {
         let zone = self.state.zones.zone_of(object);
-        let routes = zone.map_or(Cow::Borrowed(&[][..]), |zone| {
-            self.play_routes(player, object, profile, zone, rules)
-        });
+        let routes = self.play_routes(player, object, profile, zone, rules);
         let card = &self.state[object];
         let spell = (!routes.is_empty())
             .then(|| crate::cards::content_pack::spell_face(card, profile))
@@ -1096,19 +1099,20 @@ impl Game {
     }
 
     pub(crate) fn cast_origin_zone(&self, object: ObjectId, cast: CastChoices) -> Option<ZoneType> {
-        cast.origin
-            .map(|origin| origin.zone)
-            .or_else(|| self.state.zones.zone_of(object))
+        match cast.origin {
+            Some(origin) => origin.zone,
+            None => self.state.zones.zone_of(object),
+        }
     }
 
     /// The zone the announced spell left, or the zone the card is still in
-    /// before the cast (CR 601.2a).
-    pub(super) fn casting_zone(&self, object: ObjectId) -> ZoneType {
+    /// before the cast (CR 601.2a). `None` is outside the game (CR 400.11).
+    pub(super) fn casting_zone(&self, object: ObjectId) -> Option<ZoneType> {
         match self.state.zones.zone_of(object) {
             Some(ZoneType::Stack) | None => self
                 .spell_on_stack(object)
-                .map_or(ZoneType::Stack, |spell| spell.cast_from),
-            Some(zone) => zone,
+                .and_then(|spell| spell.cast_from),
+            zone => zone,
         }
     }
 
@@ -1364,10 +1368,13 @@ impl Game {
         tapped: bool,
     ) {
         let controller = (self.state[object].owner != player).then_some(player);
-        let from = self.state.zones.zone_of(object).unwrap_or(ZoneType::Hand);
+        let from = self.state.zones.zone_of(object);
+        if from.is_none() {
+            self.remember_outside_game_play(object);
+        }
         self.start_public_land_play(player, object);
         self.state.record_land_play();
-        if from != ZoneType::Hand {
+        if from != Some(ZoneType::Hand) {
             super::turn::saturating_bump(
                 &mut self
                     .state
@@ -2028,10 +2035,23 @@ impl Game {
         } else {
             return payable(self, discarded, None);
         };
-        let candidates: Vec<_> = self
+        let granter = (toward == Toward::BeamMeUp)
+            .then(|| self.granted_beam_source(object, cast))
+            .flatten();
+        let mut candidates = self
             .cost_candidates(player, how, &sacrifice.predicate, asker)
-            .filter(|&id| self.can_pay_toward(id, toward))
-            .collect();
+            .filter(|&id| Some(id) != granter && self.can_pay_toward(id, toward));
+        if granter.is_some() && sacrifice.count == 1 && pool.can_pay(cost) {
+            // One payable return proves the cast can be offered. Payment itself
+            // still enumerates every choice, including mana-producing creatures.
+            let Some(first) = candidates.next() else {
+                return false;
+            };
+            if payable(self, discarded, Some((&[first], 1))) {
+                return true;
+            }
+        }
+        let candidates: Vec<_> = candidates.collect();
         payable(self, discarded, Some((&candidates, sacrifice.count)))
     }
 
@@ -3677,7 +3697,7 @@ impl Game {
         else {
             unreachable!("activation prepared before costs")
         };
-        let outside_hand = self.announced_spell(object)?.cast_from != ZoneType::Hand;
+        let outside_hand = self.announced_spell(object)?.cast_from != Some(ZoneType::Hand);
         if outside_hand {
             super::turn::saturating_bump(
                 &mut self
@@ -3708,7 +3728,9 @@ impl Game {
                 effect.affects_player(player) && spent.contains(&effect.timestamp)
             });
         }
-        let exiled = cast.origin.filter(|origin| origin.zone == ZoneType::Exile);
+        let exiled = cast
+            .origin
+            .filter(|origin| origin.zone == Some(ZoneType::Exile));
         if let Some(origin) = exiled {
             if let Some(source) = origin.prepared_source {
                 self.unprepare(source);

@@ -1967,6 +1967,10 @@
             "$ref": "#/$defs/LegacyPermanentView"
           }
         },
+        "cast_in_earlier_turn": {
+          "description": "Whether this player has cast a spell in an earlier turn of the game.",
+          "type": "boolean"
+        },
         "combat_damage_sources": {
           "description": "Each source that dealt this player combat damage this turn, as it was\nthen: its shown definition's registry key and whether it was legendary.",
           "type": "array",
@@ -2028,6 +2032,12 @@
         },
         "extra_turns": {
           "description": "Extra turns this player will take after this one.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "extra_turns_begun": {
+          "description": "Extra turns this player has begun this game.",
           "type": "integer",
           "format": "uint32",
           "minimum": 0
@@ -2670,6 +2680,12 @@
           "minimum": 0
         },
         "permanents_left": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "permanents_returned_to_hand": {
+          "description": "Permanents put into this player's hand from the battlefield (CR 400.3).",
           "type": "integer",
           "format": "uint32",
           "minimum": 0

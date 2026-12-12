@@ -837,6 +837,7 @@ mod tests {
                 on: EntryCopyScope::This(ObjectClause::creature()),
                 exceptions: Vec::new(),
                 additional_counters: None,
+                copied_counters: false,
                 then: Vec::new(),
             },
         ]);
@@ -897,6 +898,7 @@ mod tests {
                     on: EntryCopyScope::This(ObjectClause::creature()),
                     exceptions: Vec::new(),
                     additional_counters: None,
+                    copied_counters: false,
                     then: Vec::new(),
                 });
         }

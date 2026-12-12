@@ -83,6 +83,8 @@ coverage!(PLAYER, PlayerData {
     spells_cast => Derived("current SpellsCast count"),
     spells_cast_last_turn => Derived("previous-turn SpellsCast count"),
     extra_turns => Term(TextTerm::ExtraTurn),
+    extra_turns_begun => Term(TextTerm::ExtraTurnsBegun),
+    cast_in_earlier_turn => Term(TextTerm::CastInEarlierTurn),
     additional_combats => Term(TextTerm::AdditionalCombat),
     additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),

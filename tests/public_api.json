@@ -3484,6 +3484,9 @@
           "additional_upkeep_steps": {
             "kind": "attribute"
           },
+          "cast_in_earlier_turn": {
+            "kind": "attribute"
+          },
           "combat_damage_sources": {
             "kind": "attribute"
           },
@@ -3500,6 +3503,9 @@
             "kind": "attribute"
           },
           "extra_turns": {
+            "kind": "attribute"
+          },
+          "extra_turns_begun": {
             "kind": "attribute"
           },
           "graveyard_lessons": {
@@ -3688,6 +3694,9 @@
             "kind": "attribute"
           },
           "permanents_left": {
+            "kind": "attribute"
+          },
+          "permanents_returned_to_hand": {
             "kind": "attribute"
           },
           "permanents_sacrificed": {

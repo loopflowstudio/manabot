@@ -804,6 +804,12 @@ pub struct LegacyPlayerView {
     /// Extra turns this player will take after this one.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub extra_turns: u32,
+    /// Extra turns this player has begun this game.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub extra_turns_begun: u32,
+    /// Whether this player has cast a spell in an earlier turn of the game.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_in_earlier_turn: bool,
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
