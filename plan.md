@@ -512,3 +512,7 @@ Updated by `card-review` (Pass 1, built review of Slices 1–3 against Task `32f
 - **Heuristic landwalk awareness (`managym/src/agent/heuristic/combat.rs`):** Shadow and Fear are handled in `Fighter::can_block`, while Landwalk was skipped because `Fighter` does not inspect defending player's lands. Defer to `ship-review` / separate follow-up unless Limited play reveals misblocks against Islandwalk.
 - **`cr_examples.jsonl` `702.14d` `needs` list:** Remove `"landwalk"` from `needs: ["snow", "landwalk"]` on `702.14d` (row stays `needs: ["snow"]`).
 - **Environment-deferred checks (CI / full dev venv):** `scripts/card_tests.py` (needs `cargo-nextest` on PATH) and Python `pytest` suites (`test_check_scryfall.py`, `test_card_coverage_audit.py`, `test_text_observation.py`, `test_pinned_pilot.py`, `test_trophy_corpora.py`, `test_pack_collation.py`, requiring rebuilt `_managym*.so` and `etude`).
+
+### Pass 18
+- Done: Scene projects non-printed `StaticAbility::Landwalk` (scene/mod.rs effective_characteristics); `--lib scene` 67 pass. Review target 1 remainder (Observation/text_observation/badges) still open.
+- Next: review targets 2 (Unattach spent serialization, component_offers, CR 601.2h timing), 3 (Storm migration), 4, 5, then Slices 4-8 (40 MAR cards).
