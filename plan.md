@@ -522,3 +522,6 @@ Updated by `card-review` (Pass 1, built review of Slices 1–3 against Task `32f
 
 ### Pass 20
 (b) done: scene test `scene_keeps_announced_unattach_attached_until_payment` (managym/src/scene/tests.rs) passes. Next: (c) project announced Unattach in decision_view.rs `read_activation` via DecisionProgram field; then (d)–(g).
+
+## Pass 21 finding
+Tightening `scene_keeps_announced_unattach_attached_until_payment` to require `AskTerm::Unattach.word()` in `ask_text` FAILS (ask_text is the announced activation program, not the term word; `ask_term` is set separately at choices.rs ~2067 for ActivationUnattach and ~568 for cost payment). (c) is therefore real: decide where Unattach shows (ask_term vs ask_text) and assert on `scene.ask_term`, not `ask_text`. Next pass: inspect how other tests read ask_term (grep `ask_term` in scene/tests.rs), assert on it, then finish (c) projection.
