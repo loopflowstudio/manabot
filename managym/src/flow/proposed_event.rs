@@ -72,6 +72,15 @@ impl DiscardCause {
 }
 
 /// How a card enters its new zone.
+/// Where a rebound spell's move stands (CR 702.88a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) enum Rebound {
+    /// Cast from its owner's hand, resolving: its own replacement exiles it.
+    Resolving,
+    /// Exiled by that replacement: its owner's next upkeep trigger casts it.
+    Exiled,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct ZoneEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -88,6 +97,9 @@ pub(crate) struct ZoneEntry {
     /// (CR 608.2n).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolved_spell: bool,
+    /// Rebound (CR 702.88a) progress of the spell's own move.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rebound: Option<Rebound>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adventure_player: Option<PlayerId>,
     #[serde(
@@ -373,10 +385,12 @@ impl ZoneEntry {
             ZoneType::Graveyard => Self {
                 resolving_adventure: self.resolving_adventure,
                 resolved_spell: self.resolved_spell,
+                rebound: self.rebound,
                 ..Default::default()
             },
             ZoneType::Exile => Self {
                 adventure_player: self.adventure_player,
+                rebound: self.rebound,
                 face_down: self.face_down,
                 counters: self.counters.clone(),
                 ..Self::default()
@@ -782,13 +796,15 @@ pub(crate) enum CandidateEffect {
     Declared(ReplacementEffect),
     /// CR 716.3d: the resolving Adventure is exiled and its controller may cast the permanent.
     AdventureExile,
+    /// CR 702.88a: the resolving rebound spell is exiled, then recast at its owner's next upkeep.
+    ReboundExile,
 }
 
 impl CandidateEffect {
     pub(crate) fn declared(&self) -> Option<&ReplacementEffect> {
         match self {
             Self::Declared(effect) => Some(effect),
-            Self::AdventureExile => None,
+            Self::AdventureExile | Self::ReboundExile => None,
         }
     }
 }
@@ -800,6 +816,9 @@ impl serde::Serialize for CandidateEffect {
             Self::Declared(effect) => effect.serialize(serializer),
             Self::AdventureExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "AdventureExile")
+            }
+            Self::ReboundExile => {
+                serializer.serialize_unit_variant("ReplacementEffect", 0, "ReboundExile")
             }
         }
     }
@@ -862,6 +881,11 @@ impl ReplacementCandidate {
     /// CR 716.3d: exile the resolving Adventure, ordered with the other rule replacements.
     fn adventure_exile(source: ObjectId, text: &[ReplacementEffect]) -> Self {
         Self::declared(source, text.len(), CandidateEffect::AdventureExile, false)
+    }
+
+    /// CR 702.88a: exile the resolving rebound spell, ordered with the other rule replacements.
+    fn rebound_exile(source: ObjectId, text: &[ReplacementEffect]) -> Self {
+        Self::declared(source, text.len() + 2, CandidateEffect::ReboundExile, false)
     }
 
     /// Rule replacements share the source's identity space but come after its
@@ -929,6 +953,7 @@ impl ReplacementCandidate {
         let effect = match &self.effect {
             CandidateEffect::Declared(effect) => effect,
             CandidateEffect::AdventureExile => return "Exile on Adventure".into(),
+            CandidateEffect::ReboundExile => return "Exile with rebound".into(),
         };
         match effect {
             ReplacementEffect::ExileOnResolve { counter } => {
@@ -3934,6 +3959,12 @@ impl Game {
                     &face.replacement_effects,
                 ));
             }
+            if graveyard && entry.rebound == Some(Rebound::Resolving) {
+                out.push(ReplacementCandidate::rebound_exile(
+                    object,
+                    &face.replacement_effects,
+                ));
+            }
             use crate::state::permission::LeaveStack;
             if spell.is_some_and(|s| {
                 s.leave_stack == LeaveStack::Exile
@@ -4906,6 +4937,14 @@ impl Game {
                     // An exiled card takes no graveyard terms; a leftover
                     // one would make the proposal read as stale.
                     entry.resolved_spell = false;
+                }
+                return;
+            }
+            CandidateEffect::ReboundExile => {
+                if let ProposedEvent::ZoneMove { to, entry, .. } = &mut pending.event {
+                    *to = ZoneType::Exile;
+                    *entry = entry.for_zone(*to);
+                    entry.rebound = Some(Rebound::Exiled);
                 }
                 return;
             }

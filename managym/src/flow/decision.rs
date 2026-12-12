@@ -2684,6 +2684,13 @@ impl Game {
                                         resolved_spell: true,
                                         resolving_adventure: (profile == SpellProfile::Adventure)
                                             .then_some(frame.controller),
+                                        // CR 702.88a: a card (not a copy) cast from its
+                                        // owner's hand.
+                                        rebound: (self.state[object].is_card()
+                                            && cast_from == Some(ZoneType::Hand)
+                                            && self.state[object].owner == frame.controller
+                                            && self.state[object].keywords.has(crate::state::card::Keyword::Rebound))
+                                        .then_some(crate::flow::proposed_event::Rebound::Resolving),
                                         ..Default::default()
                                     },
                                 )

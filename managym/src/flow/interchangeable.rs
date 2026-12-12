@@ -1785,6 +1785,7 @@ impl<'a> ReferenceCensus<'a> {
             resolving_adventure: _,
             resolved_spell: _,
             adventure_player: _,
+            rebound: _,
             profile: _,
             prepared: _,
             shuffle_library: _,

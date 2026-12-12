@@ -526,6 +526,9 @@ macro_rules! for_each_keyword {
             /// CR 702.62a — Exiled with time counters, its owner removes one
             /// each upkeep and may cast it free once the last is gone.
             Suspend => suspend,
+            /// CR 702.88a — Cast from hand, this spell is exiled as it
+            /// resolves and its owner may cast it free at their next upkeep.
+            Rebound => rebound,
         }
     };
 }

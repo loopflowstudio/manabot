@@ -1460,6 +1460,31 @@ impl Game {
         });
     }
 
+    /// Rebound (CR 702.88a): at the beginning of its owner's next upkeep, that
+    /// player may cast the exiled card without paying its mana cost. The cast
+    /// happens as the trigger resolves (CR 608.2g), so declining leaves it
+    /// exiled for good.
+    pub(super) fn schedule_rebound(&mut self, exiled: ObjectId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        let owner = self.state[exiled].owner;
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: Vec::new(),
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::Upkeep,
+                Actor::You,
+            ))),
+            controller: owner,
+            source_identity: AbilitySource::new(exiled, Some(exiled)),
+            effects: DelayedEffects::new(vec![Effect::MayCast(Box::new(
+                CastWindow::new(CastFrom::Objects(ObjectSelector::This)).free(),
+            ))]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+        });
+    }
+
     fn resolve_spell_object(
         &mut self,
         spell: SpellOnStack,

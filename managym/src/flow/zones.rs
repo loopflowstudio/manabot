@@ -1734,6 +1734,9 @@ impl Game {
                     });
             }
         }
+        if entry.rebound == Some(crate::flow::proposed_event::Rebound::Exiled) && self.state[object_id].is_card() {
+            self.schedule_rebound(object_id);
+        }
         let entered_definition = self.state[object_id].definition_id;
         // A copied or transformed source can restore a different printing.
         let public_printing = shown_printing

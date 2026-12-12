@@ -707,3 +707,29 @@ fn winds_of_abandon_overload_with_no_creatures_searches_nothing() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert_eq!(self::library(&s, 1), library);
 }
+
+/// CR 702.88a, 608.2g: Ephemerate cast from hand is exiled as it resolves;
+/// at its owner's next upkeep the trigger casts it free, and the copy cast
+/// from exile goes to the graveyard instead of rebounding again.
+#[test]
+fn ephemerate_rebounds_once_then_goes_to_the_graveyard() {
+    let mut s = five_color_setup(&["Ephemerate", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "W");
+    let ephemerate = cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let exiled = find_owned_card(&s, 0, "Ephemerate");
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let _ = ephemerate;
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, find_owned_card(&s, 0, "Ephemerate")), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    choose(&mut s, |a| matches!(a, Action::CastSpell { .. }));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, find_owned_card(&s, 0, "Ephemerate")),
+        Some(ZoneType::Graveyard)
+    );
+}

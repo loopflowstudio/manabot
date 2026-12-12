@@ -495,5 +495,24 @@
     ],
     "statics": [{"Protection": {"Subtype": "Human"}}],
     "text_box": "Protection from Humans\nPay 1 life, Sacrifice another creature: Put a -1/-1 counter on up to one target creature and draw a card.\n{B}{B}, Discard a card: Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)"
+  },
+  {
+    "key": "mh1.ephemerate",
+    "scryfall_id": "0fd57894-b917-41c8-a394-360d1d31b236",
+    "name": "Ephemerate",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "keywords": ["rebound"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}, "min": 1, "max": 1},
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Exile"},
+          {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+        ]
+      }
+    ],
+    "text_box": "Exile target creature you control, then return it to the battlefield under its owner's control.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
   }
 ]
