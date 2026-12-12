@@ -301,25 +301,50 @@ fn metallic_mimic_counts_a_copy_by_the_types_it_enters_with() {
 /// Whir of Invention: Improvise pays generic only and the search is capped by X.
 #[test]
 fn whir_of_invention_fetches_an_artifact_up_to_x_with_improvise() {
-    use crate::support::game::force_new_card_in_hand;
     use crate::support::{
-        game::five_color_unfunded_setup,
-        inspect::zone_of,
-        play::{cast_card, castable_with_pool},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offered_cards, tapped, zone_of},
+        play::{cast_card, castable_with_pool, choose, select_card, settle},
     };
-    let mut s = five_color_unfunded_setup(&["Whir of Invention", "Sol Ring"]);
-    for _ in 0..2 {
-        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
-        s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = false;
-    }
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Whir of Invention", "Sol Ring", "Glider Staff"]);
+    let rings: Vec<_> = (0..2)
+        .map(|_| s.force_permanent_on_battlefield(0, "Sol Ring"))
+        .collect();
     let whir = force_new_card_in_hand(&mut s, 0, "Whir of Invention");
     assert!(
         !castable_with_pool(&mut s, "UU", whir),
         "UUU is never improvised"
     );
-    assert!(
-        castable_with_pool(&mut s, "UUU", whir),
-        "X = 0 needs only UUU"
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, whir);
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    // {X}=1 is paid by tapping one artifact to improvise.
+    choose(
+        &mut s,
+        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == rings[0]),
     );
-    let _ = (cast_card, zone_of);
+    assert!(tapped(&s, rings[0]));
+    assert!(!tapped(&s, rings[1]));
+    settle_until_offer(&mut s);
+    let offered = offered_cards(&s);
+    let names: Vec<_> = offered
+        .iter()
+        .map(|o| s.game().state[*o].name.clone())
+        .collect();
+    assert!(names.iter().all(|n| n == "Sol Ring"), "MV <= 1 only: {names:?}");
+    assert!(!offered.is_empty());
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 3);
+    assert_eq!(zone_of(&s, whir), Some(ZoneType::Graveyard));
+}
+
+fn settle_until_offer(s: &mut crate::support::game::Scenario) {
+    for _ in 0..4 {
+        if !crate::support::inspect::offered_cards(s).is_empty() {
+            return;
+        }
+        s.pass_priority();
+    }
 }
