@@ -509,17 +509,35 @@ fn carpet_of_flowers_declined_first_main_triggers_again_in_the_second() {
 #[test]
 fn carpet_of_flowers_adding_no_mana_does_not_use_it_up() {
     use crate::support::play::target_opponent;
-    // No Islands: the intervening "if" is the only gate, and nothing triggers
-    // until an Island arrives before the second main phase.
+    // No Islands: it still triggers and targets (the only gate is "haven't
+    // added mana with this ability"), but X = 0 offers nothing and spends
+    // nothing, so it triggers again in the second main phase.
     let mut s = carpet_first_main(0);
-    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
-    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(pool_total(&s, 0), 0);
     s.force_permanent_on_battlefield(1, "Island");
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     target_opponent(&mut s);
     s.pass_priority();
     s.pass_priority();
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+}
+
+#[test]
+fn carpet_of_flowers_island_arriving_in_response_counts_at_resolution() {
+    use crate::support::play::{choose, target_opponent};
+    let mut s = carpet_first_main(0);
+    target_opponent(&mut s);
+    s.force_permanent_on_battlefield(1, "Island");
+    s.pass_priority();
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 4, .. }));
+    assert_eq!(pool_total(&s, 0), 1);
 }
 
 #[test]
