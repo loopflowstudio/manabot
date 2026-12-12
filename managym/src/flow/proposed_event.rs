@@ -7987,6 +7987,7 @@ mod tests {
             ReplacementEffect::GraveyardInstead {
                 what: GraveyardMover::cards(Whose::controlled_by(actor), Default::default()),
                 to: ReplacementZone::Exile,
+                counter: None,
             }
         });
         game.state[source].replacement_effects = effects.to_vec();
