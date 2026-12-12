@@ -1,5 +1,5 @@
 <header>
-  <h1>Concept &amp; Card Review — MSH Limited Closure (<code data-no-check>32f709</code>, Built Review Pass 2)</h1>
+  <h1>Concept &amp; Card Review — MSH Limited Closure (<code data-no-check>32f709</code>, Built Review Pass 3)</h1>
   <p>
     <strong>Area &amp; setup:</strong> MSH Limited bonus-sheet card coverage, engine rules, outward
     projections, and closure gates (<code>managym/state/</code>, <code>managym/src/flow/</code>,
@@ -12,31 +12,31 @@
     trophy-corpus play.
   </p>
   <p>
-    <strong>Verdict:</strong> <code>iterate</code>. Since Pass 1 (<code>e9f290136</code>), the
-    remaining 8 MAR bonus-sheet cards were authored (now <strong>46/46 MAR cards</strong> and
-    <strong>334/334 MSH collation cards</strong>, with <code>coverage.py report --set msh --close msh</code>
-    exiting 0 and <code>cargo fmt --all -- --check</code> clean), and Pass 1 targets #1
-    (<code>scripts/card_tests.py</code> <code>5dn</code>/<code>_5dn</code>), #2
-    (<code>nec.cyberdrive_awakener</code>), and #4 (<code>play.rs</code> Storm keyword read) are
-    met. However, seven concrete blocking defects prevent advancing: (1)
-    <code>managym-cards --test observability</code> does not compile; (2)
-    <code>aer.mechanized_production</code> splits one Oracle upkeep trigger into two with an
-    invalid <code>intervening_if</code> and fabricated <code>text_box</code>; (3)
-    <code>Effect::RemoveAllPlayerCounters</code> duplicates <code>Effect::RemoveAllCounters</code>;
-    (4) <code>StaticAbility::Landwalk</code> breaks policy admission (unregistered tokens in
-    <code>observation_encoder.rs</code>), misses Experience v1 (leaving Academy badges dead), and
-    breaks <code>test_text_observation.py</code> (alongside unphrased
-    <code>NextSpellHasStorm</code>); (5) <code>lci.roaming_throne</code> omits triggered mana
-    abilities (CR 603.2d / 605.1b); (6) 31 Oracle rulings + 1 zero-ruling card and all 8 Scryfall
-    snapshots are missing (failing <code>rulings_census.py</code>,
-    <code>oracle_rulings_ledger</code>, and <code>conformance_tests</code>); and (7)
-    <code>sets_lists_only_sets_that_open</code> fails on <code>"msh"</code> while the installed
-    <code>.so</code> predates <code>refresh_printings.py</code>.
+    <strong>Verdict:</strong> <code>iterate</code>. Substantial progress since Pass 2
+    (<code>16bac99fc</code> → <code>6eede9fc7</code>): all 7 Pass 2 blockers were addressed,
+    <code>observability</code> compiles and passes, <code>Effect::RemoveAllPlayerCounters</code>
+    was folded into <code>Effect::RemoveAllCounters</code>, <code>aer.mechanized_production</code>
+    was unified to one upkeep trigger, <code>lci.roaming_throne</code> doubles triggered mana
+    abilities, all 31 missing rulings + 1 zero-ruling card + 8 Scryfall snapshots were closed
+    (<code>rulings_census.py</code> and <code>judge_qa_census.py check</code> report 0 missing / 0
+    stale), and the rebuilt <code>.so</code> passes the Python infra, collation, Experience v1,
+    text-observation, vocabulary, admission, and pinned-pilot suites. However, live probes on HEAD
+    uncovered <strong>two concrete rules/projection bugs</strong> plus five carried-over edge
+    witness gaps: (1) <code>identity.rs:377</code> preserves stale <code>attached_to</code> in Aura
+    LKI after the host dies first, causing <code>Mechanized Production</code> to illegally create a
+    token in violation of ruling <code data-no-check>0ec0c666dfc4</code> (hidden because
+    <code>aer.rs:403</code> never checked board count after <code>settle</code>); (2)
+    <code>observation.rs:2261</code> and <code>static_ability.rs:63</code> format subtype
+    landwalk as <code>"Island landwalk"</code> instead of <code>"Islandwalk"</code>, causing
+    <code>observation_encoder.rs:1577</code> to drop the <code>Island</code> subtype in policy
+    facts and leaking <code>"Island landwalk"</code> into Experience v1, Academy, and text
+    observations; and (3) five Pass 2 edge witnesses remain absent in <code>c13.rs</code>,
+    <code>rex.rs</code>, <code>csp.rs</code>, <code>sld.rs</code>, and <code>lci.rs</code>.
   </p>
 </header>
 
 <section>
-  <h2>1. Prior Review Targets Status (Pass 1 <code>e9f290136</code> → Pass 2 <code>16bac99fc</code>)</h2>
+  <h2>1. Prior Review Targets Status (Pass 2 <code>16bac99fc</code> → Pass 3 <code>6eede9fc7</code>)</h2>
   <table>
     <thead>
       <tr>
@@ -47,34 +47,39 @@
     </thead>
     <tbody>
       <tr>
-        <td><strong>1. Fix <code>5dn</code>/<code>_5dn</code> mismatch in <code>scripts/card_tests.py</code></strong></td>
+        <td><strong>1. Fix <code>observability.rs</code> compile errors</strong></td>
         <td><strong>Met</strong></td>
-        <td><code>9f66a2d1e</code> added <code>rust_module()</code> in <code>filterset()</code>, normalized <code>_5dn</code> in <code>require_card_tests()</code>, and added a unit test in <code>tests/infra/test_verify_plan.py:2597</code>.</td>
+        <td><code>538ab0315</code> updated <code>MultiplyTokens.controlled_by</code>, added <code>Condition::SourceDamagedCreatureThisTurn</code>, and removed <code>RemoveAllPlayerCounters</code>. <code>managym-cards --test observability</code> passes.</td>
       </tr>
       <tr>
-        <td><strong>2. Fix <code>nec.cyberdrive_awakener</code> base P/T overwrite</strong></td>
+        <td><strong>2. Fix <code>aer.mechanized_production</code> trigger &amp; Oracle text</strong></td>
+        <td><strong>Partially met (live LKI bug)</strong></td>
+        <td><code>538ab0315</code> unified the upkeep trigger and fixed <code>text_box</code>; <code>aer.rs:329</code> asserts winning on upkeep 4 with 8 Sol Rings. However, live reproduction proves <code>identity.rs:377</code> keeps stale <code>attached_to</code> when the host dies before Aura SBA, illegally creating a token in violation of ruling <code data-no-check>0ec0c666dfc4</code> (missed by <code>aer.rs:403</code>).</td>
+      </tr>
+      <tr>
+        <td><strong>3. Delete <code>Effect::RemoveAllPlayerCounters</code> &amp; widen <code>RemoveAllCounters</code></strong></td>
         <td><strong>Met</strong></td>
-        <td><code>4d3bf2745</code> captures noncreature artifacts with <code>Effect::Remember</code> before <code>BecomeCreature</code> + <code>SetBasePt(4, 4)</code>; <code>nec.rs:104</code> asserts existing artifact creature <code>Ice Cream Kitty</code> keeps its base P/T.</td>
+        <td><code>538ab0315</code> deleted <code>RemoveAllPlayerCounters</code>, routed <code>Affected::Player</code> through <code>Effect::RemoveAllCounters</code> via <code>resolve_affected</code>, and updated <code>m3c.json</code>.</td>
       </tr>
       <tr>
-        <td><strong>3. Finish <code>StaticAbility::Landwalk</code> outward projection</strong></td>
-        <td><strong>Unmet (broken contract)</strong></td>
-        <td><code>9994a1784</code> added <code>Permanent.landwalk</code>, <code>text_observation.py</code>, and <code>badges.ts</code>, but: (a) <code>observation_encoder.rs:1570</code> emits unregistered <code>StaticAbility::Landwalk</code> and <code>(Variant, "Islandwalk")</code> tokens outside <code>record_vocabulary()</code>/<code>program_tokens</code> (crashing policy admission); (b) Experience v1 (<code>experience.py</code>, <code>experience_projection.py</code>, <code>experience.rs</code>, <code>experience-v1.schema.json</code>) omits <code>landwalk</code>, so Academy never receives it; (c) <code>tests/semantic/test_text_observation.py</code> lacks <code>landwalk</code> in <code>_TEXT_FIELDS</code> (line 1870) and <code>NextSpellHasStorm</code> in <code>NATIVELY_DESCRIBED</code> (line 112).</td>
+        <td><strong>4. Fix <code>StaticAbility::Landwalk</code> admission, Experience v1 &amp; text guards</strong></td>
+        <td><strong>Partially met (live subtype-drop bug)</strong></td>
+        <td><code>8b628e1c8</code> registered <code>StaticAbility::Landwalk</code> in <code>record_vocabulary.rs</code>, wired <code>landwalk</code> through Experience v1/schema, and updated <code>test_text_observation.py</code> (passing <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code>, <code>test_experience_protocol.py</code>, <code>test_text_observation.py</code>). Live probe on <code>Lord of Atlantis</code> exposed that <code>observation.rs:2261</code> emits <code>"Island landwalk"</code>, so <code>observation_encoder.rs:1577</code> strips <code>"walk"</code> → <code>"Island land"</code>, misses <code>subtypes()</code>, and collapses the fact to <code>detail == id == StaticAbility::Landwalk</code>.</td>
       </tr>
       <tr>
-        <td><strong>4. Read Storm from effective <code>spell_keywords</code></strong></td>
+        <td><strong>5. Support triggered mana abilities in <code>lci.roaming_throne</code></strong></td>
+        <td><strong>Met (1 witness carried over)</strong></td>
+        <td><code>538ab0315</code> added <code>additional_mana_triggers</code> in <code>triggers.rs:2627</code> and repeated triggers in <code>mana.rs:7747</code>; <code>lci.rs</code> verifies 1x/2x Throne mana-trigger doubling and independent target choices. Dies/LKI trigger witness for a chosen-type creature still absent.</td>
+      </tr>
+      <tr>
+        <td><strong>6. Close 31 rulings, 1 zero-ruling card, 8 Scryfall snapshots &amp; edge witnesses</strong></td>
+        <td><strong>Partially met (ledgers green; 5 witnesses missing)</strong></td>
+        <td><code>66f6311cf</code>..<code>6eede9fc7</code> refreshed all 8 Scryfall snapshots and closed every ruling (<code>rulings_census.py</code>: 0 missing, 0 stale; <code>judge_qa_census.py check</code>: 0 missing, 0 stale; <code>conformance_tests</code> &amp; <code>oracle_rulings_ledger</code> green). Missing edge witnesses: <code>c13.rs:49</code> non-<code>+1/+1</code> counter assertion, <code>rex.rs</code> deathtouch + <code>Fiery Emancipation</code> excess damage, <code>csp.rs</code> additional-cost tax + non-attacked tapped creature, <code>sld.rs</code> Wolverine self-damage + regeneration.</td>
+      </tr>
+      <tr>
+        <td><strong>7. Update <code>sets_lists_only_sets_that_open</code> &amp; rebuild <code>.so</code></strong></td>
         <td><strong>Met</strong></td>
-        <td><code>b91003451</code> updated <code>managym/src/flow/play.rs</code> to call <code>self.spell_keywords(object, player).has(Keyword::Storm)</code>.</td>
-      </tr>
-      <tr>
-        <td><strong>5. Fix CR 120.10 excess damage &amp; add edge witnesses</strong></td>
-        <td><strong>Partially met</strong></td>
-        <td><code>fac16bad1</code> fixed <code>excess_for_damage</code> (<code>damage.rs:123-138</code>) to take <code>lethal.max(...)</code> and added the indestructible witness (<code>rex.rs:138</code>); <code>5fe1dfec2</code> added the stuck-Aura <code>Show and Tell</code> witness (<code>usg.rs:526</code>). Still missing in <code>rex.rs</code>: deathtouch excess-damage and <code>Fiery Emancipation</code> + excess-damage witnesses.</td>
-      </tr>
-      <tr>
-        <td><strong>6. Build remaining 8 MAR cards &amp; close MSH Limited</strong></td>
-        <td><strong>Partially met (blocking failures)</strong></td>
-        <td>All 8 cards authored, <code>coverage.py report --set msh --close msh</code> exits 0 (334/334), <code>cargo fmt --check</code> clean. Blocking failures: <code>observability</code> fails to compile (3 errors); <code>aer.mechanized_production</code> has wrong trigger structure &amp; Oracle text; <code>Effect::RemoveAllPlayerCounters</code> splits <code>RemoveAllCounters</code>; <code>lci.roaming_throne</code> misses triggered mana abilities; 31 rulings + 1 zero-ruling card + 8 Scryfall snapshots missing; <code>sets_lists_only_sets_that_open</code> fails; installed <code>.so</code> stale.</td>
+        <td><code>538ab0315</code> added <code>"msh"</code> in <code>collation.rs:536</code>; extension rebuilt; <code>BoosterCollation.of_set("msh")</code> loads in Python; <code>coverage.py report --set msh --close msh</code> exits 0; <code>validate_collation --table --set msh</code> passes (all |z| &le; 1.4); <code>public_api.py check</code> passes.</td>
       </tr>
     </tbody>
   </table>
@@ -93,46 +98,34 @@
     </thead>
     <tbody>
       <tr>
-        <td><strong>Mechanized Production Upkeep Trigger (CR 603.4, 201.2)</strong></td>
-        <td>One upkeep trigger: create a token copy of enchanted artifact, <em>then</em> if you control 8+ artifacts with the same name as one another, win the game. Creating the 8th artifact wins on that same upkeep.</td>
-        <td><code>aer.json:95-115</code> splits into two triggers with <code>intervening_if</code> on the second and fabricates a two-paragraph <code>text_box</code>. Creating the 8th artifact does not win until the next upkeep (hidden by <code>aer.rs:338</code> running up to 6 upkeeps).</td>
-        <td><strong>Rules &amp; Oracle-text bug</strong></td>
+        <td><strong>Aura LKI on Sequential vs Simultaneous Departure (CR 303.4, 704.5m, 608.2h)</strong></td>
+        <td>If an Aura and its host leave simultaneously, the Aura was attached as it left (LKI keeps host; Mechanized Production creates a copy, <code data-no-check>85135f58a802</code>). If the host dies <em>first</em> and SBA removes the Aura later, the Aura was unattached as it left (no token created, <code data-no-check>0ec0c666dfc4</code>).</td>
+        <td><code>identity.rs:377</code> copies <code>permanent.attached_to</code> verbatim into <code>PermanentLki</code> without checking whether a permanent host is still on the battlefield. Live Python reproduction creates a Burnished Hart token after Burnished Hart already died.</td>
+        <td><strong>Rules bug (live)</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Landwalk Quality Naming &amp; Policy Encoding (CR 702.14a)</strong></td>
+        <td>Basic/subtype landwalk is <code>"&lt;Subtype&gt;walk"</code> (<code>"Islandwalk"</code>); modified landwalk is <code>"&lt;predicate&gt; landwalk"</code> (<code>"nonbasic landwalk"</code>). Policy encoding preserves the subtype token <code>(Text, "Island")</code> so Islandwalk and Swampwalk stay distinct.</td>
+        <td><code>observation.rs:2261</code> and <code>static_ability.rs:63</code> emit <code>"Island landwalk"</code>. <code>observation_encoder.rs:1577</code> strips <code>"walk"</code> → <code>"Island land"</code>, misses <code>subtypes()</code>, and falls back to <code>(Variant, "StaticAbility::Landwalk")</code>, erasing which land type it walks.</td>
+        <td><strong>Projection &amp; policy bug (live)</strong></td>
       </tr>
       <tr>
         <td><strong>Removing All Counters (CR 122.1)</strong></td>
-        <td>One verb (<code>Effect::RemoveAllCounters</code>) over <code>ObjectSelector</code> (permanents or <code>Players(EachOpponent)</code> via <code>resolve_affected</code>).</td>
-        <td><code>c80adfbf2</code> added a second verb <code>Effect::RemoveAllPlayerCounters { who }</code> (<code>ability.rs:4622</code>, <code>resolution.rs:3471</code>), breaking <code>observability.rs:987</code> and duplicating <code>RemoveAllCounters</code>.</td>
-        <td><strong>Concept split</strong></td>
+        <td>One verb <code>Effect::RemoveAllCounters { from, kind }</code> over permanents and players via <code>resolve_affected</code>.</td>
+        <td><code>resolution.rs:3454</code> handles both <code>Affected::Object</code> and <code>Affected::Player</code>; <code>RemoveAllPlayerCounters</code> deleted.</td>
+        <td><strong>Aligned</strong></td>
       </tr>
       <tr>
-        <td><strong>Landwalk Outward Projection &amp; Vocabulary (CR 702.14)</strong></td>
-        <td>Live landwalk reaches <code>Observation</code>, <code>Scene</code>, <code>text_observation</code>, Experience v1 / Academy, and neural admission using registered program tokens only.</td>
-        <td><code>observation_encoder.rs:1570</code> hashes English prose <code>"Islandwalk"</code> as unregistered <code>TokenKind::Variant</code> under unregistered <code>StaticAbility::Landwalk</code>; Experience v1 omits <code>landwalk</code>; <code>test_text_observation.py</code> misses <code>landwalk</code> and <code>NextSpellHasStorm</code>.</td>
-        <td><strong>Broken contract</strong></td>
+        <td><strong>Triggered Mana Ability Doubling (CR 603.2d, 605.1b)</strong></td>
+        <td><code>TriggersAdditionalTime</code> applies to triggered mana abilities of matching creatures (e.g. Roaming Throne + Badgermole Cub).</td>
+        <td><code>triggers.rs:2627</code> (<code>additional_mana_triggers</code>) + <code>mana.rs:7747</code> repeat each matching triggered mana ability; gated on <code>mana_trigger_sources</code> and <code>static_kinds.trigger_doubler</code> (zero cost on ordinary boards).</td>
+        <td><strong>Aligned</strong></td>
       </tr>
       <tr>
-        <td><strong>Additional Triggers on Mana Abilities (CR 603.2d, 605.1b)</strong></td>
-        <td><code>Roaming Throne</code> causes triggered abilities — including triggered mana abilities — of other chosen-type creatures you control to trigger an additional time.</td>
-        <td><code>mana.rs:7720</code> (<code>mana_triggers</code>) never consults <code>TriggersAdditionalTime</code> / <code>additional_trigger_counts</code>, so creatures with <code>triggered_mana_abilities</code> (e.g. <code>Badgermole Cub</code>, <code>Kinnan</code>, <code>ecl</code> Elementals) trigger only once.</td>
-        <td><strong>Missing CR rule</strong></td>
-      </tr>
-      <tr>
-        <td><strong>Blocking &amp; Blocked Predicates (CR 509.1g–h)</strong></td>
-        <td><code>blocking</code> matches creatures recorded as blocking (incl. orphaned); <code>blocked</code> matches attacking creatures marked blocked (even after blockers leave).</td>
-        <td><code>CardPredicate.{blocking, blocked}</code> reads <code>combat.is_blocking</code> and <code>permanent.attacking &amp;&amp; combat.is_blocked</code> cleanly across <code>layers.rs</code>, <code>ability_description.rs</code>, and <code>impact.rs</code>. Needs ruling witnesses for before-blockers &amp; orphaned-attacker persistence.</td>
-        <td><strong>Aligned (needs witnesses)</strong></td>
-      </tr>
-      <tr>
-        <td><strong>Multi-Card Hand-Exile Pitch (CR 118.3, 118.9)</strong></td>
-        <td>Two <code>ExileFromHand(red)</code> components require two distinct other red cards in hand before offering the alternative cost.</td>
-        <td><code>payment.rs:1593-1603</code> checks <code>every_slot_fills(&amp;hand_exiles)</code> in <code>nonmana_parts_payable</code>; each paid exile moves the card immediately so the second pick cannot re-exile it. Needs witnesses for additional costs, non-attacked creatures, and non-main-phase resolution.</td>
-        <td><strong>Aligned (needs witnesses)</strong></td>
-      </tr>
-      <tr>
-        <td><strong>MSH Limited Closure &amp; Rulings Hygiene</strong></td>
-        <td>Every admitted card has Scryfall fixture conformance, Oracle rulings audited, observability witness compiling, <code>BoosterCollation::sets()</code> updated, and freshly built <code>.so</code>.</td>
-        <td>8 new cards lack Scryfall fixtures (<code>conformance_tests</code> 2 failed) and rulings (31 missing + 1 zero-ruling); <code>observability</code> fails to compile; <code>collation.rs:533</code> lacks <code>"msh"</code>; <code>.so</code> built before <code>refresh_printings.py</code>.</td>
-        <td><strong>Unmet closure gates</strong></td>
+        <td><strong>New State Variants &amp; CR Mapping</strong></td>
+        <td>Each new AST variant/field maps to one CR rule without duplicating an existing concept.</td>
+        <td><code>SourceDamagedCreatureThisTurn</code> (120.2/400.7), <code>CountersMovedThisWay</code> (122.5), <code>MostPermanentsSharingName</code> (201.2), <code>PaymentCost::Unattach</code> / <code>How::Unattached</code> (701.3d), <code>Effect::ShareAbilities</code> (611.2c/702.1c), <code>Modification::NextSpellHasStorm</code> / <code>SpellOnStack.storm</code> (702.40a), <code>CardPredicate.{blocking, blocked}</code> (509.1g–h), <code>CounterKind::Void</code>, <code>DamageTransform::Triple</code> (614.1a), <code>DealDamage.excess_to_controller</code> (120.4a). All orthogonal.</td>
+        <td><strong>Aligned</strong></td>
       </tr>
     </tbody>
   </table>
@@ -141,163 +134,97 @@
 <section>
   <h2>3. Biggest Mismatches &amp; Recommendations</h2>
 
-  <h3>Mismatch A: <code>aer.mechanized_production</code> splits one trigger into two with an invalid <code>intervening_if</code></h3>
+  <h3>Mismatch A: Aura LKI keeps stale <code>attached_to</code> after the host already died (CR 704.5m, ruling <code data-no-check>0ec0c666dfc4</code>)</h3>
   <p>
-    Wizards Oracle text for <strong>Mechanized Production</strong> has a single upkeep trigger:
-    <em>"At the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if
-    you control eight or more artifacts with the same name as one another, you win the game."</em>
-    Splitting the win check into a second trigger with <code>intervening_if</code> breaks CR 603.4
-    (creating the 8th artifact fails to win until the next upkeep) and fails Scryfall text
-    conformance once fixtures are refreshed.
+    When Burnished Hart dies to Lightning Bolt first and SBA sends Mechanized Production to the
+    graveyard in the subsequent batch, <code>snapshot_permanent</code> still copies the stale
+    <code>permanent.attached_to = Some(Permanent(hart))</code> into <code>PermanentLki</code>.
+    When Mechanized Production's upkeep trigger resolves, <code>select_one_or_lki(Attached)</code>
+    reads that stale link and creates a Burnished Hart token (verified live via Python:
+    <code>AFTER TRIGGER RESOLVES, permanents: [(123, False), (127, True)]</code>). Because
+    <code>proposed_event.rs:2553</code> snapshots all simultaneous departures <em>before</em>
+    removing any permanent from <code>state.permanents</code>, filtering <code>attached_to</code> to
+    still-live permanent hosts preserves simultaneous-departure LKI (Austere Command,
+    <code data-no-check>85135f58a802</code>) while fixing sequential host-then-Aura departure
+    (<code data-no-check>0ec0c666dfc4</code>).
   </p>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h4>Current: two upkeep triggers with <code>intervening_if</code> and wrong <code>text_box</code></h4>
-      <lf-diff path="managym/cards/data/aer.json" lines="95-116"></lf-diff>
+      <h4>Current: unconditional <code>attached_to</code> in LKI and unchecked post-settle token count</h4>
+      <lf-file path="managym/src/flow/identity.rs" lines="370-385"></lf-file>
+      <lf-diff path="managym/cards/tests/cards/aer.rs" lines="400-429"></lf-diff>
     </div>
     <div slot="after">
-      <h4>Recommended: one upkeep trigger creating the copy then checking <code>MostPermanentsSharingName &gt;= 8</code></h4>
-      <pre><code>"abilities": [
-  {
-    "Triggered": {
-      "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-      "program": [
-        {"effect": "CreateTokenCopy", "of": "Attached"},
-        {
-          "effect": "If",
-          "condition": {
-            "if": "Compare",
-            "left": {"value": "MostPermanentsSharingName", "card_type": "Artifact"},
-            "op": "Ge",
-            "right": 8
-          },
-          "then": ["WinGame"]
-        }
-      ]
+      <h4>Recommended: drop already-departed permanent hosts in <code>snapshot_permanent</code> and assert 0 tokens after <code>settle</code></h4>
+      <pre><code>// managym/src/flow/identity.rs:377
+attached_to: permanent.attached_to.filter(|target| {
+    target
+        .object()
+        .is_none_or(|host| self.state.permanent_of(host).is_some())
+}),
+
+// managym/src/flow/resolution.rs:2214 (live Aura whose host already left before SBA)
+fn attachment_of(&amp;self, source: ObjectId) -&gt; Option&lt;Option&lt;ObjectId&gt;&gt; {
+    match self.lookup_current_permanent(source) {
+        Ok(id) =&gt; Some(
+            self.state.permanents[id]
+                .as_ref()?
+                .attached_object()
+                .filter(|&amp;host| self.state.permanent_of(host).is_some()),
+        ),
+        Err(_) =&gt; Some(
+            self.object_lki(source)?
+                .attached_to
+                .and_then(AttachmentTarget::object),
+        ),
     }
-  }
-],
-"text_box": "Enchant artifact you control\nAt the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if you control eight or more artifacts with the same name as one another, you win the game."</code></pre>
+}
+
+// managym/cards/tests/cards/aer.rs:427 (after settle(&amp;mut s))
+assert!(s.battlefield_permanents_named(0, "Burnished Hart").is_empty());</code></pre>
     </div>
   </lf-component>
 
-  <h3>Mismatch B: <code>Effect::RemoveAllPlayerCounters</code> splits <code>Effect::RemoveAllCounters</code></h3>
+  <h3>Mismatch B: <code>StaticAbility::Landwalk</code> formats as <code>"Island landwalk"</code> and drops its subtype in policy encoding (CR 702.14a)</h3>
   <p>
-    <code>Effect::RemoveAllCounters</code> already accepts <code>from: ObjectSelector</code>, and
-    <code>Game::resolve_affected</code> (<code>resolution.rs:2614</code>) already resolves both
-    permanents and <code>ObjectSelector::Players(PlayerSelector)</code> (the pattern used by
-    <code>Effect::PutCounters</code>). Adding a second <code>RemoveAllPlayerCounters</code> variant
-    violates the single-verb rule in <code>managym/cards/AGENTS.md</code> and broke
-    <code>observability.rs:987</code>.
+    <code>predicate_description(predicate, "land")</code> turns
+    <code>CardPredicate { subtype: Some("Island"), .. }</code> into <code>"Island land"</code>, so
+    both <code>observation.rs:2261</code> and <code>static_ability.rs:63</code> produce
+    <code>"Island landwalk"</code>. Live encoding of two <code>Lord of Atlantis</code> emits
+    <code>fact row: [123, 11, 16055, 60680, 16055, 60680, 3, 0]</code> — both <code>id</code> and
+    <code>detail</code> equal <code>StaticAbility::Landwalk</code> (token kind 3 = <code>Variant</code>),
+    completely erasing <code>Island</code>.
   </p>
 
   <lf-component name="before-after">
     <div slot="before">
-      <h4>Current: parallel <code>RemoveAllPlayerCounters</code> variant in <code>resolution.rs</code></h4>
-      <lf-diff path="managym/src/flow/resolution.rs" lines="3468-3487"></lf-diff>
+      <h4>Current: <code>"Island landwalk"</code> misses <code>subtypes()</code> after <code>strip_suffix("walk")</code></h4>
+      <lf-diff path="managym/src/agent/observation.rs" lines="2257-2267"></lf-diff>
+      <lf-diff path="managym/src/agent/observation_encoder.rs" lines="1568-1595"></lf-diff>
     </div>
     <div slot="after">
-      <h4>Recommended: handle <code>Affected::Player</code> inside <code>Effect::RemoveAllCounters</code> and delete <code>RemoveAllPlayerCounters</code></h4>
-      <pre><code>Effect::RemoveAllCounters { from, kind } =&gt; {
-    let kinds = match kind {
-        Some(kind) =&gt; std::slice::from_ref(kind),
-        None =&gt; &amp;CounterKind::ALL[..],
-    };
-    for recipient in self.resolve_affected(from, frame) {
-        match recipient {
-            Affected::Object(object) =&gt; {
-                if let Ok(id) = self.lookup_current_permanent(object) {
-                    for &amp;kind in kinds {
-                        let count = self.state.permanents[id]
-                            .as_ref()
-                            .map_or(0, |p| p.counter_count(kind));
-                        if count &gt; 0 {
-                            self.change_counters(id, kind, -count);
-                        }
-                    }
-                }
-            }
-            Affected::Player(player) =&gt; {
-                for &amp;kind in kinds {
-                    let count = self.state.players[player.0].counters.get(kind);
-                    if count &gt; 0 {
-                        self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
-                            player,
-                            kind,
-                            delta: -count,
-                            by: None,
-                        });
-                    }
-                }
-            }
-        }
+      <h4>Recommended: single <code>landwalk_description</code> helper emitting <code>"Islandwalk"</code> (and <code>"nonbasic landwalk"</code> for non-bare predicates)</h4>
+      <pre><code>// managym/src/agent/ability_description/static_ability.rs (pub(crate))
+pub(crate) fn landwalk_description(predicate: &amp;CardPredicate) -&gt; String {
+    if let Some(subtype) = predicate.subtype.as_deref()
+        &amp;&amp; *predicate == CardPredicate::with_subtype(subtype)
+    {
+        format!("{subtype}walk")
+    } else {
+        format!("{}walk", predicate_description(predicate, "land"))
     }
-    None
-}</code></pre>
+}
+
+// Use landwalk_description(predicate) in both static_ability.rs:63 and observation.rs:2261.
+// Then Permanent.landwalk == ["Islandwalk"], Experience/Academy/text display "Islandwalk",
+// and observation_encoder.rs:1577 strips "walk" -&gt; "Island" -&gt; QualityLeaf::Text("Island").</code></pre>
     </div>
   </lf-component>
-
-  <h3>Mismatch C: <code>StaticAbility::Landwalk</code> emits unadmitted policy tokens and bypasses Experience v1</h3>
-  <p>
-    <code>observation_encoder.rs:1570</code> treats <code>permanent.landwalk</code>
-    (<code>["Islandwalk"]</code>) like a <code>SourceQuality</code> wire name.
-    <code>SourceQuality::from_wire_name("Islandwalk")</code> returns <code>None</code>, so it emits
-    <code>id = name_value("StaticAbility::Landwalk")</code> and
-    <code>detail = (TokenKind::Variant, name_value("Islandwalk"))</code> — neither of which exists
-    in <code>record_vocabulary()</code> or <code>catalog_tokens() ∪ runtime_tokens()</code>.
-    Separately, Academy reads Experience v1 (<code>experience_projection.py:257</code>), which still
-    omits <code>landwalk</code>.
-  </p>
-
-  <lf-component name="before-after">
-    <div slot="before">
-      <h4>Current: prose hashed as unregistered <code>TokenKind::Variant</code>; missing from <code>record_vocabulary.rs</code></h4>
-      <lf-diff path="managym/src/agent/observation_encoder.rs" lines="1566-1587"></lf-diff>
-      <lf-file path="managym/src/agent/record_vocabulary.rs" lines="192-200"></lf-file>
-    </div>
-    <div slot="after">
-      <h4>Recommended: emit real rules tokens (or <code>TokenKind::Text</code> subtype / program tokens) registered in <code>record_vocabulary.rs</code>, and wire <code>landwalk</code> through Experience v1</h4>
-      <pre><code>// 1. Register StaticAbility::Landwalk in record_vocabulary.rs (matching Protection/HexproofFrom),
-//    and encode StaticAbility::Landwalk(predicate) via rules tokens (like ward_program / Scene)
-//    so every emitted (kind, detail) pair is guaranteed to be in catalog_tokens() U runtime_tokens().
-// 2. Add optional `landwalk: list[str]` to managym/experience.py, managym/experience_projection.py,
-//    managym/src/experience.rs, and protocol/experience-v1.schema.json.
-// 3. Add "landwalk" to _TEXT_FIELDS[managym.Permanent] and "NextSpellHasStorm" to NATIVELY_DESCRIBED
-//    in tests/semantic/test_text_observation.py.</code></pre>
-    </div>
-  </lf-component>
-
-  <h3>Mismatch D: <code>BoosterCollation::sets()</code> test and <code>mana_triggers</code> for Roaming Throne</h3>
-  <p>
-    <code>sets_lists_only_sets_that_open</code> still expects 10 sets without <code>"msh"</code>
-    (failing live in <code>cargo test -p managym-engine --lib format::collation</code>), and
-    <code>mana_triggers</code> emits each creature's triggered mana ability once regardless of
-    <code>TriggersAdditionalTime</code>.
-  </p>
-  <lf-file path="managym/src/format/collation.rs" lines="532-539"></lf-file>
-  <lf-file path="managym/src/flow/mana.rs" lines="7720-7758"></lf-file>
 </section>
 
 <section>
-  <h2>4. Verification Summary &amp; Findings</h2>
-  <p>
-    <strong>Checks run on HEAD (<code>16bac99fc</code>):</strong>
-  </p>
-  <ul>
-    <li><strong>Passing:</strong> <code>coverage.py report --set msh --close msh</code> (exit 0; 334/334 MSH collation admitted, 0 problems), <code>validate_collation --table --set msh</code> (all |z| &le; 1.4), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code> (matches <code>tests/public_api.json</code>), <code>cargo fmt --all -- --check</code> (clean), <code>cargo check -p managym --features python</code> (ok), <code>managym-cards --test catalog</code> (56 pass), <code>managym-cards --lib printings::</code> (4 pass), <code>rules_tests mechanic_rulings</code> (2 pass), <code>rules_tests cr_citations</code> (3 pass), <code>managym-engine --lib</code> <code>record_vocabulary</code>/<code>effect_execution</code>/<code>state_edit</code>/<code>scene::</code>/<code>value_tests</code> (128 pass).</li>
-    <li><strong>Failing live:</strong>
-      <code>managym-cards --test observability</code> (compile error, 3 errors);
-      <code>conformance_tests</code> (2 failed: 8 cards missing Scryfall fixtures + naming catalog mismatch);
-      <code>rules_tests oracle_rulings</code> (1 failed: 8 cards unaudited);
-      <code>rulings_census.py</code> (exit 1: 31 missing rulings + 1 missing zero-ruling card <code>sld.wolverine_best_there_is</code>);
-      <code>managym-engine --lib format::collation</code> (<code>sets_lists_only_sets_that_open</code> failed: <code>"msh"</code> now opens);
-      installed <code>_managym.cpython-313-darwin.so</code> stale (predates <code>refresh_printings.py</code>: <code>BoosterCollation.of_set("msh")</code> still reports 8 missing definitions);
-      offline Python probes confirmed <code>StaticAbility::Landwalk</code> and <code>(Variant, "Islandwalk")</code> absent from admission vocabulary, <code>NextSpellHasStorm</code> unphrased &amp; missing from <code>NATIVELY_DESCRIBED</code>, and <code>Permanent.landwalk</code> missing from <code>_TEXT_FIELDS</code> and Experience v1.
-    </li>
-    <li><strong>Environment-deferred:</strong> <code>cargo-nextest</code> and <code>pytest</code> are absent in this checkout; full Python pytest suites and live <code>scripts/card_tests.py</code> nextest invocation remain CI-deferred.</li>
-  </ul>
-
+  <h2>4. Findings &amp; Open Questions</h2>
   <table>
     <thead>
       <tr>
@@ -310,51 +237,27 @@
     <tbody>
       <tr>
         <td>1</td>
-        <td><strong><code>managym-cards --test observability</code> fails to compile.</strong></td>
-        <td><strong>This work</strong> (blocking; broken CI build)</td>
-        <td><code>observability.rs:470</code> (<code>MultiplyTokens.controlled_by</code>), <code>observability.rs:987</code> (<code>RemoveAllPlayerCounters</code> — deleted by #3), <code>observability.rs:2095</code> (<code>Condition::SourceDamagedCreatureThisTurn</code>).</td>
+        <td><strong>Fix stale <code>attached_to</code> in Aura LKI and enforce ruling <code data-no-check>0ec0c666dfc4</code> in <code>aer.rs</code>.</strong></td>
+        <td><strong>This work</strong> (blocking; live CR 704.5m / 608.2h bug)</td>
+        <td><code>identity.rs:377</code>, <code>resolution.rs:2216</code>, <code>aer.rs:403-429</code>. Live Python probe creates a Burnished Hart token after Burnished Hart died first.</td>
       </tr>
       <tr>
         <td>2</td>
-        <td><strong><code>aer.mechanized_production</code> has wrong trigger structure &amp; Oracle text.</strong></td>
-        <td><strong>This work</strong> (blocking; CR 603.4 &amp; conformance bug)</td>
-        <td><code>aer.json:95-115</code> splits into two triggers with <code>intervening_if</code> and fabricated <code>text_box</code>; creating the 8th artifact fails to win until the next upkeep.</td>
+        <td><strong>Fix <code>StaticAbility::Landwalk</code> formatting (<code>"Islandwalk"</code>) so policy encoding retains the subtype and Academy/text match CR 702.14a.</strong></td>
+        <td><strong>This work</strong> (blocking; live policy-encoding &amp; UI bug)</td>
+        <td><code>observation.rs:2261</code>, <code>static_ability.rs:63</code>, <code>observation_encoder.rs:1577</code>. Live probe shows <code>landwalk == ['Island landwalk']</code> and encoded fact <code>detail == id == StaticAbility::Landwalk</code>. Add a directed witness verifying <code>landwalk == ["Islandwalk"]</code> and <code>(TokenKind::Text, "Island")</code> in facts + Experience v1.</td>
       </tr>
       <tr>
         <td>3</td>
-        <td><strong>Delete redundant <code>Effect::RemoveAllPlayerCounters</code>; widen <code>Effect::RemoveAllCounters</code>.</strong></td>
-        <td><strong>This work</strong> (blocking; concept split)</td>
-        <td><code>ability.rs:4622</code>, <code>resolution.rs:3454-3487</code>, <code>m3c.json:96</code>. Use <code>resolve_affected</code> inside <code>RemoveAllCounters</code> with <code>{"from": {"Players": "EachOpponent"}}</code>.</td>
+        <td><strong>Add the 5 carried-over edge witnesses from Pass 2 Target #6 &amp; rebuild <code>.so</code>.</strong></td>
+        <td><strong>This work</strong> (blocking; Pass 2 targets left incomplete)</td>
+        <td><code>c13.rs:49</code> (assert non-<code>+1/+1</code> counter untouched), <code>rex.rs</code> (deathtouch excess damage + <code>Fiery Emancipation</code> excess damage), <code>csp.rs</code> (additional-cost tax under pitch for <code data-no-check>aa7095df1a75</code> + non-attacked tapped creature stays tapped), <code>sld.rs</code> (Wolverine self-damage exclusion + regeneration), <code>lci.rs</code> (Roaming Throne dies/LKI trigger on chosen-type creature). Rebuild <code>.so</code> after Rust fixes.</td>
       </tr>
       <tr>
         <td>4</td>
-        <td><strong>Fix <code>StaticAbility::Landwalk</code> policy admission, Experience v1 / Academy wiring, and <code>test_text_observation.py</code> guards.</strong></td>
-        <td><strong>This work</strong> (blocking; policy crash + dead UI + CI test failures)</td>
-        <td><code>observation_encoder.rs:1570</code>, <code>record_vocabulary.rs:194</code>, <code>experience.py:684</code>, <code>experience_projection.py:257</code>, <code>experience.rs:651</code>, <code>protocol/experience-v1.schema.json</code>, <code>tests/semantic/test_text_observation.py:112,1870</code>.</td>
-      </tr>
-      <tr>
-        <td>5</td>
-        <td><strong><code>lci.roaming_throne</code> must double triggered mana abilities (CR 603.2d / 605.1b).</strong></td>
-        <td><strong>This work</strong> (blocking; CR fidelity)</td>
-        <td><code>managym/src/flow/mana.rs:7720</code> (<code>mana_triggers</code>) ignores <code>TriggersAdditionalTime</code>; add a witness with a chosen-type creature that has <code>triggered_mana_abilities</code> (e.g. <code>Badgermole Cub</code> or <code>Kinnan</code>) plus a dies/LKI trigger witness.</td>
-      </tr>
-      <tr>
-        <td>6</td>
-        <td><strong>Close 31 missing Oracle rulings, 1 zero-ruling card, 8 Scryfall snapshots, and missing edge witnesses.</strong></td>
-        <td><strong>This work</strong> (blocking; failing handoff gates)</td>
-        <td><code>rulings_census.py</code> (31 missing + <code>sld.wolverine_best_there_is</code>), <code>oracle_rulings_ledger</code> (failed), <code>conformance_tests</code> (8 missing fixtures), plus missing edge witnesses in <code>rex.rs</code> (deathtouch + <code>Fiery Emancipation</code>), <code>c13.rs</code> (non-+1/+1 counter, entry counters, 2x compounding), <code>csp.rs</code> (additional cost, non-attacked creature, non-main phase), <code>arb.rs</code> (out-of-combat, blocker leaves), <code>m21.rs</code> (trample, divided, ordering), <code>m3c.rs</code> (mode order), <code>sld.rs</code> (self-damage, regenerate).</td>
-      </tr>
-      <tr>
-        <td>7</td>
-        <td><strong>Update <code>sets_lists_only_sets_that_open</code> and rebuild the native extension <code>.so</code>.</strong></td>
-        <td><strong>This work</strong> (blocking; failing unit test + stale Python extension)</td>
-        <td><code>managym/src/format/collation.rs:533</code> failed live expecting 10 sets without <code>"msh"</code>; installed <code>_managym.cpython-313-darwin.so</code> predates <code>refresh_printings.py</code> so <code>BoosterCollation.of_set("msh")</code> fails in Python.</td>
-      </tr>
-      <tr>
-        <td>8</td>
-        <td><strong>Notes (deferred):</strong> Wolverine <code>damaged_permanents</code> observation drops departed creatures (only matters if an opponent or policy needs to distinguish a creature-killing damage event across decisions within the same turn; record if observed); plus existing Pass 1 deferred polish items in <code>plan.md</code>.</td>
+        <td><strong>Notes (deferred):</strong> Two minor doc-comment typos in <code>m21.rs:730</code> ("6/5" / "4 and 12" on 5/5 Siege Wurm) and <code>m21.rs:769</code> ("Three damage" vs "One damage"), plus existing Pass 1/2 deferred items in <code>plan.md</code>.</td>
         <td><strong>Deferred</strong> (low cost; <code>ship-review</code>)</td>
-        <td><code>observation.rs:2296-2306</code>, <code>combat.rs:113</code>, <code>cr_examples.jsonl:166</code>, <code>resolution.rs:2896</code>, <code>sth.jsonl:6</code>, <code>scene/tests.rs:4578</code>.</td>
+        <td><code>m21.rs:728-770</code>, plus <code>plan.md</code> <code>## Deferred findings</code>.</td>
       </tr>
     </tbody>
   </table>

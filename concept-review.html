@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept &amp;amp; Card Review — MSH Limited Closure (32f709, Built Review Pass 2)</title>
+<title>Concept &amp;amp; Card Review — MSH Limited Closure (32f709, Built Review Pass 3)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1052,7 +1052,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <body>
 <main class="lf-page">
 <header>
-  <h1>Concept &amp; Card Review — MSH Limited Closure (<code data-no-check>32f709</code>, Built Review Pass 2)</h1>
+  <h1>Concept &amp; Card Review — MSH Limited Closure (<code data-no-check>32f709</code>, Built Review Pass 3)</h1>
   <p>
     <strong>Area &amp; setup:</strong> MSH Limited bonus-sheet card coverage, engine rules, outward
     projections, and closure gates (<code>managym/state/</code>, <code>managym/src/flow/</code>,
@@ -1065,31 +1065,31 @@ button.lf-btn-quiet[aria-pressed="true"] {
     trophy-corpus play.
   </p>
   <p>
-    <strong>Verdict:</strong> <code>iterate</code>. Since Pass 1 (<code>e9f290136</code>), the
-    remaining 8 MAR bonus-sheet cards were authored (now <strong>46/46 MAR cards</strong> and
-    <strong>334/334 MSH collation cards</strong>, with <code>coverage.py report --set msh --close msh</code>
-    exiting 0 and <code>cargo fmt --all -- --check</code> clean), and Pass 1 targets #1
-    (<code>scripts/card_tests.py</code> <code>5dn</code>/<code>_5dn</code>), #2
-    (<code>nec.cyberdrive_awakener</code>), and #4 (<code>play.rs</code> Storm keyword read) are
-    met. However, seven concrete blocking defects prevent advancing: (1)
-    <code>managym-cards --test observability</code> does not compile; (2)
-    <code>aer.mechanized_production</code> splits one Oracle upkeep trigger into two with an
-    invalid <code>intervening_if</code> and fabricated <code>text_box</code>; (3)
-    <code>Effect::RemoveAllPlayerCounters</code> duplicates <code>Effect::RemoveAllCounters</code>;
-    (4) <code>StaticAbility::Landwalk</code> breaks policy admission (unregistered tokens in
-    <code>observation_encoder.rs</code>), misses Experience v1 (leaving Academy badges dead), and
-    breaks <code>test_text_observation.py</code> (alongside unphrased
-    <code>NextSpellHasStorm</code>); (5) <code>lci.roaming_throne</code> omits triggered mana
-    abilities (CR 603.2d / 605.1b); (6) 31 Oracle rulings + 1 zero-ruling card and all 8 Scryfall
-    snapshots are missing (failing <code>rulings_census.py</code>,
-    <code>oracle_rulings_ledger</code>, and <code>conformance_tests</code>); and (7)
-    <code>sets_lists_only_sets_that_open</code> fails on <code>"msh"</code> while the installed
-    <code>.so</code> predates <code>refresh_printings.py</code>.
+    <strong>Verdict:</strong> <code>iterate</code>. Substantial progress since Pass 2
+    (<code>16bac99fc</code> → <code>6eede9fc7</code>): all 7 Pass 2 blockers were addressed,
+    <code>observability</code> compiles and passes, <code>Effect::RemoveAllPlayerCounters</code>
+    was folded into <code>Effect::RemoveAllCounters</code>, <code>aer.mechanized_production</code>
+    was unified to one upkeep trigger, <code>lci.roaming_throne</code> doubles triggered mana
+    abilities, all 31 missing rulings + 1 zero-ruling card + 8 Scryfall snapshots were closed
+    (<code>rulings_census.py</code> and <code>judge_qa_census.py check</code> report 0 missing / 0
+    stale), and the rebuilt <code>.so</code> passes the Python infra, collation, Experience v1,
+    text-observation, vocabulary, admission, and pinned-pilot suites. However, live probes on HEAD
+    uncovered <strong>two concrete rules/projection bugs</strong> plus five carried-over edge
+    witness gaps: (1) <code>identity.rs:377</code> preserves stale <code>attached_to</code> in Aura
+    LKI after the host dies first, causing <code>Mechanized Production</code> to illegally create a
+    token in violation of ruling <code data-no-check>0ec0c666dfc4</code> (hidden because
+    <code>aer.rs:403</code> never checked board count after <code>settle</code>); (2)
+    <code>observation.rs:2261</code> and <code>static_ability.rs:63</code> format subtype
+    landwalk as <code>"Island landwalk"</code> instead of <code>"Islandwalk"</code>, causing
+    <code>observation_encoder.rs:1577</code> to drop the <code>Island</code> subtype in policy
+    facts and leaking <code>"Island landwalk"</code> into Experience v1, Academy, and text
+    observations; and (3) five Pass 2 edge witnesses remain absent in <code>c13.rs</code>,
+    <code>rex.rs</code>, <code>csp.rs</code>, <code>sld.rs</code>, and <code>lci.rs</code>.
   </p>
 </header>
 
 <section>
-  <h2>1. Prior Review Targets Status (Pass 1 <code>e9f290136</code> → Pass 2 <code>16bac99fc</code>)</h2>
+  <h2>1. Prior Review Targets Status (Pass 2 <code>16bac99fc</code> → Pass 3 <code>6eede9fc7</code>)</h2>
   <table>
     <thead>
       <tr>
@@ -1100,34 +1100,39 @@ button.lf-btn-quiet[aria-pressed="true"] {
     </thead>
     <tbody>
       <tr>
-        <td><strong>1. Fix <code>5dn</code>/<code>_5dn</code> mismatch in <code>scripts/card_tests.py</code></strong></td>
+        <td><strong>1. Fix <code>observability.rs</code> compile errors</strong></td>
         <td><strong>Met</strong></td>
-        <td><code>9f66a2d1e</code> added <code>rust_module()</code> in <code>filterset()</code>, normalized <code>_5dn</code> in <code>require_card_tests()</code>, and added a unit test in <code>tests/infra/test_verify_plan.py:2597</code>.</td>
+        <td><code>538ab0315</code> updated <code>MultiplyTokens.controlled_by</code>, added <code>Condition::SourceDamagedCreatureThisTurn</code>, and removed <code>RemoveAllPlayerCounters</code>. <code>managym-cards --test observability</code> passes.</td>
       </tr>
       <tr>
-        <td><strong>2. Fix <code>nec.cyberdrive_awakener</code> base P/T overwrite</strong></td>
+        <td><strong>2. Fix <code>aer.mechanized_production</code> trigger &amp; Oracle text</strong></td>
+        <td><strong>Partially met (live LKI bug)</strong></td>
+        <td><code>538ab0315</code> unified the upkeep trigger and fixed <code>text_box</code>; <code>aer.rs:329</code> asserts winning on upkeep 4 with 8 Sol Rings. However, live reproduction proves <code>identity.rs:377</code> keeps stale <code>attached_to</code> when the host dies before Aura SBA, illegally creating a token in violation of ruling <code data-no-check>0ec0c666dfc4</code> (missed by <code>aer.rs:403</code>).</td>
+      </tr>
+      <tr>
+        <td><strong>3. Delete <code>Effect::RemoveAllPlayerCounters</code> &amp; widen <code>RemoveAllCounters</code></strong></td>
         <td><strong>Met</strong></td>
-        <td><code>4d3bf2745</code> captures noncreature artifacts with <code>Effect::Remember</code> before <code>BecomeCreature</code> + <code>SetBasePt(4, 4)</code>; <code>nec.rs:104</code> asserts existing artifact creature <code>Ice Cream Kitty</code> keeps its base P/T.</td>
+        <td><code>538ab0315</code> deleted <code>RemoveAllPlayerCounters</code>, routed <code>Affected::Player</code> through <code>Effect::RemoveAllCounters</code> via <code>resolve_affected</code>, and updated <code>m3c.json</code>.</td>
       </tr>
       <tr>
-        <td><strong>3. Finish <code>StaticAbility::Landwalk</code> outward projection</strong></td>
-        <td><strong>Unmet (broken contract)</strong></td>
-        <td><code>9994a1784</code> added <code>Permanent.landwalk</code>, <code>text_observation.py</code>, and <code>badges.ts</code>, but: (a) <code>observation_encoder.rs:1570</code> emits unregistered <code>StaticAbility::Landwalk</code> and <code>(Variant, "Islandwalk")</code> tokens outside <code>record_vocabulary()</code>/<code>program_tokens</code> (crashing policy admission); (b) Experience v1 (<code>experience.py</code>, <code>experience_projection.py</code>, <code>experience.rs</code>, <code>experience-v1.schema.json</code>) omits <code>landwalk</code>, so Academy never receives it; (c) <code>tests/semantic/test_text_observation.py</code> lacks <code>landwalk</code> in <code>_TEXT_FIELDS</code> (line 1870) and <code>NextSpellHasStorm</code> in <code>NATIVELY_DESCRIBED</code> (line 112).</td>
+        <td><strong>4. Fix <code>StaticAbility::Landwalk</code> admission, Experience v1 &amp; text guards</strong></td>
+        <td><strong>Partially met (live subtype-drop bug)</strong></td>
+        <td><code>8b628e1c8</code> registered <code>StaticAbility::Landwalk</code> in <code>record_vocabulary.rs</code>, wired <code>landwalk</code> through Experience v1/schema, and updated <code>test_text_observation.py</code> (passing <code>test_effect_vocabulary.py</code>, <code>test_admission.py</code>, <code>test_experience_protocol.py</code>, <code>test_text_observation.py</code>). Live probe on <code>Lord of Atlantis</code> exposed that <code>observation.rs:2261</code> emits <code>"Island landwalk"</code>, so <code>observation_encoder.rs:1577</code> strips <code>"walk"</code> → <code>"Island land"</code>, misses <code>subtypes()</code>, and collapses the fact to <code>detail == id == StaticAbility::Landwalk</code>.</td>
       </tr>
       <tr>
-        <td><strong>4. Read Storm from effective <code>spell_keywords</code></strong></td>
+        <td><strong>5. Support triggered mana abilities in <code>lci.roaming_throne</code></strong></td>
+        <td><strong>Met (1 witness carried over)</strong></td>
+        <td><code>538ab0315</code> added <code>additional_mana_triggers</code> in <code>triggers.rs:2627</code> and repeated triggers in <code>mana.rs:7747</code>; <code>lci.rs</code> verifies 1x/2x Throne mana-trigger doubling and independent target choices. Dies/LKI trigger witness for a chosen-type creature still absent.</td>
+      </tr>
+      <tr>
+        <td><strong>6. Close 31 rulings, 1 zero-ruling card, 8 Scryfall snapshots &amp; edge witnesses</strong></td>
+        <td><strong>Partially met (ledgers green; 5 witnesses missing)</strong></td>
+        <td><code>66f6311cf</code>..<code>6eede9fc7</code> refreshed all 8 Scryfall snapshots and closed every ruling (<code>rulings_census.py</code>: 0 missing, 0 stale; <code>judge_qa_census.py check</code>: 0 missing, 0 stale; <code>conformance_tests</code> &amp; <code>oracle_rulings_ledger</code> green). Missing edge witnesses: <code>c13.rs:49</code> non-<code>+1/+1</code> counter assertion, <code>rex.rs</code> deathtouch + <code>Fiery Emancipation</code> excess damage, <code>csp.rs</code> additional-cost tax + non-attacked tapped creature, <code>sld.rs</code> Wolverine self-damage + regeneration.</td>
+      </tr>
+      <tr>
+        <td><strong>7. Update <code>sets_lists_only_sets_that_open</code> &amp; rebuild <code>.so</code></strong></td>
         <td><strong>Met</strong></td>
-        <td><code>b91003451</code> updated <code>managym/src/flow/play.rs</code> to call <code>self.spell_keywords(object, player).has(Keyword::Storm)</code>.</td>
-      </tr>
-      <tr>
-        <td><strong>5. Fix CR 120.10 excess damage &amp; add edge witnesses</strong></td>
-        <td><strong>Partially met</strong></td>
-        <td><code>fac16bad1</code> fixed <code>excess_for_damage</code> (<code>damage.rs:123-138</code>) to take <code>lethal.max(...)</code> and added the indestructible witness (<code>rex.rs:138</code>); <code>5fe1dfec2</code> added the stuck-Aura <code>Show and Tell</code> witness (<code>usg.rs:526</code>). Still missing in <code>rex.rs</code>: deathtouch excess-damage and <code>Fiery Emancipation</code> + excess-damage witnesses.</td>
-      </tr>
-      <tr>
-        <td><strong>6. Build remaining 8 MAR cards &amp; close MSH Limited</strong></td>
-        <td><strong>Partially met (blocking failures)</strong></td>
-        <td>All 8 cards authored, <code>coverage.py report --set msh --close msh</code> exits 0 (334/334), <code>cargo fmt --check</code> clean. Blocking failures: <code>observability</code> fails to compile (3 errors); <code>aer.mechanized_production</code> has wrong trigger structure &amp; Oracle text; <code>Effect::RemoveAllPlayerCounters</code> splits <code>RemoveAllCounters</code>; <code>lci.roaming_throne</code> misses triggered mana abilities; 31 rulings + 1 zero-ruling card + 8 Scryfall snapshots missing; <code>sets_lists_only_sets_that_open</code> fails; installed <code>.so</code> stale.</td>
+        <td><code>538ab0315</code> added <code>"msh"</code> in <code>collation.rs:536</code>; extension rebuilt; <code>BoosterCollation.of_set("msh")</code> loads in Python; <code>coverage.py report --set msh --close msh</code> exits 0; <code>validate_collation --table --set msh</code> passes (all |z| &le; 1.4); <code>public_api.py check</code> passes.</td>
       </tr>
     </tbody>
   </table>
@@ -1146,46 +1151,34 @@ button.lf-btn-quiet[aria-pressed="true"] {
     </thead>
     <tbody>
       <tr>
-        <td><strong>Mechanized Production Upkeep Trigger (CR 603.4, 201.2)</strong></td>
-        <td>One upkeep trigger: create a token copy of enchanted artifact, <em>then</em> if you control 8+ artifacts with the same name as one another, win the game. Creating the 8th artifact wins on that same upkeep.</td>
-        <td><code>aer.json:95-115</code> splits into two triggers with <code>intervening_if</code> on the second and fabricates a two-paragraph <code>text_box</code>. Creating the 8th artifact does not win until the next upkeep (hidden by <code>aer.rs:338</code> running up to 6 upkeeps).</td>
-        <td><strong>Rules &amp; Oracle-text bug</strong></td>
+        <td><strong>Aura LKI on Sequential vs Simultaneous Departure (CR 303.4, 704.5m, 608.2h)</strong></td>
+        <td>If an Aura and its host leave simultaneously, the Aura was attached as it left (LKI keeps host; Mechanized Production creates a copy, <code data-no-check>85135f58a802</code>). If the host dies <em>first</em> and SBA removes the Aura later, the Aura was unattached as it left (no token created, <code data-no-check>0ec0c666dfc4</code>).</td>
+        <td><code>identity.rs:377</code> copies <code>permanent.attached_to</code> verbatim into <code>PermanentLki</code> without checking whether a permanent host is still on the battlefield. Live Python reproduction creates a Burnished Hart token after Burnished Hart already died.</td>
+        <td><strong>Rules bug (live)</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Landwalk Quality Naming &amp; Policy Encoding (CR 702.14a)</strong></td>
+        <td>Basic/subtype landwalk is <code>"&lt;Subtype&gt;walk"</code> (<code>"Islandwalk"</code>); modified landwalk is <code>"&lt;predicate&gt; landwalk"</code> (<code>"nonbasic landwalk"</code>). Policy encoding preserves the subtype token <code>(Text, "Island")</code> so Islandwalk and Swampwalk stay distinct.</td>
+        <td><code>observation.rs:2261</code> and <code>static_ability.rs:63</code> emit <code>"Island landwalk"</code>. <code>observation_encoder.rs:1577</code> strips <code>"walk"</code> → <code>"Island land"</code>, misses <code>subtypes()</code>, and falls back to <code>(Variant, "StaticAbility::Landwalk")</code>, erasing which land type it walks.</td>
+        <td><strong>Projection &amp; policy bug (live)</strong></td>
       </tr>
       <tr>
         <td><strong>Removing All Counters (CR 122.1)</strong></td>
-        <td>One verb (<code>Effect::RemoveAllCounters</code>) over <code>ObjectSelector</code> (permanents or <code>Players(EachOpponent)</code> via <code>resolve_affected</code>).</td>
-        <td><code>c80adfbf2</code> added a second verb <code>Effect::RemoveAllPlayerCounters { who }</code> (<code>ability.rs:4622</code>, <code>resolution.rs:3471</code>), breaking <code>observability.rs:987</code> and duplicating <code>RemoveAllCounters</code>.</td>
-        <td><strong>Concept split</strong></td>
+        <td>One verb <code>Effect::RemoveAllCounters { from, kind }</code> over permanents and players via <code>resolve_affected</code>.</td>
+        <td><code>resolution.rs:3454</code> handles both <code>Affected::Object</code> and <code>Affected::Player</code>; <code>RemoveAllPlayerCounters</code> deleted.</td>
+        <td><strong>Aligned</strong></td>
       </tr>
       <tr>
-        <td><strong>Landwalk Outward Projection &amp; Vocabulary (CR 702.14)</strong></td>
-        <td>Live landwalk reaches <code>Observation</code>, <code>Scene</code>, <code>text_observation</code>, Experience v1 / Academy, and neural admission using registered program tokens only.</td>
-        <td><code>observation_encoder.rs:1570</code> hashes English prose <code>"Islandwalk"</code> as unregistered <code>TokenKind::Variant</code> under unregistered <code>StaticAbility::Landwalk</code>; Experience v1 omits <code>landwalk</code>; <code>test_text_observation.py</code> misses <code>landwalk</code> and <code>NextSpellHasStorm</code>.</td>
-        <td><strong>Broken contract</strong></td>
+        <td><strong>Triggered Mana Ability Doubling (CR 603.2d, 605.1b)</strong></td>
+        <td><code>TriggersAdditionalTime</code> applies to triggered mana abilities of matching creatures (e.g. Roaming Throne + Badgermole Cub).</td>
+        <td><code>triggers.rs:2627</code> (<code>additional_mana_triggers</code>) + <code>mana.rs:7747</code> repeat each matching triggered mana ability; gated on <code>mana_trigger_sources</code> and <code>static_kinds.trigger_doubler</code> (zero cost on ordinary boards).</td>
+        <td><strong>Aligned</strong></td>
       </tr>
       <tr>
-        <td><strong>Additional Triggers on Mana Abilities (CR 603.2d, 605.1b)</strong></td>
-        <td><code>Roaming Throne</code> causes triggered abilities — including triggered mana abilities — of other chosen-type creatures you control to trigger an additional time.</td>
-        <td><code>mana.rs:7720</code> (<code>mana_triggers</code>) never consults <code>TriggersAdditionalTime</code> / <code>additional_trigger_counts</code>, so creatures with <code>triggered_mana_abilities</code> (e.g. <code>Badgermole Cub</code>, <code>Kinnan</code>, <code>ecl</code> Elementals) trigger only once.</td>
-        <td><strong>Missing CR rule</strong></td>
-      </tr>
-      <tr>
-        <td><strong>Blocking &amp; Blocked Predicates (CR 509.1g–h)</strong></td>
-        <td><code>blocking</code> matches creatures recorded as blocking (incl. orphaned); <code>blocked</code> matches attacking creatures marked blocked (even after blockers leave).</td>
-        <td><code>CardPredicate.{blocking, blocked}</code> reads <code>combat.is_blocking</code> and <code>permanent.attacking &amp;&amp; combat.is_blocked</code> cleanly across <code>layers.rs</code>, <code>ability_description.rs</code>, and <code>impact.rs</code>. Needs ruling witnesses for before-blockers &amp; orphaned-attacker persistence.</td>
-        <td><strong>Aligned (needs witnesses)</strong></td>
-      </tr>
-      <tr>
-        <td><strong>Multi-Card Hand-Exile Pitch (CR 118.3, 118.9)</strong></td>
-        <td>Two <code>ExileFromHand(red)</code> components require two distinct other red cards in hand before offering the alternative cost.</td>
-        <td><code>payment.rs:1593-1603</code> checks <code>every_slot_fills(&amp;hand_exiles)</code> in <code>nonmana_parts_payable</code>; each paid exile moves the card immediately so the second pick cannot re-exile it. Needs witnesses for additional costs, non-attacked creatures, and non-main-phase resolution.</td>
-        <td><strong>Aligned (needs witnesses)</strong></td>
-      </tr>
-      <tr>
-        <td><strong>MSH Limited Closure &amp; Rulings Hygiene</strong></td>
-        <td>Every admitted card has Scryfall fixture conformance, Oracle rulings audited, observability witness compiling, <code>BoosterCollation::sets()</code> updated, and freshly built <code>.so</code>.</td>
-        <td>8 new cards lack Scryfall fixtures (<code>conformance_tests</code> 2 failed) and rulings (31 missing + 1 zero-ruling); <code>observability</code> fails to compile; <code>collation.rs:533</code> lacks <code>"msh"</code>; <code>.so</code> built before <code>refresh_printings.py</code>.</td>
-        <td><strong>Unmet closure gates</strong></td>
+        <td><strong>New State Variants &amp; CR Mapping</strong></td>
+        <td>Each new AST variant/field maps to one CR rule without duplicating an existing concept.</td>
+        <td><code>SourceDamagedCreatureThisTurn</code> (120.2/400.7), <code>CountersMovedThisWay</code> (122.5), <code>MostPermanentsSharingName</code> (201.2), <code>PaymentCost::Unattach</code> / <code>How::Unattached</code> (701.3d), <code>Effect::ShareAbilities</code> (611.2c/702.1c), <code>Modification::NextSpellHasStorm</code> / <code>SpellOnStack.storm</code> (702.40a), <code>CardPredicate.{blocking, blocked}</code> (509.1g–h), <code>CounterKind::Void</code>, <code>DamageTransform::Triple</code> (614.1a), <code>DealDamage.excess_to_controller</code> (120.4a). All orthogonal.</td>
+        <td><strong>Aligned</strong></td>
       </tr>
     </tbody>
   </table>
@@ -1194,298 +1187,200 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <section>
   <h2>3. Biggest Mismatches &amp; Recommendations</h2>
 
-  <h3>Mismatch A: <code>aer.mechanized_production</code> splits one trigger into two with an invalid <code>intervening_if</code></h3>
+  <h3>Mismatch A: Aura LKI keeps stale <code>attached_to</code> after the host already died (CR 704.5m, ruling <code data-no-check>0ec0c666dfc4</code>)</h3>
   <p>
-    Wizards Oracle text for <strong>Mechanized Production</strong> has a single upkeep trigger:
-    <em>"At the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if
-    you control eight or more artifacts with the same name as one another, you win the game."</em>
-    Splitting the win check into a second trigger with <code>intervening_if</code> breaks CR 603.4
-    (creating the 8th artifact fails to win until the next upkeep) and fails Scryfall text
-    conformance once fixtures are refreshed.
+    When Burnished Hart dies to Lightning Bolt first and SBA sends Mechanized Production to the
+    graveyard in the subsequent batch, <code>snapshot_permanent</code> still copies the stale
+    <code>permanent.attached_to = Some(Permanent(hart))</code> into <code>PermanentLki</code>.
+    When Mechanized Production's upkeep trigger resolves, <code>select_one_or_lki(Attached)</code>
+    reads that stale link and creates a Burnished Hart token (verified live via Python:
+    <code>AFTER TRIGGER RESOLVES, permanents: [(123, False), (127, True)]</code>). Because
+    <code>proposed_event.rs:2553</code> snapshots all simultaneous departures <em>before</em>
+    removing any permanent from <code>state.permanents</code>, filtering <code>attached_to</code> to
+    still-live permanent hosts preserves simultaneous-departure LKI (Austere Command,
+    <code data-no-check>85135f58a802</code>) while fixing sequential host-then-Aura departure
+    (<code data-no-check>0ec0c666dfc4</code>).
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: two upkeep triggers with <code>intervening_if</code> and wrong <code>text_box</code></h4>
-      <div class="lf-codeblock" data-path="managym/cards/data/aer.json"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/data/aer.json:95-116</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -73,6 +73,47 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    &quot;abilities&quot;: [</td></tr>
-<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {&quot;when&quot;: &quot;BeginningOf&quot;, &quot;step&quot;: &quot;Upkeep&quot;, &quot;whose&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [{&quot;effect&quot;: &quot;CreateTokenCopy&quot;, &quot;of&quot;: &quot;Attached&quot;}]</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>      },</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>      {</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>        &quot;Triggered&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>          &quot;condition&quot;: {&quot;when&quot;: &quot;BeginningOf&quot;, &quot;step&quot;: &quot;Upkeep&quot;, &quot;whose&quot;: &quot;You&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>          &quot;intervening_if&quot;: {</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>            &quot;if&quot;: &quot;Compare&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>            &quot;left&quot;: {&quot;value&quot;: &quot;MostPermanentsSharingName&quot;, &quot;card_type&quot;: &quot;Artifact&quot;},</td></tr>
-<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>            &quot;op&quot;: &quot;Ge&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>            &quot;right&quot;: 8</td></tr>
-<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>          },</td></tr>
-<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>          &quot;program&quot;: [&quot;WinGame&quot;]</td></tr>
-<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>      }</td></tr>
-<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>    ],</td></tr>
-<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>    &quot;text_box&quot;: &quot;Enchant artifact you control\nAt the beginning of your upkeep, create a token that&#39;s a copy of enchanted artifact.\nAt the beginning of your upkeep, if you control eight or more artifacts with the same name, you win the game.&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>  },</td></tr>
+      <h4>Current: unconditional <code>attached_to</code> in LKI and unchecked post-settle token count</h4>
+      <div class="lf-codeblock" data-path="managym/src/flow/identity.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/identity.rs:370-385</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="370"><td class="lf-ln lf-ln-single">370</td><td>                tapped: permanent.tapped,</td></tr>
+<tr class="lf-code-row" data-line="371"><td class="lf-ln lf-ln-single">371</td><td>                modified,</td></tr>
+<tr class="lf-code-row" data-line="372"><td class="lf-ln lf-ln-single">372</td><td>                entry_turn: permanent.entry_turn,</td></tr>
+<tr class="lf-code-row" data-line="373"><td class="lf-ln lf-ln-single">373</td><td>                entered_face_down: permanent.entered_face_down,</td></tr>
+<tr class="lf-code-row" data-line="374"><td class="lf-ln lf-ln-single">374</td><td>                face_down: definition.is_face_down(),</td></tr>
+<tr class="lf-code-row" data-line="375"><td class="lf-ln lf-ln-single">375</td><td>                chosen: permanent.chosen.clone(),</td></tr>
+<tr class="lf-code-row" data-line="376"><td class="lf-ln lf-ln-single">376</td><td>            }),</td></tr>
+<tr class="lf-code-row" data-line="377"><td class="lf-ln lf-ln-single">377</td><td>            attached_to: permanent.attached_to,</td></tr>
+<tr class="lf-code-row" data-line="378"><td class="lf-ln lf-ln-single">378</td><td>            attachments: (!attachments.is_empty()).then(|| Box::new(attachments)),</td></tr>
+<tr class="lf-code-row" data-line="379"><td class="lf-ln lf-ln-single">379</td><td>            meld_partner: None,</td></tr>
+<tr class="lf-code-row" data-line="380"><td class="lf-ln lf-ln-single">380</td><td>            abilities_lost: characteristics.abilities_lost,</td></tr>
+<tr class="lf-code-row" data-line="381"><td class="lf-ln lf-ln-single">381</td><td>            dealt_damage_this_turn: permanent.history.taken_this_turn(),</td></tr>
+<tr class="lf-code-row" data-line="382"><td class="lf-ln lf-ln-single">382</td><td>            power: characteristics.power,</td></tr>
+<tr class="lf-code-row" data-line="383"><td class="lf-ln lf-ln-single">383</td><td>            toughness: characteristics.toughness,</td></tr>
+<tr class="lf-code-row" data-line="384"><td class="lf-ln lf-ln-single">384</td><td>            counters: permanent.counters.clone(),</td></tr>
+<tr class="lf-code-row" data-line="385"><td class="lf-ln lf-ln-single">385</td><td>            object,</td></tr>
+</tbody></table></div></div>
+      <div class="lf-codeblock" data-path="managym/cards/tests/cards/aer.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/aer.rs:400-429</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -297,3 +297,271 @@ fn metallic_mimic_counts_a_copy_by_the_types_it_enters_with() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="400"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">400</td><td class="lf-sign">+</td><td>/// With the enchanted artifact gone in response, the Aura falls off as a</td></tr>
+<tr class="lf-add lf-code-row" data-line="401"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">401</td><td class="lf-sign">+</td><td>/// state-based action, no token is made, and the win check still happens.</td></tr>
+<tr class="lf-add lf-code-row" data-line="402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="403"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">403</td><td class="lf-sign">+</td><td>fn mechanized_production_still_checks_for_a_win_after_its_artifact_dies() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="404"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">404</td><td class="lf-sign">+</td><td>    use crate::support::{inspect::card_of, play::bolt};</td></tr>
+<tr class="lf-add lf-code-row" data-line="405"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">405</td><td class="lf-sign">+</td><td>    let mut s = five_color_setup_counts(&amp;[</td></tr>
+<tr class="lf-add lf-code-row" data-line="406"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">406</td><td class="lf-sign">+</td><td>        (&quot;Mechanized Production&quot;, 1),</td></tr>
+<tr class="lf-add lf-code-row" data-line="407"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">407</td><td class="lf-sign">+</td><td>        (&quot;Burnished Hart&quot;, 1),</td></tr>
+<tr class="lf-add lf-code-row" data-line="408"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">408</td><td class="lf-sign">+</td><td>        (&quot;Lightning Bolt&quot;, 1),</td></tr>
+<tr class="lf-add lf-code-row" data-line="409"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">409</td><td class="lf-sign">+</td><td>        (&quot;Sol Ring&quot;, 8),</td></tr>
+<tr class="lf-add lf-code-row" data-line="410"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">410</td><td class="lf-sign">+</td><td>    ]);</td></tr>
+<tr class="lf-add lf-code-row" data-line="411"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">411</td><td class="lf-sign">+</td><td>    let hart = s.force_permanent_on_battlefield(0, &quot;Burnished Hart&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="412"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">412</td><td class="lf-sign">+</td><td>    for _ in 0..8 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="413"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">413</td><td class="lf-sign">+</td><td>        s.force_permanent_on_battlefield(0, &quot;Sol Ring&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="414"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">414</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="415"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">415</td><td class="lf-sign">+</td><td>    let production = mechanized_production_on(&amp;mut s, hart);</td></tr>
+<tr class="lf-add lf-code-row" data-line="416"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">416</td><td class="lf-sign">+</td><td>    mechanized_production_upkeep_after(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="417"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">417</td><td class="lf-sign">+</td><td>    assert_eq!(s.game().state.stack_objects.len(), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="418"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">418</td><td class="lf-sign">+</td><td>    bolt(&amp;mut s, hart);</td></tr>
+<tr class="lf-add lf-code-row" data-line="419"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">419</td><td class="lf-sign">+</td><td>    assert!(s</td></tr>
+<tr class="lf-add lf-code-row" data-line="420"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">420</td><td class="lf-sign">+</td><td>        .battlefield_permanents_named(0, &quot;Burnished Hart&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="421"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign">+</td><td>        .is_empty());</td></tr>
+<tr class="lf-add lf-code-row" data-line="422"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign">+</td><td>    assert_eq!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="423"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign">+</td><td>        crate::support::inspect::zone_of(&amp;s, production),</td></tr>
+<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>        Some(ZoneType::Graveyard)</td></tr>
+<tr class="lf-add lf-code-row" data-line="425"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign">+</td><td>    );</td></tr>
+<tr class="lf-add lf-code-row" data-line="426"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign">+</td><td>    settle(&amp;mut s);</td></tr>
+<tr class="lf-add lf-code-row" data-line="427"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign">+</td><td>    assert!(s.game().is_game_over());</td></tr>
+<tr class="lf-add lf-code-row" data-line="428"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign">+</td><td>    let _ = card_of;</td></tr>
+<tr class="lf-add lf-code-row" data-line="429"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">429</td><td class="lf-sign">+</td><td>}</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Recommended: one upkeep trigger creating the copy then checking <code>MostPermanentsSharingName &gt;= 8</code></h4>
-      <pre><code>"abilities": [
-  {
-    "Triggered": {
-      "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
-      "program": [
-        {"effect": "CreateTokenCopy", "of": "Attached"},
-        {
-          "effect": "If",
-          "condition": {
-            "if": "Compare",
-            "left": {"value": "MostPermanentsSharingName", "card_type": "Artifact"},
-            "op": "Ge",
-            "right": 8
-          },
-          "then": ["WinGame"]
-        }
-      ]
+      <h4>Recommended: drop already-departed permanent hosts in <code>snapshot_permanent</code> and assert 0 tokens after <code>settle</code></h4>
+      <pre><code>// managym/src/flow/identity.rs:377
+attached_to: permanent.attached_to.filter(|target| {
+    target
+        .object()
+        .is_none_or(|host| self.state.permanent_of(host).is_some())
+}),
+
+// managym/src/flow/resolution.rs:2214 (live Aura whose host already left before SBA)
+fn attachment_of(&amp;self, source: ObjectId) -&gt; Option&lt;Option&lt;ObjectId&gt;&gt; {
+    match self.lookup_current_permanent(source) {
+        Ok(id) =&gt; Some(
+            self.state.permanents[id]
+                .as_ref()?
+                .attached_object()
+                .filter(|&amp;host| self.state.permanent_of(host).is_some()),
+        ),
+        Err(_) =&gt; Some(
+            self.object_lki(source)?
+                .attached_to
+                .and_then(AttachmentTarget::object),
+        ),
     }
-  }
-],
-"text_box": "Enchant artifact you control\nAt the beginning of your upkeep, create a token that's a copy of enchanted artifact. Then if you control eight or more artifacts with the same name as one another, you win the game."</code></pre>
+}
+
+// managym/cards/tests/cards/aer.rs:427 (after settle(&amp;mut s))
+assert!(s.battlefield_permanents_named(0, "Burnished Hart").is_empty());</code></pre>
     
   </div>
 </div>
 
 
-  <h3>Mismatch B: <code>Effect::RemoveAllPlayerCounters</code> splits <code>Effect::RemoveAllCounters</code></h3>
+  <h3>Mismatch B: <code>StaticAbility::Landwalk</code> formats as <code>"Island landwalk"</code> and drops its subtype in policy encoding (CR 702.14a)</h3>
   <p>
-    <code>Effect::RemoveAllCounters</code> already accepts <code>from: ObjectSelector</code>, and
-    <code>Game::resolve_affected</code> (<code>resolution.rs:2614</code>) already resolves both
-    permanents and <code>ObjectSelector::Players(PlayerSelector)</code> (the pattern used by
-    <code>Effect::PutCounters</code>). Adding a second <code>RemoveAllPlayerCounters</code> variant
-    violates the single-verb rule in <code>managym/cards/AGENTS.md</code> and broke
-    <code>observability.rs:987</code>.
+    <code>predicate_description(predicate, "land")</code> turns
+    <code>CardPredicate { subtype: Some("Island"), .. }</code> into <code>"Island land"</code>, so
+    both <code>observation.rs:2261</code> and <code>static_ability.rs:63</code> produce
+    <code>"Island landwalk"</code>. Live encoding of two <code>Lord of Atlantis</code> emits
+    <code>fact row: [123, 11, 16055, 60680, 16055, 60680, 3, 0]</code> — both <code>id</code> and
+    <code>detail</code> equal <code>StaticAbility::Landwalk</code> (token kind 3 = <code>Variant</code>),
+    completely erasing <code>Island</code>.
   </p>
 
   <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Current: parallel <code>RemoveAllPlayerCounters</code> variant in <code>resolution.rs</code></h4>
-      <div class="lf-codeblock" data-path="managym/src/flow/resolution.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/resolution.rs:3468-3487</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -3381,6 +3468,23 @@ impl Game {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3381" data-line="3468"><td class="lf-ln lf-ln-old">3381</td><td class="lf-ln lf-ln-new">3468</td><td class="lf-sign"> </td><td>                }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3382" data-line="3469"><td class="lf-ln lf-ln-old">3382</td><td class="lf-ln lf-ln-new">3469</td><td class="lf-sign"> </td><td>                None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3383" data-line="3470"><td class="lf-ln lf-ln-old">3383</td><td class="lf-ln lf-ln-new">3470</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3471</td><td class="lf-sign">+</td><td>            Effect::RemoveAllPlayerCounters { who } =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3472</td><td class="lf-sign">+</td><td>                let players: Vec&lt;PlayerId&gt; = self.selected_players(who, frame).collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="3473"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3473</td><td class="lf-sign">+</td><td>                for player in players {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3474"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3474</td><td class="lf-sign">+</td><td>                    for &amp;kind in &amp;CounterKind::ALL[..] {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3475"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3475</td><td class="lf-sign">+</td><td>                        let count = self.state.players[player.0].counters.get(kind);</td></tr>
-<tr class="lf-add lf-code-row" data-line="3476"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3476</td><td class="lf-sign">+</td><td>                        if count &gt; 0 {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3477"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3477</td><td class="lf-sign">+</td><td>                            self.apply_immediate_event(ProposedEvent::PlayerCounterChange {</td></tr>
-<tr class="lf-add lf-code-row" data-line="3478"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3478</td><td class="lf-sign">+</td><td>                                player,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3479"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3479</td><td class="lf-sign">+</td><td>                                kind,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3480"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3480</td><td class="lf-sign">+</td><td>                                delta: -count,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3481"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3481</td><td class="lf-sign">+</td><td>                                by: None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="3482"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3482</td><td class="lf-sign">+</td><td>                            });</td></tr>
-<tr class="lf-add lf-code-row" data-line="3483"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3483</td><td class="lf-sign">+</td><td>                        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3484</td><td class="lf-sign">+</td><td>                    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3485"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3485</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="3486"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3486</td><td class="lf-sign">+</td><td>                None</td></tr>
-<tr class="lf-add lf-code-row" data-line="3487"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">3487</td><td class="lf-sign">+</td><td>            }</td></tr>
+      <h4>Current: <code>"Island landwalk"</code> misses <code>subtypes()</code> after <code>strip_suffix("walk")</code></h4>
+      <div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:2257-2267</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -2252,6 +2254,17 @@ impl Observation {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2257</td><td class="lf-sign">+</td><td>            landwalk: characteristics</td></tr>
+<tr class="lf-add lf-code-row" data-line="2258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2258</td><td class="lf-sign">+</td><td>                .static_abilities</td></tr>
+<tr class="lf-add lf-code-row" data-line="2259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2259</td><td class="lf-sign">+</td><td>                .iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="2260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2260</td><td class="lf-sign">+</td><td>                .filter_map(|ability| match ability {</td></tr>
+<tr class="lf-add lf-code-row" data-line="2261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2261</td><td class="lf-sign">+</td><td>                    crate::state::card::StaticAbility::Landwalk(predicate) =&gt; Some(format!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="2262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2262</td><td class="lf-sign">+</td><td>                        &quot;{}walk&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2263</td><td class="lf-sign">+</td><td>                        crate::agent::ability_description::predicate_description(predicate, &quot;land&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="2264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2264</td><td class="lf-sign">+</td><td>                    )),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2265</td><td class="lf-sign">+</td><td>                    _ =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2266</td><td class="lf-sign">+</td><td>                })</td></tr>
+<tr class="lf-add lf-code-row" data-line="2267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2267</td><td class="lf-sign">+</td><td>                .collect(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2257" data-line="2270"><td class="lf-ln lf-ln-old">2257</td><td class="lf-ln lf-ln-new">2270</td><td class="lf-sign"> </td><td>                .iter()</td></tr>
+</tbody></table></div></div>
+      <div class="lf-codeblock" data-path="managym/src/agent/observation_encoder.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_encoder.rs:1568-1595</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1567,9 +1568,23 @@ fn facts(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1567" data-line="1568"><td class="lf-ln lf-ln-old">1567</td><td class="lf-ln lf-ln-new">1568</td><td class="lf-sign"> </td><td>        for (ability, qualities) in [</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1568" data-line="1569"><td class="lf-ln lf-ln-old">1568</td><td class="lf-ln lf-ln-new">1569</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::HexproofFrom&quot;, &amp;permanent.hexproof_from),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1569" data-line="1570"><td class="lf-ln lf-ln-old">1569</td><td class="lf-ln lf-ln-new">1570</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::Protection&quot;, &amp;permanent.protection_from),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1571</td><td class="lf-sign">+</td><td>            (&quot;StaticAbility::Landwalk&quot;, &amp;permanent.landwalk),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1570" data-line="1572"><td class="lf-ln lf-ln-old">1570</td><td class="lf-ln lf-ln-new">1572</td><td class="lf-sign"> </td><td>        ] {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1571" data-line="1573"><td class="lf-ln lf-ln-old">1571</td><td class="lf-ln lf-ln-new">1573</td><td class="lf-sign"> </td><td>            for (ordinal, quality) in qualities.iter().enumerate() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1572"><td class="lf-ln lf-ln-old">1572</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1574"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1574</td><td class="lf-sign">+</td><td>                let leaf = if ability == &quot;StaticAbility::Landwalk&quot; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1575"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1575</td><td class="lf-sign">+</td><td>                    // CR 702.14: &quot;&lt;Subtype&gt;walk&quot; names a registered subtype; other</td></tr>
+<tr class="lf-add lf-code-row" data-line="1576"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1576</td><td class="lf-sign">+</td><td>                    // landwalk qualities carry only the ability variant.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1577"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1577</td><td class="lf-sign">+</td><td>                    let subtype = quality.strip_suffix(&quot;walk&quot;).unwrap_or(quality);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1578"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1578</td><td class="lf-sign">+</td><td>                    Some(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1579"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1579</td><td class="lf-sign">+</td><td>                        subtypes()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1580"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1580</td><td class="lf-sign">+</td><td>                            .find(|known| *known == subtype)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1581"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1581</td><td class="lf-sign">+</td><td>                            .map_or(QualityLeaf::Variant(ability.to_owned()), |known| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1582"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1582</td><td class="lf-sign">+</td><td>                                QualityLeaf::Text(known)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1583"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1583</td><td class="lf-sign">+</td><td>                            }),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1584"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1584</td><td class="lf-sign">+</td><td>                    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="1585"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1585</td><td class="lf-sign">+</td><td>                } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1586"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1586</td><td class="lf-sign">+</td><td>                    SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1587"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1587</td><td class="lf-sign">+</td><td>                };</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1573" data-line="1588"><td class="lf-ln lf-ln-old">1573</td><td class="lf-ln lf-ln-new">1588</td><td class="lf-sign"> </td><td>                let (token_kind, detail) = leaf</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1574" data-line="1589"><td class="lf-ln lf-ln-old">1574</td><td class="lf-ln lf-ln-new">1589</td><td class="lf-sign"> </td><td>                    .as_ref()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1575" data-line="1590"><td class="lf-ln lf-ln-old">1575</td><td class="lf-ln lf-ln-new">1590</td><td class="lf-sign"> </td><td>                    .map_or((TokenKind::Variant, quality.as_str()), quality_token);</td></tr>
 </tbody></table></div></div>
     
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Recommended: handle <code>Affected::Player</code> inside <code>Effect::RemoveAllCounters</code> and delete <code>RemoveAllPlayerCounters</code></h4>
-      <pre><code>Effect::RemoveAllCounters { from, kind } =&gt; {
-    let kinds = match kind {
-        Some(kind) =&gt; std::slice::from_ref(kind),
-        None =&gt; &amp;CounterKind::ALL[..],
-    };
-    for recipient in self.resolve_affected(from, frame) {
-        match recipient {
-            Affected::Object(object) =&gt; {
-                if let Ok(id) = self.lookup_current_permanent(object) {
-                    for &amp;kind in kinds {
-                        let count = self.state.permanents[id]
-                            .as_ref()
-                            .map_or(0, |p| p.counter_count(kind));
-                        if count &gt; 0 {
-                            self.change_counters(id, kind, -count);
-                        }
-                    }
-                }
-            }
-            Affected::Player(player) =&gt; {
-                for &amp;kind in kinds {
-                    let count = self.state.players[player.0].counters.get(kind);
-                    if count &gt; 0 {
-                        self.apply_immediate_event(ProposedEvent::PlayerCounterChange {
-                            player,
-                            kind,
-                            delta: -count,
-                            by: None,
-                        });
-                    }
-                }
-            }
-        }
+      <h4>Recommended: single <code>landwalk_description</code> helper emitting <code>"Islandwalk"</code> (and <code>"nonbasic landwalk"</code> for non-bare predicates)</h4>
+      <pre><code>// managym/src/agent/ability_description/static_ability.rs (pub(crate))
+pub(crate) fn landwalk_description(predicate: &amp;CardPredicate) -&gt; String {
+    if let Some(subtype) = predicate.subtype.as_deref()
+        &amp;&amp; *predicate == CardPredicate::with_subtype(subtype)
+    {
+        format!("{subtype}walk")
+    } else {
+        format!("{}walk", predicate_description(predicate, "land"))
     }
-    None
-}</code></pre>
+}
+
+// Use landwalk_description(predicate) in both static_ability.rs:63 and observation.rs:2261.
+// Then Permanent.landwalk == ["Islandwalk"], Experience/Academy/text display "Islandwalk",
+// and observation_encoder.rs:1577 strips "walk" -&gt; "Island" -&gt; QualityLeaf::Text("Island").</code></pre>
     
   </div>
 </div>
 
-
-  <h3>Mismatch C: <code>StaticAbility::Landwalk</code> emits unadmitted policy tokens and bypasses Experience v1</h3>
-  <p>
-    <code>observation_encoder.rs:1570</code> treats <code>permanent.landwalk</code>
-    (<code>["Islandwalk"]</code>) like a <code>SourceQuality</code> wire name.
-    <code>SourceQuality::from_wire_name("Islandwalk")</code> returns <code>None</code>, so it emits
-    <code>id = name_value("StaticAbility::Landwalk")</code> and
-    <code>detail = (TokenKind::Variant, name_value("Islandwalk"))</code> — neither of which exists
-    in <code>record_vocabulary()</code> or <code>catalog_tokens() ∪ runtime_tokens()</code>.
-    Separately, Academy reads Experience v1 (<code>experience_projection.py:257</code>), which still
-    omits <code>landwalk</code>.
-  </p>
-
-  <div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-      <h4>Current: prose hashed as unregistered <code>TokenKind::Variant</code>; missing from <code>record_vocabulary.rs</code></h4>
-      <div class="lf-codeblock" data-path="managym/src/agent/observation_encoder.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_encoder.rs:1566-1587</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1567,6 +1567,7 @@ fn facts(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1567" data-line="1567"><td class="lf-ln lf-ln-old">1567</td><td class="lf-ln lf-ln-new">1567</td><td class="lf-sign"> </td><td>        for (ability, qualities) in [</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1568" data-line="1568"><td class="lf-ln lf-ln-old">1568</td><td class="lf-ln lf-ln-new">1568</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::HexproofFrom&quot;, &amp;permanent.hexproof_from),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1569" data-line="1569"><td class="lf-ln lf-ln-old">1569</td><td class="lf-ln lf-ln-new">1569</td><td class="lf-sign"> </td><td>            (&quot;StaticAbility::Protection&quot;, &amp;permanent.protection_from),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1570</td><td class="lf-sign">+</td><td>            (&quot;StaticAbility::Landwalk&quot;, &amp;permanent.landwalk),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1570" data-line="1571"><td class="lf-ln lf-ln-old">1570</td><td class="lf-ln lf-ln-new">1571</td><td class="lf-sign"> </td><td>        ] {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1571" data-line="1572"><td class="lf-ln lf-ln-old">1571</td><td class="lf-ln lf-ln-new">1572</td><td class="lf-sign"> </td><td>            for (ordinal, quality) in qualities.iter().enumerate() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1572" data-line="1573"><td class="lf-ln lf-ln-old">1572</td><td class="lf-ln lf-ln-new">1573</td><td class="lf-sign"> </td><td>                let leaf = SourceQuality::from_wire_name(quality).map(SourceQuality::token_leaf);</td></tr>
-</tbody></table></div></div>
-      <div class="lf-codeblock" data-path="managym/src/agent/record_vocabulary.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/record_vocabulary.rs:192-200</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="192"><td class="lf-ln lf-ln-single">192</td><td>    out.record(Token, &quot;CopyEffect&quot;, None);</td></tr>
-<tr class="lf-code-row" data-line="193"><td class="lf-ln lf-ln-single">193</td><td>    out.record(Token, POOLED_MANA, None);</td></tr>
-<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>    out.variant(&quot;StaticAbility::HexproofFrom&quot;);</td></tr>
-<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>    out.variant(&quot;StaticAbility::AbilitiesCantTarget&quot;);</td></tr>
-<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>    out.variant(&quot;StaticAbility::Protection&quot;);</td></tr>
-<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>    out.variant(&quot;ChosenOpponent::Viewer&quot;);</td></tr>
-<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td>    out.variant(&quot;ChosenOpponent::OtherPlayer&quot;);</td></tr>
-<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>    for card_type in crate::state::card::CardType::NONCREATURE {</td></tr>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>        out.variant(&amp;format!(&quot;CardType::{card_type:?}&quot;));</td></tr>
-</tbody></table></div></div>
-    
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <h4>Recommended: emit real rules tokens (or <code>TokenKind::Text</code> subtype / program tokens) registered in <code>record_vocabulary.rs</code>, and wire <code>landwalk</code> through Experience v1</h4>
-      <pre><code>// 1. Register StaticAbility::Landwalk in record_vocabulary.rs (matching Protection/HexproofFrom),
-//    and encode StaticAbility::Landwalk(predicate) via rules tokens (like ward_program / Scene)
-//    so every emitted (kind, detail) pair is guaranteed to be in catalog_tokens() U runtime_tokens().
-// 2. Add optional `landwalk: list[str]` to managym/experience.py, managym/experience_projection.py,
-//    managym/src/experience.rs, and protocol/experience-v1.schema.json.
-// 3. Add "landwalk" to _TEXT_FIELDS[managym.Permanent] and "NextSpellHasStorm" to NATIVELY_DESCRIBED
-//    in tests/semantic/test_text_observation.py.</code></pre>
-    
-  </div>
-</div>
-
-
-  <h3>Mismatch D: <code>BoosterCollation::sets()</code> test and <code>mana_triggers</code> for Roaming Throne</h3>
-  <p>
-    <code>sets_lists_only_sets_that_open</code> still expects 10 sets without <code>"msh"</code>
-    (failing live in <code>cargo test -p managym-engine --lib format::collation</code>), and
-    <code>mana_triggers</code> emits each creature's triggered mana ability once regardless of
-    <code>TriggersAdditionalTime</code>.
-  </p>
-  <div class="lf-codeblock" data-path="managym/src/format/collation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/collation.rs:532-539</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="532"><td class="lf-ln lf-ln-single">532</td><td>    #[test]</td></tr>
-<tr class="lf-code-row" data-line="533"><td class="lf-ln lf-ln-single">533</td><td>    fn sets_lists_only_sets_that_open() {</td></tr>
-<tr class="lf-code-row" data-line="534"><td class="lf-ln lf-ln-single">534</td><td>        assert_eq!(</td></tr>
-<tr class="lf-code-row" data-line="535"><td class="lf-ln lf-ln-single">535</td><td>            BoosterCollation::sets(),</td></tr>
-<tr class="lf-code-row" data-line="536"><td class="lf-ln lf-ln-single">536</td><td>            [&quot;ecl&quot;, &quot;eoe&quot;, &quot;fdn&quot;, &quot;fra&quot;, &quot;hob&quot;, &quot;sos&quot;, &quot;tdm&quot;, &quot;tla&quot;, &quot;tmt&quot;, &quot;vow&quot;]</td></tr>
-<tr class="lf-code-row" data-line="537"><td class="lf-ln lf-ln-single">537</td><td>        );</td></tr>
-<tr class="lf-code-row" data-line="538"><td class="lf-ln lf-ln-single">538</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="539"><td class="lf-ln lf-ln-single">539</td><td></td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/mana.rs:7720-7758</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="7720"><td class="lf-ln lf-ln-single">7720</td><td>    fn mana_triggers&lt;&#39;a&gt;(&amp;&#39;a self, board: &amp;&#39;a LayerBoard) -&gt; Vec&lt;ManaTrigger&lt;&#39;a&gt;&gt; {</td></tr>
-<tr class="lf-code-row" data-line="7721"><td class="lf-ln lf-ln-single">7721</td><td>        let mut triggers = Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="7722"><td class="lf-ln lf-ln-single">7722</td><td>        for (seat, ids) in board.mana_trigger_sources.iter().enumerate() {</td></tr>
-<tr class="lf-code-row" data-line="7723"><td class="lf-ln lf-ln-single">7723</td><td>            for &amp;id in ids {</td></tr>
-<tr class="lf-code-row" data-line="7724"><td class="lf-ln lf-ln-single">7724</td><td>                let permanent = self.live_permanent(id);</td></tr>
-<tr class="lf-code-row" data-line="7725"><td class="lf-ln lf-ln-single">7725</td><td>                let source = permanent.object;</td></tr>
-<tr class="lf-code-row" data-line="7726"><td class="lf-ln lf-ln-single">7726</td><td>                for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {</td></tr>
-<tr class="lf-code-row" data-line="7727"><td class="lf-ln lf-ln-single">7727</td><td>                    let only_for = if ability.enchanted {</td></tr>
-<tr class="lf-code-row" data-line="7728"><td class="lf-ln lf-ln-single">7728</td><td>                        let Some(host) = self.attached_permanent(id) else {</td></tr>
-<tr class="lf-code-row" data-line="7729"><td class="lf-ln lf-ln-single">7729</td><td>                            continue;</td></tr>
-<tr class="lf-code-row" data-line="7730"><td class="lf-ln lf-ln-single">7730</td><td>                        };</td></tr>
-<tr class="lf-code-row" data-line="7731"><td class="lf-ln lf-ln-single">7731</td><td>                        Some(host)</td></tr>
-<tr class="lf-code-row" data-line="7732"><td class="lf-ln lf-ln-single">7732</td><td>                    } else {</td></tr>
-<tr class="lf-code-row" data-line="7733"><td class="lf-ln lf-ln-single">7733</td><td>                        None</td></tr>
-<tr class="lf-code-row" data-line="7734"><td class="lf-ln lf-ln-single">7734</td><td>                    };</td></tr>
-<tr class="lf-code-row" data-line="7735"><td class="lf-ln lf-ln-single">7735</td><td>                    let output = match &amp;ability.output {</td></tr>
-<tr class="lf-code-row" data-line="7736"><td class="lf-ln lf-ln-single">7736</td><td>                        TriggeredManaOutput::ChosenColor =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="7737"><td class="lf-ln lf-ln-single">7737</td><td>                            let Some(ValueChoice::Color(color)) = permanent.chosen.as_deref()</td></tr>
-<tr class="lf-code-row" data-line="7738"><td class="lf-ln lf-ln-single">7738</td><td>                            else {</td></tr>
-<tr class="lf-code-row" data-line="7739"><td class="lf-ln lf-ln-single">7739</td><td>                                continue;</td></tr>
-<tr class="lf-code-row" data-line="7740"><td class="lf-ln lf-ln-single">7740</td><td>                            };</td></tr>
-<tr class="lf-code-row" data-line="7741"><td class="lf-ln lf-ln-single">7741</td><td>                            let mut mana = Mana::default();</td></tr>
-<tr class="lf-code-row" data-line="7742"><td class="lf-ln lf-ln-single">7742</td><td>                            mana.mana[*color as usize] = 1;</td></tr>
-<tr class="lf-code-row" data-line="7743"><td class="lf-ln lf-ln-single">7743</td><td>                            Cow::Owned(TriggeredManaOutput::Fixed(mana))</td></tr>
-<tr class="lf-code-row" data-line="7744"><td class="lf-ln lf-ln-single">7744</td><td>                        }</td></tr>
-<tr class="lf-code-row" data-line="7745"><td class="lf-ln lf-ln-single">7745</td><td>                        output =&gt; Cow::Borrowed(output),</td></tr>
-<tr class="lf-code-row" data-line="7746"><td class="lf-ln lf-ln-single">7746</td><td>                    };</td></tr>
-<tr class="lf-code-row" data-line="7747"><td class="lf-ln lf-ln-single">7747</td><td>                    triggers.push(ManaTrigger {</td></tr>
-<tr class="lf-code-row" data-line="7748"><td class="lf-ln lf-ln-single">7748</td><td>                        source,</td></tr>
-<tr class="lf-code-row" data-line="7749"><td class="lf-ln lf-ln-single">7749</td><td>                        controller: PlayerId(seat),</td></tr>
-<tr class="lf-code-row" data-line="7750"><td class="lf-ln lf-ln-single">7750</td><td>                        printed_index: Some(index),</td></tr>
-<tr class="lf-code-row" data-line="7751"><td class="lf-ln lf-ln-single">7751</td><td>                        who: ability.who,</td></tr>
-<tr class="lf-code-row" data-line="7752"><td class="lf-ln lf-ln-single">7752</td><td>                        only_for,</td></tr>
-<tr class="lf-code-row" data-line="7753"><td class="lf-ln lf-ln-single">7753</td><td>                        predicate: &amp;ability.predicate,</td></tr>
-<tr class="lf-code-row" data-line="7754"><td class="lf-ln lf-ln-single">7754</td><td>                        output,</td></tr>
-<tr class="lf-code-row" data-line="7755"><td class="lf-ln lf-ln-single">7755</td><td>                    });</td></tr>
-<tr class="lf-code-row" data-line="7756"><td class="lf-ln lf-ln-single">7756</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="7757"><td class="lf-ln lf-ln-single">7757</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="7758"><td class="lf-ln lf-ln-single">7758</td><td>        }</td></tr>
-</tbody></table></div></div>
 </section>
 
 <section>
-  <h2>4. Verification Summary &amp; Findings</h2>
-  <p>
-    <strong>Checks run on HEAD (<code>16bac99fc</code>):</strong>
-  </p>
-  <ul>
-    <li><strong>Passing:</strong> <code>coverage.py report --set msh --close msh</code> (exit 0; 334/334 MSH collation admitted, 0 problems), <code>validate_collation --table --set msh</code> (all |z| &le; 1.4), <code>judge_qa_census.py check</code> (0 missing, 0 stale), <code>public_api.py check</code> (matches <code>tests/public_api.json</code>), <code>cargo fmt --all -- --check</code> (clean), <code>cargo check -p managym --features python</code> (ok), <code>managym-cards --test catalog</code> (56 pass), <code>managym-cards --lib printings::</code> (4 pass), <code>rules_tests mechanic_rulings</code> (2 pass), <code>rules_tests cr_citations</code> (3 pass), <code>managym-engine --lib</code> <code>record_vocabulary</code>/<code>effect_execution</code>/<code>state_edit</code>/<code>scene::</code>/<code>value_tests</code> (128 pass).</li>
-    <li><strong>Failing live:</strong>
-      <code>managym-cards --test observability</code> (compile error, 3 errors);
-      <code>conformance_tests</code> (2 failed: 8 cards missing Scryfall fixtures + naming catalog mismatch);
-      <code>rules_tests oracle_rulings</code> (1 failed: 8 cards unaudited);
-      <code>rulings_census.py</code> (exit 1: 31 missing rulings + 1 missing zero-ruling card <code>sld.wolverine_best_there_is</code>);
-      <code>managym-engine --lib format::collation</code> (<code>sets_lists_only_sets_that_open</code> failed: <code>"msh"</code> now opens);
-      installed <code>_managym.cpython-313-darwin.so</code> stale (predates <code>refresh_printings.py</code>: <code>BoosterCollation.of_set("msh")</code> still reports 8 missing definitions);
-      offline Python probes confirmed <code>StaticAbility::Landwalk</code> and <code>(Variant, "Islandwalk")</code> absent from admission vocabulary, <code>NextSpellHasStorm</code> unphrased &amp; missing from <code>NATIVELY_DESCRIBED</code>, and <code>Permanent.landwalk</code> missing from <code>_TEXT_FIELDS</code> and Experience v1.
-    </li>
-    <li><strong>Environment-deferred:</strong> <code>cargo-nextest</code> and <code>pytest</code> are absent in this checkout; full Python pytest suites and live <code>scripts/card_tests.py</code> nextest invocation remain CI-deferred.</li>
-  </ul>
-
+  <h2>4. Findings &amp; Open Questions</h2>
   <table>
     <thead>
       <tr>
@@ -1498,57 +1393,33 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <tbody>
       <tr>
         <td>1</td>
-        <td><strong><code>managym-cards --test observability</code> fails to compile.</strong></td>
-        <td><strong>This work</strong> (blocking; broken CI build)</td>
-        <td><code>observability.rs:470</code> (<code>MultiplyTokens.controlled_by</code>), <code>observability.rs:987</code> (<code>RemoveAllPlayerCounters</code> — deleted by #3), <code>observability.rs:2095</code> (<code>Condition::SourceDamagedCreatureThisTurn</code>).</td>
+        <td><strong>Fix stale <code>attached_to</code> in Aura LKI and enforce ruling <code data-no-check>0ec0c666dfc4</code> in <code>aer.rs</code>.</strong></td>
+        <td><strong>This work</strong> (blocking; live CR 704.5m / 608.2h bug)</td>
+        <td><code>identity.rs:377</code>, <code>resolution.rs:2216</code>, <code>aer.rs:403-429</code>. Live Python probe creates a Burnished Hart token after Burnished Hart died first.</td>
       </tr>
       <tr>
         <td>2</td>
-        <td><strong><code>aer.mechanized_production</code> has wrong trigger structure &amp; Oracle text.</strong></td>
-        <td><strong>This work</strong> (blocking; CR 603.4 &amp; conformance bug)</td>
-        <td><code>aer.json:95-115</code> splits into two triggers with <code>intervening_if</code> and fabricated <code>text_box</code>; creating the 8th artifact fails to win until the next upkeep.</td>
+        <td><strong>Fix <code>StaticAbility::Landwalk</code> formatting (<code>"Islandwalk"</code>) so policy encoding retains the subtype and Academy/text match CR 702.14a.</strong></td>
+        <td><strong>This work</strong> (blocking; live policy-encoding &amp; UI bug)</td>
+        <td><code>observation.rs:2261</code>, <code>static_ability.rs:63</code>, <code>observation_encoder.rs:1577</code>. Live probe shows <code>landwalk == ['Island landwalk']</code> and encoded fact <code>detail == id == StaticAbility::Landwalk</code>. Add a directed witness verifying <code>landwalk == ["Islandwalk"]</code> and <code>(TokenKind::Text, "Island")</code> in facts + Experience v1.</td>
       </tr>
       <tr>
         <td>3</td>
-        <td><strong>Delete redundant <code>Effect::RemoveAllPlayerCounters</code>; widen <code>Effect::RemoveAllCounters</code>.</strong></td>
-        <td><strong>This work</strong> (blocking; concept split)</td>
-        <td><code>ability.rs:4622</code>, <code>resolution.rs:3454-3487</code>, <code>m3c.json:96</code>. Use <code>resolve_affected</code> inside <code>RemoveAllCounters</code> with <code>{"from": {"Players": "EachOpponent"}}</code>.</td>
+        <td><strong>Add the 5 carried-over edge witnesses from Pass 2 Target #6 &amp; rebuild <code>.so</code>.</strong></td>
+        <td><strong>This work</strong> (blocking; Pass 2 targets left incomplete)</td>
+        <td><code>c13.rs:49</code> (assert non-<code>+1/+1</code> counter untouched), <code>rex.rs</code> (deathtouch excess damage + <code>Fiery Emancipation</code> excess damage), <code>csp.rs</code> (additional-cost tax under pitch for <code data-no-check>aa7095df1a75</code> + non-attacked tapped creature stays tapped), <code>sld.rs</code> (Wolverine self-damage exclusion + regeneration), <code>lci.rs</code> (Roaming Throne dies/LKI trigger on chosen-type creature). Rebuild <code>.so</code> after Rust fixes.</td>
       </tr>
       <tr>
         <td>4</td>
-        <td><strong>Fix <code>StaticAbility::Landwalk</code> policy admission, Experience v1 / Academy wiring, and <code>test_text_observation.py</code> guards.</strong></td>
-        <td><strong>This work</strong> (blocking; policy crash + dead UI + CI test failures)</td>
-        <td><code>observation_encoder.rs:1570</code>, <code>record_vocabulary.rs:194</code>, <code>experience.py:684</code>, <code>experience_projection.py:257</code>, <code>experience.rs:651</code>, <code>protocol/experience-v1.schema.json</code>, <code>tests/semantic/test_text_observation.py:112,1870</code>.</td>
-      </tr>
-      <tr>
-        <td>5</td>
-        <td><strong><code>lci.roaming_throne</code> must double triggered mana abilities (CR 603.2d / 605.1b).</strong></td>
-        <td><strong>This work</strong> (blocking; CR fidelity)</td>
-        <td><code>managym/src/flow/mana.rs:7720</code> (<code>mana_triggers</code>) ignores <code>TriggersAdditionalTime</code>; add a witness with a chosen-type creature that has <code>triggered_mana_abilities</code> (e.g. <code>Badgermole Cub</code> or <code>Kinnan</code>) plus a dies/LKI trigger witness.</td>
-      </tr>
-      <tr>
-        <td>6</td>
-        <td><strong>Close 31 missing Oracle rulings, 1 zero-ruling card, 8 Scryfall snapshots, and missing edge witnesses.</strong></td>
-        <td><strong>This work</strong> (blocking; failing handoff gates)</td>
-        <td><code>rulings_census.py</code> (31 missing + <code>sld.wolverine_best_there_is</code>), <code>oracle_rulings_ledger</code> (failed), <code>conformance_tests</code> (8 missing fixtures), plus missing edge witnesses in <code>rex.rs</code> (deathtouch + <code>Fiery Emancipation</code>), <code>c13.rs</code> (non-+1/+1 counter, entry counters, 2x compounding), <code>csp.rs</code> (additional cost, non-attacked creature, non-main phase), <code>arb.rs</code> (out-of-combat, blocker leaves), <code>m21.rs</code> (trample, divided, ordering), <code>m3c.rs</code> (mode order), <code>sld.rs</code> (self-damage, regenerate).</td>
-      </tr>
-      <tr>
-        <td>7</td>
-        <td><strong>Update <code>sets_lists_only_sets_that_open</code> and rebuild the native extension <code>.so</code>.</strong></td>
-        <td><strong>This work</strong> (blocking; failing unit test + stale Python extension)</td>
-        <td><code>managym/src/format/collation.rs:533</code> failed live expecting 10 sets without <code>"msh"</code>; installed <code>_managym.cpython-313-darwin.so</code> predates <code>refresh_printings.py</code> so <code>BoosterCollation.of_set("msh")</code> fails in Python.</td>
-      </tr>
-      <tr>
-        <td>8</td>
-        <td><strong>Notes (deferred):</strong> Wolverine <code>damaged_permanents</code> observation drops departed creatures (only matters if an opponent or policy needs to distinguish a creature-killing damage event across decisions within the same turn; record if observed); plus existing Pass 1 deferred polish items in <code>plan.md</code>.</td>
+        <td><strong>Notes (deferred):</strong> Two minor doc-comment typos in <code>m21.rs:730</code> ("6/5" / "4 and 12" on 5/5 Siege Wurm) and <code>m21.rs:769</code> ("Three damage" vs "One damage"), plus existing Pass 1/2 deferred items in <code>plan.md</code>.</td>
         <td><strong>Deferred</strong> (low cost; <code>ship-review</code>)</td>
-        <td><code>observation.rs:2296-2306</code>, <code>combat.rs:113</code>, <code>cr_examples.jsonl:166</code>, <code>resolution.rs:2896</code>, <code>sth.jsonl:6</code>, <code>scene/tests.rs:4578</code>.</td>
+        <td><code>m21.rs:728-770</code>, plus <code>plan.md</code> <code>## Deferred findings</code>.</td>
       </tr>
     </tbody>
   </table>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"32f709"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure","base":"46f7a544fe35940cabe01132075c806e1bc68dff","head":"16bac99fc","path":".lf/scratch/concept-review.html","build_id":"fc92eb28f0e7fd72","protocol":{"revision":26,"min_revision":26}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"32f709"},"directory":"/Users/jack/.lf/workspaces/manabot-02381722/32f709-msh-limited-closure","base":"406dbbed54b9a27671c2756250fe7a18946affd4","head":"6eede9fc7","path":".lf/scratch/concept-review.html","build_id":"22ebf40ded6d72e2","protocol":{"revision":26,"min_revision":26}}</script>
 <script>
 (function () {
   "use strict";
