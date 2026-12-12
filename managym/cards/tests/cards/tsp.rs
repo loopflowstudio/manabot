@@ -1375,3 +1375,22 @@ fn teferi_without_teferi_a_creature_card_waits_for_sorcery_timing() {
     s.pass_priority();
     assert!(!castable(&mut s, ogre));
 }
+
+/// 2021-03-19: split second stops casting, and so stops Teferi's instant-speed
+/// suspend, even though suspending is a special action.
+#[test]
+fn teferi_suspend_is_not_offered_while_a_split_second_spell_is_on_the_stack() {
+    let (mut s, _) = ready(&[LIVING_END, "Teferi, Mage of Zhalfir", "Angel's Grace"]);
+    let teferi = s.force_permanent_on_battlefield(0, "Teferi, Mage of Zhalfir");
+    clear_summoning_sickness(&mut s, teferi);
+    s.set_player_mana_pool(0, "WB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast(&mut s, "Angel's Grace");
+    s.set_player_mana_pool(0, "2BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(suspend_offer(&s), None);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2BB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(suspend_offer(&s).is_some());
+}
