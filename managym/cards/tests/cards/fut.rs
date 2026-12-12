@@ -1038,3 +1038,27 @@ fn imprisoned_in_the_moon_on_a_magus_land_leaves_only_colorless() {
         ["{T}: Add {C}"]
     );
 }
+
+/// Venser's enter trigger returns a spell from the stack to its owner's hand.
+#[test]
+fn venser_bounces_a_spell_on_the_stack() {
+    use crate::support::{
+        game::response_priority_setup,
+        inspect::{top_spell, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    let mut s = response_priority_setup(&["Lightning Bolt", "Venser, Shaper Savant"]);
+    s.game_mut().skip_trivial = false;
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = top_spell(&s).object;
+    cast(&mut s, "Venser, Shaper Savant");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}

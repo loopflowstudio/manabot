@@ -557,3 +557,22 @@ fn rhythm_of_the_wild_protected_creature_spell_can_still_be_targeted_by_a_counte
     assert_eq!(hand(&s, 0).len(), cards + 1, "Fight Crime still draws");
     permanent_named(&s, "Gray Ogre");
 }
+
+/// Light Up the Stage exiles two cards and lets you play them.
+#[test]
+fn light_up_the_stage_exiles_the_top_two_cards_and_grants_play() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_play_land, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Light Up the Stage", "Forest"]);
+    let top = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
+    cast(&mut s, "Light Up the Stage");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+    assert!(can_play_land(&s, top[0]));
+}

@@ -469,3 +469,20 @@ fn vial_smasher_may_hit_the_player_despite_planeswalkers() {
         4
     );
 }
+
+/// Tymna's second-main trigger offers no payment when no opponent was dealt
+/// combat damage this turn.
+#[test]
+fn tymna_offers_no_payment_without_combat_damage() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Tymna the Weaver"]);
+    s.force_permanent_on_battlefield(0, "Tymna the Weaver");
+    let life = s.life(0);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.life(0), life);
+    let _ = PlayerId(0);
+}

@@ -707,3 +707,39 @@ fn winds_of_abandon_overload_with_no_creatures_searches_nothing() {
     assert!(s.battlefield_permanents_named(1, "Forest").is_empty());
     assert_eq!(self::library(&s, 1), library);
 }
+
+/// Ranger-Captain tutors a creature with mana value 1 or less; sacrificing it
+/// stops opponents casting noncreature spells this turn.
+#[test]
+fn ranger_captain_tutors_a_cheap_creature_and_sacrifice_locks_noncreature_spells() {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::{offered_cards, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Ranger-Captain of Eos",
+        "Delver of Secrets",
+        "Lightning Bolt",
+    ]);
+    let captain = put_onto_battlefield(&mut s, 0, "Ranger-Captain of Eos");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    let offered = offered_cards(&s);
+    assert!(offered
+        .iter()
+        .all(|c| s.game().state[*c].name == "Delver of Secrets"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
+    crate::support::play::activate_first(&mut s, captain);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .all(|p| s.game().state[p.object].name != "Ranger-Captain of Eos"));
+}

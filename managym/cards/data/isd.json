@@ -236,6 +236,29 @@
     }
   },
   {
+    "key": "isd.laboratory_maniac",
+    "scryfall_id": "809205f3-acf5-4244-b360-09ce4ba76795",
+    "name": "Laboratory Maniac",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+          "op": "Eq",
+          "right": 0
+        },
+        "effect": {"replace": "DrawInstead", "who": "You", "effects": ["WinGame"]}
+      }
+    ],
+    "text_box": "If you would draw a card while your library has no cards in it, you win the game instead."
+  },
+  {
     "key": "isd.mentor_of_the_meek",
     "scryfall_id": "bd8f179a-f6ab-4d4c-8195-ed077a7770d3",
     "name": "Mentor of the Meek",

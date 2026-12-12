@@ -902,3 +902,16 @@ fn olivia_cannot_steal_a_vampire_if_control_of_her_is_lost_before_resolution() {
     assert_eq!(permanent(&s, olivia).controller, PlayerId(1));
     assert_eq!(permanent(&s, vampire).controller, PlayerId(1));
 }
+
+/// Laboratory Maniac turns a draw from an empty library into a win.
+#[test]
+fn laboratory_maniac_wins_instead_of_losing_on_an_empty_library_draw() {
+    use crate::support::game::{five_color_setup, shorten_library};
+    let mut s = five_color_setup(&["Laboratory Maniac"]);
+    s.force_permanent_on_battlefield(0, "Laboratory Maniac");
+    shorten_library(&mut s, 0, 0);
+    s.game_mut()
+        .draw_cards(managym::state::game_object::PlayerId(0), 1);
+    crate::support::play::settle(&mut s);
+    s.assert_winner(0);
+}

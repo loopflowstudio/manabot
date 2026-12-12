@@ -207,6 +207,60 @@
     "text_box": "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "mh1.ranger_captain_of_eos",
+    "scryfall_id": "af3928b4-813a-4120-8799-de34235d60ac",
+    "name": "Ranger-Captain of Eos",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier", "Ranger"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Library"},
+                    "predicate": {"card_type": "Creature", "max_mana_value": 1},
+                    "max": 1,
+                    "effects": [
+                      {"effect": "Reveal", "what": "Selected"},
+                      {"effect": "Move", "what": "Selected", "to": "Hand"},
+                      "ShuffleLibrary"
+                    ],
+                    "if_declined": ["ShuffleLibrary"]
+                  }
+                ],
+                []
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "EachOpponent"},
+            "modification": {"CantCast": {"none_of": [{"card_type": "Creature"}]}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a creature card with mana value 1 or less, reveal it, put it into your hand, then shuffle.\nSacrifice this creature: Your opponents can't cast noncreature spells this turn."
+  },
+  {
     "key": "mh1.ravenous_giant",
     "scryfall_id": "52337d8d-e0ee-4229-848d-9bbd989e15b7",
     "name": "Ravenous Giant",
