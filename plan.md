@@ -557,3 +557,4 @@ Dauthi rulings reclass (e) done: 6379153006f0/c5b4f2c62227 now `tested` (mh2.rs 
 - Pass 35: Concerted Effort shared fear + cleanup-expiry witness (rav.rs, green). Remaining (f): spell_keywords play.rs:3743/decision.rs:2692, slices 4-8. Handoff checks deferred.
 - Pass 36: rebound reads spell_keywords (effective); no card grants rebound so no new witness; storm left (grants counted separately). Remaining: slices 4-8.
 - Pass 37: committed token.construct_artifact_count (tdom). Next: 5dn mount mapping, then slice 4 engine work (excess_to, ChangeTarget.any_number, CountersMoved, 2-card pitch) and 29 composable cards.
+- Pass 38: 5dn mapping (_5dn -> 5dn.rs) in scripts/card_tests.py + ledger_guard.rs, check green; mount lands with first 5dn card (Steelshaper's Gift). Next: composable cards (Steelshaper's Gift, Simulacrum Synthesizer, Sword of Fire and Ice, Beast Within...), slice 4.
