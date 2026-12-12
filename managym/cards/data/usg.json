@@ -89,14 +89,19 @@
               "effects": [
                 {
                   "effect": "If",
-                  "condition": {"if": "Compare", "left": {
-                "value": "Objects",
-                "of": {
-                  "select": "Each",
-                  "clause": {"zones": ["Battlefield"], "subtype": "Island"},
-                  "controller": "TargetPlayer"
-                }
-              }, "op": "Ge", "right": 1},
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "subtype": "Island"},
+                        "controller": "TargetPlayer"
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
                   "then": [
                     {
                       "effect": "MayOnceEachTurn",
@@ -114,8 +119,7 @@
                         }
                       ]
                     }
-                  ],
-                  "otherwise": []
+                  ]
                 }
               ]
             }
