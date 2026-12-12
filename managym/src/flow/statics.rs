@@ -3852,7 +3852,7 @@ mod cache_tests {
         let holder = game.create_token("token.soldier", controller).unwrap();
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
-        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 5] = [
+        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 7] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
             (
@@ -3867,6 +3867,13 @@ mod cache_tests {
                 Modification::SeesOpponentsHands,
                 Game::reveals_opponent_hand,
             ),
+            (
+                Modification::CantCastOrActivate,
+                Game::nonmana_priority_locked,
+            ),
+            (Modification::HandRevealed, |game, player| {
+                game.reveals_opponent_hand(game.next_player(player))
+            }),
         ];
         for (modification, restricted) in rules {
             assert!(!restricted(&game, opponent), "{modification:?} absent");
