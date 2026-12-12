@@ -3733,6 +3733,51 @@ fn drawn_this_turn_stays_private_in_a_revealed_hand_and_expires() {
     has_fact(&mut game, owner, false);
 }
 
+#[test]
+fn drawn_this_turn_does_not_split_revealed_opponent_hand_twins() {
+    let [viewer, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&["Telepathy", "Sylvan Library"]);
+    game.scenario_force_battlefield(viewer, "Telepathy", true)
+        .unwrap();
+    game.scenario_force_battlefield(owner, "Sylvan Library", true)
+        .unwrap();
+    let held = hand_card(&mut game, owner, "Island");
+    loop {
+        let top = game.state.zones.top(ZoneType::Library, owner).unwrap();
+        if game.state[top].definition_id == game.state[held].definition_id {
+            break;
+        }
+        game.move_object(top, ZoneType::Exile);
+    }
+    game.draw_cards(owner, 1);
+    let hand = game.state.zones.zone_objects(ZoneType::Hand, owner);
+    assert_eq!(hand.len(), 2);
+    let drawn = hand.iter().copied().find(|&object| object != held).unwrap();
+    assert!(game.drawn_this_turn(owner, drawn));
+    assert!(!game.interchangeable(held, drawn));
+    game.refresh_priority_actions(viewer);
+
+    let mut no_history = game.clone();
+    no_history
+        .state
+        .turn
+        .drawn_this_turn
+        .retain(|object| *object != drawn);
+    for card_frames in [false, true] {
+        for root in [&game, &no_history] {
+            let scene = admitted_scene(root, card_frames);
+            let hand: Vec<_> = scene.nodes.iter().filter(|node| {
+                matches!(&node.data, NodeData::Object(object) if object.zone == ZoneType::Hand as i32 + 1)
+            }).collect();
+            assert_eq!(hand.len(), 1);
+            assert_eq!(hand[0].count, 2.);
+            assert!(!hand[0]
+                .programs
+                .contains(&vec![TextTerm::DrawnThisTurn.word()]));
+        }
+    }
+}
+
 /// CR 702.82a: devour is a choice made as the creature enters.
 #[test]
 fn scene_admits_a_devour_choice() {

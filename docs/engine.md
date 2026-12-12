@@ -4911,10 +4911,10 @@ permanent's effective abilities.
 - With a draw-history reader such as Sylvan Library (or under closed
   decklists), a card in hand drawn this turn carries `DrawnThisTurn` for its
   owner (or a turn controller sharing their information), keeping held twins
-  distinct when draw history is recorded. Other viewers never see
-  `DrawnThisTurn`, even on a revealed hand; in an open-decklist match with no
-  draw-history reader, `DrawnThisTurn` is omitted and identical copies in hand
-  fold together.
+  distinct when draw history is recorded. Viewers of a revealed opponent
+  hand see identical copies fold together when their only difference is
+  private draw history. In an open-decklist match with no draw-history reader,
+  `DrawnThisTurn` is omitted and identical copies in hand fold together.
 - A stacked spell carries its nonempty `ManaSpent` receipt if a roster card
   reads mana or colors spent, the decklists are closed, or the spent mana
   grants entry counters, keywords or copy triggers.
