@@ -4666,7 +4666,7 @@ impl Game {
         if ability.ninjutsu {
             // CR 702.49a: the ninja is revealed from hand as the ability is put on the stack.
             let object = self.state.object_of(card);
-            self.reveal_cards(&[object]);
+            self.reveal_hand_cards(player, &[object]);
         }
         let id = self.state.id_gen_mut().next_id();
         self.coverage_activated(id, source_object, ability_index, &ability);

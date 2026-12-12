@@ -148,6 +148,9 @@ fn yuriko_ninjutsu_on_the_stack_names_its_defender() {
             "viewer {viewer}"
         );
     }
+    let definition = s.game().state[yuriko].definition_id;
+    let seen = Observation::for_player(s.game(), PlayerId(1));
+    assert_eq!(seen.opponent.known_hand.get(&definition.0), Some(&1));
 }
 
 /// CR 508.4a: if the defender is gone by resolution, Yuriko enters tapped but
