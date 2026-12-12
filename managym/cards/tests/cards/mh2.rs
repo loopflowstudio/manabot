@@ -629,6 +629,23 @@ fn dashed_ragavan_returns_to_hand_at_the_end_step() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
 }
 
+/// CR 702.109a: the return is a delayed trigger created on resolution, so
+/// losing all abilities before the end step doesn't stop it.
+#[test]
+fn dashed_ragavan_that_lost_all_abilities_still_returns() {
+    let mut s = five_color_setup(&[RAGAVAN]);
+    let card = cast_ragavan(&mut s, true);
+    let ragavan = s.battlefield_permanents_named(0, RAGAVAN)[0];
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ragavan,
+        managym::state::effect::Modification::LoseAllAbilities,
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+}
+
 /// Ruling 2021-06-18: a creature that left the battlefield before the end
 /// step doesn't return.
 #[test]

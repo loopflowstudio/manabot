@@ -346,22 +346,6 @@
             {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
           ]
         }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {"CastWithKeyword": "Dash"},
-          "program": [
-            {
-              "effect": "CreateDelayedTrigger",
-              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
-              "frequency": "Once",
-              "expiry": "Never",
-              "remember": "This",
-              "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
-            }
-          ]
-        }
       }
     ],
     "text_box": "Whenever Ragavan, Nimble Pilferer deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"

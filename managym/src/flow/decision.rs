@@ -2723,6 +2723,12 @@ impl Game {
                             {
                                 self.schedule_warp_exile(entered, frame.controller);
                             }
+                            if frame
+                                .spent
+                                .was_cast_with(crate::state::permission::PlayKeyword::Dash)
+                            {
+                                self.schedule_dash_return(entered, frame.controller);
+                            }
                             // A keyword the spell gained from mana spent
                             // on it lasts the turn on the permanent.
                             let gained = frame.spent.keywords_gained();

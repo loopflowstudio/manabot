@@ -1899,6 +1899,7 @@ impl Game {
                 .unwrap_or_default();
             // CR 702.62a, 702.109a: copies aren't cast, and only a creature
             // spell gains haste.
+            let cast_keyword = cast.as_ref().and_then(|cast| cast.cast_keyword);
             let hasty_cast = self.state[object_id].types.is_creature()
                 && cast.as_ref().is_some_and(|cast| {
                     cast.payment.is_some()
@@ -1921,7 +1922,12 @@ impl Game {
             }
             self.push_effects(carried);
             if hasty_cast {
-                self.grant_cast_haste(object_id, holder);
+                let duration = if cast_keyword == Some(PlayKeyword::Dash) {
+                    EffectDuration::Indefinite
+                } else {
+                    EffectDuration::WhileYouControlAffected
+                };
+                self.grant_cast_haste(object_id, holder, duration);
             }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
