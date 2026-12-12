@@ -1,4 +1,5 @@
-# Questions
+# Resolved implementation choices
 
-1. **Which copy leaves when a chooser picks one of two chooser-indistinguishable, rules-distinct hand cards?** (concept review, plan stage; reversible)
-   Assumed: the first-emitted copy, always — also when the command names the other copy. This closes the leak with no RNG or replay shape change. Cost: a fixed bias (if hand emission order is insertion order, the held copy always goes and the drawn copy stays; order not verified). Alternative: honor the named copy, which needs aliases to carry executable actions.
+- Duress emits matching copies in definition and object ID order. The first emitted copy leaves when either copy is selected through the folded offer. The regression test assigns the draw to each copy in turn, so survivor choice cannot depend on draw history.
+- Semantic `Command` addresses an offer ID. Its object preconditions validate live permanent addresses. Replay records the shared offer ID through cold restore, and a native test separately passes the folded hand object to `resolve_action_index`.
+- The census iterates the draw history vector and calls `shares_information` directly. Calling `drawn_this_turn` for each entry would scan the same vector again for every visible draw.

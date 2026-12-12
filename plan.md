@@ -60,20 +60,12 @@ uv run --no-sync python scripts/verify_plan.py run
 
 ## Passes
 
-### Pass 1: Viewer-scoped action & target folding, tests, and docs
-
-1. Add `Game::action_space_chooser` in `managym/src/flow/identity.rs`; call it in `flow/tick.rs` (`publish_folded_action_space`) and `flow/interchangeable.rs` (`fold_action_space`). Have the census call `Game::drawn_this_turn(viewer, object)`.
-2. Thread `viewer: PlayerId` into `deduplicate_interchangeable_targets` from `agent/decision_surface.rs` (`try_object_candidate_bindings` -> `priority_candidate_bindings`).
-3. Add tests in `managym/tests/interchangeable.rs` and `managym/src/scene/tests.rs` covering:
-   - Duress (`DiscardFromRevealedHand`) against an opponent controlling Sylvan Library (+ Telepathy) holding a held copy and a drawn-this-turn copy of `Fancy Footwork`:
-     - `skip_trivial = false`: folds to 1 `SelectCard` offer + 1 alias, `decision_offer_aliases(viewer)` includes the folded copy, `game.interchangeable(held, drawn)` remains `false`, and `Observation` + `Scene` (both `card_frames` layouts) match a clone with `drawn_this_turn` cleared.
-     - Named alias: a recorded object-bound `Command` naming the folded (drawn) copy, replayed through cold snapshot restore, resolves to offer 0 and discards the survivor; the resulting state equals the cleared-clone run.
-     - `skip_trivial = true`: auto-skips when only the twins match; offers 2 (not 3) when a distinct noncreature spell is also in hand.
-     - Player control: both copies stay 2 offers when `viewer` controls `owner`, AND when `owner` controls `viewer` during `viewer`'s Duress.
-     - Owner's own hand choice (e.g., own discard / priority cast with Sylvan Library on battlefield): drawn and held copies stay 2 offers.
-4. Docs written before implementation: `managym/README.md` (`#indistinguishable-objects`) and `docs/engine.md` (`#forced-decisions`, `#turn-steps-and-observation-json`).
-5. Run the headless acceptance check, `cargo check -p managym --features python`, and `uv run --no-sync python scripts/verify_plan.py run`.
+- Pass 1 built in `16bc32afe`. Both Duress regressions, the existing pinned-copy and target-candidate regressions, and all four draw-history Scene tests passed with focused `cargo test` commands. Python feature and full diff checks remain for pre-PR validation.
 
 ## Open question (reversible)
 
 - Named-copy execution: the plan always acts on the first-emitted copy. Honoring the copy the chooser named would need aliases to carry executable actions (`ActionAliases`, `resolve_action_index`, `skip_trivial`). Default: keep first-survivor. See `.lf/scratch/questions.md`.
+
+## Implementation finding
+
+The semantic Command schema has no hand-object selection operand. Aliases identify the same offer ID in the decision surface. Test that command through cold restore and test native object-bound alias lowering directly.
