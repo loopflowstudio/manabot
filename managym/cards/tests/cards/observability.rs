@@ -404,6 +404,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::LoyaltyAtInstantSpeed(Box::default())),
         (true, Modification::NextCreatureCastFlash),
         (true, Modification::NextSpellFree(Box::default())),
+        (true, Modification::NextSpellHasStorm(Box::default())),
         (
             true,
             Modification::CreatureRule(
@@ -1015,6 +1016,7 @@ effect_variants! {
     ChooseExiledWithSource,
     HaveAbilitiesOf,
     ApplyContinuous,
+    ShareAbilities,
     OptionalPayment,
     Sacrifice,
     DrainLife,
@@ -1172,6 +1174,20 @@ fn effect_witnesses() -> Vec<Effect> {
                 .property(ObjectProperty::ColorsSpent, Aggregate::Sum),
         },
         Effect::Train,
+        Effect::ShareAbilities {
+            among: ObjectSelector::Each {
+                clause: Box::new(ObjectClause::creature_you_control()),
+                controller: None,
+                except: None,
+                max_mana_value: None,
+                exact_mana_value: None,
+                max_toughness: None,
+            },
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Fear]),
+            protection: true,
+            landwalk: true,
+            duration: EffectDuration::EndOfTurn,
+        },
         Effect::may_sacrifice(CardPredicate::creature(), true),
         Effect::exile_linked(
             ObjectSelector::target(target()),
@@ -3974,6 +3990,20 @@ fn copy_exception_statics(
     })
 }
 
+/// The statics a card's continuous statics grant (Lord of Atlantis's islandwalk).
+fn continuously_granted_statics(
+    ability: &StaticAbility,
+) -> impl Iterator<Item = &StaticAbility> {
+    let modifications = match ability {
+        StaticAbility::Continuous(continuous) => &continuous.modifications[..],
+        _ => &[],
+    };
+    modifications.iter().filter_map(|modification| match modification {
+        Modification::GrantStatic(granted) => Some(&**granted),
+        _ => None,
+    })
+}
+
 /// Every variant is witnessed by a real card that prints it, and that card's
 /// named directed test exists in its card test file and names the card.
 #[test]
@@ -3985,6 +4015,7 @@ fn every_static_and_cost_variant_names_a_real_card_and_its_behavior_test() {
         let printed = card
             .statics
             .iter()
+            .chain(card.statics.iter().flat_map(continuously_granted_statics))
             .chain(
                 card.replacement_effects
                     .iter()
@@ -4064,6 +4095,14 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         printed.statics.retain(|candidate| {
             std::mem::discriminant(candidate) != std::mem::discriminant(&ability)
         });
+        for candidate in &mut printed.statics {
+            if let StaticAbility::Continuous(continuous) = candidate {
+                continuous.modifications.retain(|modification| {
+                    !matches!(modification, Modification::GrantStatic(granted)
+                        if std::mem::discriminant(&**granted) == std::mem::discriminant(&ability))
+                });
+            }
+        }
         // A copy exception granting the same static (Sakashima) goes too.
         for effect in &mut printed.replacement_effects {
             if let managym::state::card::ReplacementEffect::EntersAsCopy { exceptions, .. } = effect

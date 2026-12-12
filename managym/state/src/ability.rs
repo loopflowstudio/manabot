@@ -4432,6 +4432,20 @@ pub enum Effect {
         kind: CounterKind,
         amount: EffectValue,
     },
+    /// "Each creature [`among`] gains each of these abilities if any creature
+    /// [`among`] has it" until `duration`: the creatures and the shared
+    /// abilities are fixed as it resolves (CR 611.2c). `keywords` are shared
+    /// as listed; `protection` and `landwalk` share every protection and
+    /// landwalk quality individually (CR 702.1c).
+    ShareAbilities {
+        among: ObjectSelector,
+        keywords: Keywords,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        protection: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        landwalk: bool,
+        duration: EffectDuration,
+    },
     /// Training's instruction (CR 702.149a): put a +1/+1 counter on the
     /// source. Counters it puts there make the source train (CR 702.149c).
     Train,
@@ -6835,7 +6849,9 @@ impl Effect {
             | Self::CumulativeUpkeep { .. }
             | Self::ExileMeldPair { .. }
             | Self::RecordSourceChoice { .. } => read == ContextRead::SourceObject,
-            Self::ApplyContinuous { duration, .. } | Self::GainControl { duration, .. } => {
+            Self::ApplyContinuous { duration, .. }
+            | Self::ShareAbilities { duration, .. }
+            | Self::GainControl { duration, .. } => {
                 duration.reads_source(read)
             }
             Self::BecomeCopy { duration, .. } => duration
@@ -7075,6 +7091,7 @@ impl Effect {
             | Self::RemoveCounters { count: amount, .. }
             | Self::Repeat { count: amount, .. } => f(amount),
             Self::Train
+            | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
             | Self::Sacrifice { .. }
             | Self::Tap { .. }
@@ -7253,6 +7270,7 @@ impl Effect {
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
             | Self::Train
+            | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
             | Self::Sacrifice { .. }
             | Self::Move { .. }
@@ -7401,6 +7419,9 @@ impl Effect {
             }
             | Effect::ApplyContinuous {
                 affected: selector, ..
+            }
+            | Effect::ShareAbilities {
+                among: selector, ..
             }
             | Effect::Sacrifice { what: selector, .. }
             | Effect::Transform { what: selector, .. }
@@ -7572,6 +7593,7 @@ impl Effect {
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
             | Self::Train
+            | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
             | Self::Tap { .. }
             | Self::Prepare { .. }
@@ -7862,6 +7884,7 @@ impl Effect {
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
             | Self::Train
+            | Self::ShareAbilities { .. }
             | Self::PutCountersFrom { .. }
             | Self::Sacrifice { .. }
             | Self::Tap { .. }

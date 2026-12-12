@@ -3697,6 +3697,16 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         AddSpellEntryCounters { spell, kind, amount } => format!("{} enters with {} additional {} counters on it", selector_subject(triggering, spell), value_description(triggering, amount), counter_description(*kind)),
         Connive { what } => format!("{} connives", selector_description(triggering, what)),
+        ShareAbilities { among, keywords, protection, landwalk, duration } => {
+            let mut shared = keywords.names().iter().map(|name| name.to_string()).collect::<Vec<_>>();
+            if *protection {
+                shared.push("protection".into());
+            }
+            if *landwalk {
+                shared.push("landwalk".into());
+            }
+            format!("Each of {} gains {} if any of them has it{}", selector_description(triggering, among), shared.join(", "), duration_text(*duration))
+        }
         Train => "Put a +1/+1 counter on this creature (training)".into(),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
         MoveCounters { from, to, kind, count } => format!("Move {} {} from {} onto {}", value_description(triggering.targeting_only(), count), kind.map_or_else(|| "counters of a chosen kind".into(), |kind| format!("{} counters", counter_description(kind))), selector_description(triggering, from), selector_description(triggering, to)),

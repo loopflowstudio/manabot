@@ -2783,6 +2783,53 @@ impl Game {
                 self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
+            Effect::ShareAbilities {
+                among,
+                keywords,
+                protection,
+                landwalk,
+                duration,
+            } => {
+                // CR 611.2c: the creatures and the abilities they share are
+                // fixed as this resolves; each quality is shared on its own
+                // (CR 702.1c).
+                let creatures = self.selected_permanents(among, frame);
+                let board = self.layer_board();
+                let mut shared_keywords = crate::state::card::Keywords::default();
+                let mut qualities: Vec<StaticAbility> = Vec::new();
+                for &id in &creatures {
+                    let view = board.view(id);
+                    shared_keywords = shared_keywords.union(view.keywords);
+                    for ability in view.static_abilities.iter() {
+                        let shared = match ability {
+                            StaticAbility::Protection(_) => *protection,
+                            StaticAbility::Landwalk(_) => *landwalk,
+                            _ => false,
+                        };
+                        if shared && !qualities.contains(ability) {
+                            qualities.push(ability.clone());
+                        }
+                    }
+                }
+                let affected: Vec<_> = creatures
+                    .iter()
+                    .map(|&id| Affected::Object(self.live_permanent(id).object))
+                    .collect();
+                let shared_keywords = shared_keywords.intersection(*keywords);
+                let mut grants = Vec::new();
+                if shared_keywords != crate::state::card::Keywords::default() {
+                    grants.push(Modification::AddKeywords(shared_keywords));
+                }
+                grants.extend(
+                    qualities
+                        .into_iter()
+                        .map(|quality| Modification::GrantStatic(Box::new(quality))),
+                );
+                for grant in grants {
+                    self.apply_continuous_in_frame(frame, affected.clone(), grant, *duration);
+                }
+                None
+            }
             Effect::Train => {
                 let provenance = CounterProvenance {
                     training: true,

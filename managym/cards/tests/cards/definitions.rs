@@ -1106,6 +1106,7 @@ impl TargetAudit {
                 | Effect::CopySpell { exceptions, .. } => self.copy_grants(exceptions, &path),
                 Effect::PutCounters { .. }
                 | Effect::Train
+                | Effect::ShareAbilities { .. }
                 | Effect::PutCountersFrom { .. }
                 | Effect::Sacrifice { .. }
                 | Effect::Tap { .. }

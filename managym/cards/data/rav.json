@@ -1,5 +1,44 @@
 [
   {
+    "key": "rav.concerted_effort",
+    "scryfall_id": "4afa3367-eb7e-4c92-96a1-2b6865b24f52",
+    "name": "Concerted Effort",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "program": [
+            {
+              "effect": "ShareAbilities",
+              "among": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "keywords": [
+                "flying",
+                "vigilance",
+                "trample",
+                "first_strike",
+                "double_strike",
+                "fear"
+              ],
+              "protection": true,
+              "landwalk": true,
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each upkeep, creatures you control gain flying until end of turn if a creature you control has flying. The same is true for fear, first strike, double strike, landwalk, protection, trample, and vigilance."
+  },
+  {
     "key": "rav.dark_confidant",
     "scryfall_id": "94f7a441-bf2d-46fb-a7b6-9bd6137f86d9",
     "name": "Dark Confidant",

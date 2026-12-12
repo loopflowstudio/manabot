@@ -661,6 +661,11 @@ impl Keywords {
         Keywords(self.0.without(removed.0))
     }
 
+    /// The keywords in both sets.
+    pub fn intersection(self, other: Keywords) -> Keywords {
+        self.without(self.without(other))
+    }
+
     /// Keyword-set union (printed keywords plus until-EOT grants).
     pub fn union(self, other: Keywords) -> Keywords {
         Keywords(self.0.union(other.0))

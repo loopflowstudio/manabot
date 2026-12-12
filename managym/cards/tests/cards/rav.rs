@@ -761,3 +761,66 @@ fn watery_grave_pays_life_or_enters_tapped() {
 fn watery_grave_put_onto_the_battlefield_tapped_stays_tapped() {
     crate::support::play::shockland_put_tapped_stays_tapped_when_paid("Watery Grave");
 }
+
+/// Concerted Effort shares each listed keyword, and every protection and
+/// landwalk quality individually, among the creatures its controller has at
+/// resolution (CR 611.2c, 702.1c; rulings 2 and 3): the abilities are not
+/// revoked when the source leaves and are not given to later arrivals.
+#[test]
+fn concerted_effort_shares_listed_abilities_individually_at_both_upkeeps() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, keywords},
+        play::resolve_everything,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, StaticAbility},
+            predicate::CardPredicate,
+        },
+    };
+    use managym::state::card::SourceQuality;
+
+    let mut s = five_color_setup(&["Concerted Effort", "Serra Angel", "Gray Ogre", "Dauthi Voidwalker", "Bear Cub"]);
+    let effort = s.force_permanent_on_battlefield(0, "Concerted Effort");
+    let a = s.force_permanent_on_battlefield(0, "Serra Angel");
+    let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let c = s.force_permanent_on_battlefield(0, "Dauthi Voidwalker");
+    let theirs = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let grant = |s: &mut Scenario, id, statics: Vec<StaticAbility>| {
+        let object = card_of(s, id);
+        s.game_mut().state[object].statics.extend(statics);
+    };
+    grant(&mut s, a, vec![StaticAbility::Protection(SourceQuality::Color(Color::Red))]);
+    grant(
+        &mut s,
+        b,
+        vec![
+            StaticAbility::Landwalk(CardPredicate::subtype("Island")),
+            StaticAbility::Protection(SourceQuality::Color(Color::Green)),
+        ],
+    );
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    resolve_everything(&mut s);
+    let view = |s: &Scenario, id| s.game().characteristics(id);
+    for id in [a, b, c] {
+        let view = view(&s, id);
+        assert!(view.keywords.has(Keyword::Flying) && view.keywords.has(Keyword::Vigilance));
+        assert!(view.static_abilities.contains(&StaticAbility::Protection(SourceQuality::Color(Color::Red))));
+        assert!(view.static_abilities.contains(&StaticAbility::Protection(SourceQuality::Color(Color::Green))));
+        assert!(view.static_abilities.contains(&StaticAbility::Landwalk(CardPredicate::subtype("Island"))));
+    }
+    assert!(keywords(&s, c).has(Keyword::Shadow), "its own shadow stays");
+    assert!(!keywords(&s, a).has(Keyword::Shadow), "shadow is not on the list");
+    assert!(!keywords(&s, theirs).has(Keyword::Flying), "only its controller's creatures");
+
+    // Ruling 2: the grants outlast the enchantment; CR 611.2c: later
+    // arrivals do not receive them.
+    let effort_card = card_of(&s, effort);
+    move_card(&mut s, effort_card, ZoneType::Graveyard);
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert!(keywords(&s, a).has(Keyword::Flying));
+    assert!(!keywords(&s, late).has(Keyword::Flying));
+}

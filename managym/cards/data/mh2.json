@@ -98,14 +98,6 @@
     "power": 3,
     "toughness": 2,
     "keywords": ["shadow"],
-    "replacement_effects": [
-      {
-        "replace": "GraveyardInstead",
-        "what": {"Matching": {"whose": {"owned_by": "Opponent"}, "predicate": {}}},
-        "to": "Exile",
-        "counter": "void"
-      }
-    ],
     "activated_abilities": [
       {
         "costs": [
@@ -118,9 +110,12 @@
             "effect": "SelectCards",
             "from": {
               "select": "Each",
-              "clause": {"zones": ["Exile"], "whose": {"owned_by": "Opponent"}, "with_counter": "void"}
+              "clause": {
+                "zones": ["Exile"],
+                "whose": {"owned_by": "Opponent"},
+                "with_counter": "void"
+              }
             },
-            "predicate": {},
             "min": 1,
             "max": 1,
             "effects": [
@@ -130,10 +125,17 @@
                 "until": "ThisTurn",
                 "terms": {"play_lands": true, "cost": "WithoutPayingManaCost"}
               }
-            ],
-            "if_declined": []
+            ]
           }
         ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"owned_by": "Opponent"}}},
+        "to": "Exile",
+        "counter": "void"
       }
     ],
     "text_box": "Shadow (This creature can block or be blocked by only creatures with shadow.)\nIf a card would be put into an opponent's graveyard from anywhere, instead exile it with a void counter on it.\n{T}, Sacrifice this creature: Choose an exiled card an opponent owns with a void counter on it. You may play it this turn without paying its mana cost."

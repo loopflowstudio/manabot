@@ -61,7 +61,7 @@
 {"rule":"508.1c","n":1,"status":"needs","needs":["coupled-attack-restrictions"],"summary":"Two creatures that cannot attack alone can attack together."}
 {"rule":"508.1d","n":1,"status":"needs","needs":["coupled-attack-restrictions"],"summary":"An attacks-if-able requirement determines the one legal attacker under a one-attacker limit."}
 {"rule":"508.2a","n":1,"status":"tested","test":"rules::cr_508_attackers::cr_508_2a_recoloring_an_attacker_does_not_retroactively_trigger","summary":"A blue attacker turning green after declaration misses the green attack trigger."}
-{"rule":"509.1b","n":1,"status":"needs","needs":["shadow"],"summary":"A blocker needs shadow as well as flying to block an attacker with both."}
+{"rule":"509.1b","n":1,"status":"tested","test":"cards::mh2::cr_509_1b_shadow_and_flying_need_a_blocker_with_both","summary":"A blocker needs shadow as well as flying to block an attacker with both."}
 {"rule":"509.1c","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_1c_required_blocker_and_second_creature_must_block_menace","summary":"A compulsory blocker needs a second blocker when the attacker has menace."}
 {"rule":"509.3f","n":1,"status":"tested","test":"rules::cr_509_blockers::cr_509_3f_recoloring_a_blocker_does_not_retroactively_trigger","summary":"Recoloring a blocking creature after declaration cannot create a missed color-specific trigger."}
 {"rule":"510.1c","n":1,"status":"tested","test":"rules::cr_510_combat_damage::cr_510_1c_elvish_regrower_damage_split","summary":"Elvish Regrower can allocate all four damage among its two blockers in any split."}
@@ -162,7 +162,7 @@
 {"rule":"702.1a","n":1,"status":"needs","needs":["scavenge","regeneration"],"summary":"Varolz assigns the mana cost to the mana portion of scavenge."}
 {"rule":"702.1b","n":1,"status":"needs","needs":["echo"],"summary":"Volcano Hellion evaluates its variable echo payment on resolution."}
 {"rule":"702.1b","n":2,"status":"needs","needs":["split-cards"],"summary":"Past in Flames uses the chosen split half's cost for flashback."}
-{"rule":"702.1c","n":1,"status":"needs","needs":["keyword-sharing-upkeep","fear","landwalk"],"summary":"Concerted Effort distributes individual variants of the relevant keywords."}
+{"rule":"702.1c","n":1,"status":"tested","test":"cards::rav::concerted_effort_shares_listed_abilities_individually_at_both_upkeeps","summary":"Concerted Effort distributes individual variants of the relevant keywords."}
 {"rule":"702.14d","n":1,"status":"needs","needs":["snow","landwalk"],"summary":"Snow forestwalk checks the defending player's lands regardless of a blocker's abilities."}
 {"rule":"702.15e","n":1,"status":"tested","test":"cards::tla::cr_702_15e_two_lifelink_attackers_trigger_pridemate_twice","summary":"Two lifelink sources in one damage step trigger Ajani's Pridemate separately."}
 {"rule":"702.19b","n":1,"status":"needs","needs":["multi-blocking"],"summary":"Damage from the other attacker can count toward assigning lethal to a shared blocker."}
