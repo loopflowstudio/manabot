@@ -2266,7 +2266,7 @@ impl Game {
                 keywords = keywords.union(gained);
             }
         }
-        if !self.layer_board().static_kinds.spell_keyword_grant {
+        if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {
             return keywords;
         }
         self.for_each_functioning_static(Some(controller), |source, ability| {

@@ -736,6 +736,81 @@ fn ephemerate_rebounds_once_then_goes_to_the_graveyard() {
     assert_eq!(zone_of(&s, ephemerate), Some(ZoneType::Graveyard));
 }
 
+/// Rebound checks the spell's abilities after its instructions finish. A
+/// spell returning the source of its own grant loses rebound before that check.
+#[test]
+fn granted_rebound_depends_on_the_source_still_functioning_at_resolution() {
+    use managym::state::card::{Keyword, Keywords, StaticAbility, StaticKeywordGrant, StaticScope};
+
+    for return_source in [false, true] {
+        let mut s = five_color_setup(&["Unsummon", "Gray Ogre", "Craw Wurm"]);
+        let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let other = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let object = crate::support::inspect::permanent(&s, source).object;
+        s.game_mut().state[object]
+            .statics
+            .push(StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::SpellsYouControl(Default::default()),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Rebound]),
+            }));
+        s.set_player_mana_pool(0, "U");
+        let spell = cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(if return_source {
+            source
+        } else {
+            other
+        })));
+        settle(&mut s);
+        let expected = if return_source {
+            ZoneType::Graveyard
+        } else {
+            ZoneType::Exile
+        };
+        assert_eq!(zone_of(&s, spell), Some(expected));
+    }
+}
+
+#[test]
+fn rebound_granted_to_the_spell_by_spent_mana_or_a_continuous_effect() {
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::{Affected, EffectDuration, Modification},
+        mana::{ManaClass, SpendEffect},
+    };
+
+    for from_mana in [false, true] {
+        let mut s = five_color_setup(&["Lightning Bolt"]);
+        if from_mana {
+            let class = ManaClass {
+                effect: Some(SpendEffect::SpellGainsKeyword {
+                    spell: Default::default(),
+                    keyword: Keyword::Rebound,
+                }),
+                ..Default::default()
+            };
+            s.game_mut().state.players[0].mana_pool =
+                Mana::of_class(class, [0, 0, 0, 1, 0, 0]).into();
+        } else {
+            s.set_player_mana_pool(0, "R");
+        }
+        let bolt = cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        if !from_mana {
+            let object = now(&s, bolt);
+            s.game_mut().apply_continuous(
+                None,
+                PlayerId(0),
+                [Affected::Object(object)],
+                Modification::AddKeywords(Keywords::of(&[Keyword::Rebound])),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    }
+}
+
 /// CR 702.88a, 608.2g: the rebound cast is optional; declining leaves the
 /// card in exile and nothing triggers at later upkeeps.
 #[test]

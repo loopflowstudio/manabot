@@ -34,6 +34,7 @@ pub(in crate::flow) enum BoardFeature {
     Restriction = 128,
     GlobalColors = 256,
     MayNotUntap = 512,
+    SpellKeywordGrant = 1024,
 }
 
 impl BoardFeature {
@@ -44,6 +45,7 @@ impl BoardFeature {
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
             Self::MayNotUntap => board.static_kinds.may_not_untap,
+            Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
             Self::AttackTax => board.static_kinds.attack_tax,
             Self::SuppressEnters => board.static_kinds.entry_trigger_suppression,
             Self::Restriction => board.restriction_bits != 0,
@@ -130,6 +132,9 @@ impl BoardFeatures {
                 self.mechanics |= BoardFeature::Visibility as u16
             }
             StaticAbility::KeywordGrant(grant) => {
+                if matches!(grant.scope, StaticScope::SpellsYouControl(_)) {
+                    self.mechanics |= BoardFeature::SpellKeywordGrant as u16;
+                }
                 self.mechanics |= keyword_features(grant.keywords)
             }
             StaticAbility::PlayerHas { modification, .. } => {
