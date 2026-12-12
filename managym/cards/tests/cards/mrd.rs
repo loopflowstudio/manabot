@@ -294,6 +294,73 @@ fn chrome_mox_without_an_imprint_adds_no_mana() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
 
+/// Chrome Mox on the battlefield imprinting `imprint`, with one spell of each
+/// color in hand; report which of `spells` the Mox alone can pay for.
+fn chrome_mox_pays_for(imprint: &str, spells: &[&str]) -> Vec<bool> {
+    use crate::support::{
+        game::{
+            clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup,
+            force_new_card_in_hand,
+        },
+        inspect::find_owned_card_off_battlefield,
+        play::{castable, select_card, settle},
+    };
+
+    let mut names = vec!["Chrome Mox", imprint];
+    names.extend_from_slice(spells);
+    let mut s = five_color_unfunded_setup(&names);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    force_new_card_in_hand(&mut s, 0, "Chrome Mox");
+    force_new_card_in_hand(&mut s, 0, imprint);
+    for spell in spells {
+        force_new_card_in_hand(&mut s, 0, spell);
+    }
+    enters_battlefield_with_triggers(&mut s, 0, "Chrome Mox");
+    for _ in 0..4 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let card = find_owned_card_off_battlefield(&s, 0, imprint);
+    select_card(&mut s, card);
+    settle(&mut s);
+    spells
+        .iter()
+        .map(|spell| {
+            let id = find_owned_card_off_battlefield(&s, 0, spell);
+            castable(&mut s, id)
+        })
+        .collect()
+}
+
+/// A multicolored imprint lets the Mox pay for either of its colors, one color
+/// per activation, and no other (ruling 2025-02-07).
+#[test]
+fn chrome_mox_multicolor_imprint_pays_for_each_of_its_colors() {
+    let spells = ["Lightning Bolt", "Savannah Lions", "Giant Growth"];
+    assert_eq!(
+        chrome_mox_pays_for("Swiftblade Vindicator", &spells),
+        [true, true, false]
+    );
+}
+
+/// A colorless imprint gives the Mox no color to add, and it never adds {C}
+/// to pay even a generic cost (ruling 2025-02-07).
+#[test]
+fn chrome_mox_colorless_imprint_never_adds_colorless_mana() {
+    let spells = ["Lightning Bolt", "Sol Ring"];
+    assert_eq!(
+        chrome_mox_pays_for("Changeling Wayfinder", &spells),
+        [false, false]
+    );
+}
+
 /// Affinity for artifacts reduces only generic mana: {U} always remains.
 #[test]
 fn thoughtcast_costs_one_less_per_artifact_but_never_less_than_blue() {
