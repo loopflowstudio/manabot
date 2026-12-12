@@ -1314,7 +1314,8 @@ impl ReadSet {
             | Condition::PerformedThisTurn { .. }
             | Condition::FirstOfTurn(_)
             | Condition::SourceDealtCombatDamage
-            | Condition::SourceDealtDamage => self.condition_history(condition),
+            | Condition::SourceDealtDamage
+            | Condition::SourceDamagedCreatureThisTurn => self.condition_history(condition),
             Condition::PutCounterOnSourceThisTurn { .. } => {
                 self.state.counters = true;
                 self.condition_history(condition);
@@ -3990,7 +3991,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Condition::SourceSaddled
                 | Condition::SourceDealtCombatDamage
-                | Condition::SourceDealtDamage => return false,
+                | Condition::SourceDealtDamage
+                | Condition::SourceDamagedCreatureThisTurn => return false,
                 Condition::PaidToward(toward) => {
                     return entry
                         .permanent

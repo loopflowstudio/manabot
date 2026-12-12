@@ -401,12 +401,33 @@ fn roaming_throne_doubles_triggers_of_other_creatures_of_the_chosen_type() {
     choose_entry_value(&mut s, "Wall");
     let throne = permanent_named(&s, "Roaming Throne");
     assert!(s.game().characteristics(throne).has_subtype("Wall"));
-    let hand = s.game().state.zone_cards(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0)).count();
+    let hand = s
+        .game()
+        .state
+        .zone_cards(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        )
+        .count();
     enter_and_settle(&mut s, "Wall of Omens");
-    let after = s.game().state.zone_cards(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0)).count();
+    let after = s
+        .game()
+        .state
+        .zone_cards(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        )
+        .count();
     // Wall of Omens entered without a hand slot and drew twice.
     assert_eq!(after, hand + 2);
     enter_and_settle(&mut s, "Gray Ogre");
-    let last = s.game().state.zone_cards(managym::state::zone::ZoneType::Hand, managym::state::game_object::PlayerId(0)).count();
+    let last = s
+        .game()
+        .state
+        .zone_cards(
+            managym::state::zone::ZoneType::Hand,
+            managym::state::game_object::PlayerId(0),
+        )
+        .count();
     assert_eq!(last, after);
 }

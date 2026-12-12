@@ -486,3 +486,37 @@ fn iron_man_titan_of_innovation_trades_the_treasure_up_one() {
     assert!(!names.iter().any(|n| n == "Treasure Token"), "{names:?}");
     assert!(names.iter().any(|n| n == "Sol Ring"), "{names:?}");
 }
+
+/// Wolverine doubles the damage he deals, then grows at the end step only if
+/// he damaged another creature that turn (CR 120.2).
+#[test]
+fn wolverine_doubles_damage_and_grows_after_damaging_another_creature() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Wolverine, Best There Is", "Bushwhack", "Wall of Omens"]);
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Best There Is");
+    let enemy = s.force_permanent_on_battlefield(1, "Wall of Omens");
+    let wall = card_of(&s, enemy);
+    cast(&mut s, "Bushwhack");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(wolverine)));
+    assert!(s.choose_target(Target::Permanent(enemy)));
+    settle(&mut s);
+    // Doubled 2 damage kills the 0/4 Wall of Omens.
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, wall),
+        Some(ZoneType::Graveyard)
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wolverine, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn wolverine_without_damaging_a_creature_does_not_grow() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Wolverine, Best There Is"]);
+    let wolverine = s.force_permanent_on_battlefield(0, "Wolverine, Best There Is");
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, wolverine, CounterKind::PlusOnePlusOne), 0);
+}

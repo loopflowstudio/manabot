@@ -2995,6 +2995,17 @@ impl Game {
             Condition::SourceDealtCombatDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_combat())
             }
+            Condition::SourceDamagedCreatureThisTurn => source.is_some_and(|source| {
+                self.state.turn.damage_pairs.recipients(source).any(|object| {
+                    object != source
+                        && (self
+                            .lookup_current_permanent(object)
+                            .is_ok_and(|id| self.characteristics(id).is_creature())
+                            || self
+                                .object_lki(object)
+                                .is_some_and(|lki| lki.was_creature()))
+                })
+            }),
             Condition::SourceDealtDamage => {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_damage())
             }

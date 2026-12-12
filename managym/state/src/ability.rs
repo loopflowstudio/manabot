@@ -1147,6 +1147,9 @@ pub enum Condition {
     /// Whether this exact battlefield incarnation has dealt damage of any
     /// kind (CR 120.2, 400.7).
     SourceDealtDamage,
+    /// "if this dealt damage to another creature this turn" (CR 120.2,
+    /// 400.7): a creature, at the time or now, other than the source.
+    SourceDamagedCreatureThisTurn,
     /// "if an opponent was dealt combat damage by a legendary creature this
     /// turn": a matching player was dealt combat damage this turn by a source
     /// that matched [source] as it dealt that damage (CR 510.2), whatever it
@@ -1738,6 +1741,7 @@ impl Condition {
             Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
+            | Self::SourceDamagedCreatureThisTurn
             | Self::SourceAttackingAlone
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
@@ -1814,6 +1818,7 @@ impl Condition {
             | Self::SourceChosenAnchorWord(_)
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
+            | Self::SourceDamagedCreatureThisTurn
             | Self::PutCounterOnSourceThisTurn { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::CastAnotherThisTurn(predicate) => {

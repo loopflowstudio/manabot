@@ -1407,6 +1407,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
         Condition::SourceDealtDamage => "this permanent has dealt damage".into(),
+        Condition::SourceDamagedCreatureThisTurn => {
+            "this permanent dealt damage to another creature this turn".into()
+        }
         Condition::AllOf(conditions) => conditions
             .iter()
             .map(|condition| condition_text_in(triggering, condition))

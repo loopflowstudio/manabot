@@ -571,6 +571,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "DamagedBySourceInCombat" => HistoryReads::COMBAT_HITS,
             "SourceDealtCombatDamage" => HistoryReads::SOURCE_COMBAT_DAMAGE,
             "SourceDealtDamage" => HistoryReads::SOURCE_DAMAGE,
+            "SourceDamagedCreatureThisTurn" => HistoryReads::DAMAGE_PAIRS,
             "DrawnThisTurn" => HistoryReads::DRAWN,
             "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
