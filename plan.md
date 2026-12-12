@@ -436,3 +436,8 @@ Boards from this cohort that can scale copies, triggers, replacements, or choice
 - At payment (`pay_activation`, play.rs:4492 -> `begin_payment`): pre-seed the Payment so the `Unattach` component is already resolved to the pinned object (pass pinned id via `Operation::Activation` or filter candidates in `cost_objects` to it) rather than asking again.
 - PendingChoice sites to mirror from `ActivationHybrid`: game.rs (enum, `player()`), action.rs (~1152 label, ~1750 action space, ~1890, ~2255 dispatch), interchangeable.rs (1298, 1305, 3307), decision_view.rs:1129, decision_context.rs:953, agent/continuation.rs:986, agent/observation.rs:1311, scene/choices.rs:2022, play.rs:3586, conformance/coverage/choose.rs.
 - Next pass: implement the above, then `AskTerm::Unattach`, `sld.json`, `tests/cards/sld.rs`.
+
+## Pass 4 result
+- Built `PendingChoice::ActivationUnattach` + `ActivatedTargeting.spent` + `begin_payment_pinning` (42df01914), plus `sld.json` Captain America and `sld::` tests (passing; mana cost must be WUBRG order `{W}{U}{R}`).
+- Remaining for Captain America: MV-0 / Aura-only / rollback / lost-target tests; printings, Scryfall fixtures, rulings ledger refresh; Python text_observation + Academy check; viewer JSON for the pin (`spent` is serde(skip)).
+- Next: Slice 2 (Ephemerate, Storm).
