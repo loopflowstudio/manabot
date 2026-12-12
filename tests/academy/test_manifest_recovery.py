@@ -140,13 +140,12 @@ def test_manifest_turn_up_reconnect_text_and_native_replay(
             )
             (subject,) = attack.subjects
             board = {
-                card["id"]: card["name"]
-                for card in frame.projection.model_dump(mode="json")["agent"][
-                    "battlefield"
-                ]
+                permanent.id: permanent
+                for permanent in frame.projection.agent.battlefield
             }
             elves = subject.object.display_id
-            assert board[elves] == subject.object.label == "Llanowar Elves"
+            assert board[elves].name == subject.object.label == "Llanowar Elves"
+            assert board[elves].definition_key == "lea.llanowar_elves"
             assert subject.object.subject.id == ObjectRenderId(
                 entity=elves, incarnation=0
             )

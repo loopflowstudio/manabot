@@ -1,4 +1,4 @@
-"""Default art uses only explicit visible-name requests, with no test network."""
+"""Art uses explicit requests for visible cards and objects, with no test network."""
 
 import importlib.metadata
 import io
@@ -9,10 +9,12 @@ from urllib.request import Request
 from fastapi.testclient import TestClient
 import pytest
 
+from manabot.verify.text_observation import priority_root
 import managym
 from managym import recording
 from managym.academy import card_art, server
 from managym.academy.card_art import CardArt, art_slug, printing
+from managym.experience_projection import decision_surface_view
 
 JPEG = b"\xff\xd8test-image"
 NAME = "Aang's Iceberg"
@@ -26,12 +28,8 @@ def test_a_name_a_card_and_a_token_share_shows_the_card_only_to_a_deck_entry() -
     """Ajani's Pridemate the card and the token have their own printings. A
     deck entry shows the card's; a permanent of that name, which may be the
     token or a copy of the card, shows neither."""
-    rows = {
-        row["key"]: row
-        for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]
-    }
-    assert rows["m11.ajanis_pridemate"]["scryfall_id"] == AJANI_CARD
-    assert rows["token.ajanis_pridemate"]["scryfall_id"] == AJANI_TOKEN
+    assert printing("m11.ajanis_pridemate", "key") == AJANI_CARD
+    assert printing("token.ajanis_pridemate", "key") == AJANI_TOKEN
     slug = art_slug("Ajani's Pridemate")
     assert printing(slug, "card") == AJANI_CARD
     assert printing(slug, "object") is None
@@ -40,11 +38,22 @@ def test_a_name_a_card_and_a_token_share_shows_the_card_only_to_a_deck_entry() -
     assert printing(art_slug("Cadet"), "object")
 
 
-def test_a_name_several_tokens_share_has_no_printing() -> None:
-    """Three Beast definitions are all "Beast Token"; no one printing is theirs."""
-    rows = managym.content_pool(managym.WORLD_SETUP)["definitions"]
-    beasts = [row for row in rows if row["registry_name"] == "Beast Token"]
-    assert len(beasts) == 3
+def test_same_named_tokens_have_distinct_printings_by_key() -> None:
+    assert (
+        printing("token.beast_3_3_g", "key") == "d02d5670-fff3-4011-8e45-e6843e4e8988"
+    )
+    assert (
+        printing("token.beast_4_4_g", "key") == "ce45e037-5efb-4735-afee-12d7dc3127d1"
+    )
+    assert printing("token.beast_4_4_g_trample", "key") == (
+        "859bda9a-fa90-4ad3-b0c1-6fc62e27c12f"
+    )
+    assert (
+        printing("token.goblin_1_1_br", "key") == "6139a45d-ebc7-4bca-8c13-73c85ea5fe0d"
+    )
+    assert (
+        printing("token.goblin_1_1_r", "key") == "fbd728ed-d5dc-44b3-9159-6c86cab3be0c"
+    )
     assert printing(art_slug("Beast Token"), "object") is None
     assert printing(art_slug("Beast"), "object") is None
     ally = printing(art_slug("Ally Token"), "object")
@@ -70,6 +79,112 @@ def test_credits_follow_the_art_each_request_shows(
         assert client.get(f"/api/card-art/art/{art_slug(name)}.jpg").status_code == 204
     assert seen == {}
     assert deck[name]["artist"] == "Card Artist"
+
+
+def test_visible_monk_keys_resolve_faces_art_and_credits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    white, red = "token.monk_1_1_w_prowess", "token.monk"
+    printings = {
+        white: "633d2d10-def7-426f-8496-ed6b45684299",
+        red: "388180bd-cc96-4b18-9ddd-18a3f7e06282",
+    }
+    artists = {printings[white]: "White Monk Artist", printings[red]: "Red Monk Artist"}
+
+    def fetch(url: str, accept: str) -> bytes:
+        identity = url.rsplit("/", 1)[1].removesuffix(".jpg")
+        if accept == "application/json":
+            return json.dumps({"artist": artists[identity]}).encode()
+        assert accept == "image/jpeg"
+        return JPEG + identity.encode()
+
+    art = CardArt(tmp_path, fetch=fetch)
+    monkeypatch.setattr(server, "card_art", lambda: art)
+    env = priority_root(("Manifest Dread",), ("Forest", "Forest", "Llanowar Elves"))
+    seat = env.current_agent_index()
+    assert seat is not None
+    action = managym.ActionEnum
+    for kind in (
+        action.PRIORITY_CAST_SPELL,
+        action.TAP_FOR_COST,
+        action.TAP_FOR_COST,
+        action.PRIORITY_PASS_PRIORITY,
+        action.PRIORITY_PASS_PRIORITY,
+        action.SELECT_CARD,
+    ):
+        actor = env.current_agent_index()
+        assert actor is not None
+        actions = env.observation_for_player(actor).action_space.actions
+        env.step(
+            next(i for i, choice in enumerate(actions) if choice.action_type == kind)
+        )
+    env.edit_game_state(
+        [managym.GameStateEdit.create_token(key, seat) for key in printings]
+    )
+    for viewer, side in ((seat, "agent"), (1 - seat, "opponent")):
+        battlefield = decision_surface_view(env, viewer)[side]["battlefield"]
+        (manifest,) = [p for p in battlefield if p.get("face_down")]
+        assert "definition_key" not in manifest
+        monks = [p for p in battlefield if p["name"] == "Monk Token"]
+        assert [p["keyword_abilities"] for p in monks] == [[{"label": "Prowess"}]] * 2
+        keys = [p["definition_key"] for p in monks]
+        assert set(keys) == printings.keys()
+
+    with TestClient(server.app) as client:
+        faces = client.get("/api/card-faces", params={"names": keys, "of": "key"})
+        assert faces.status_code == 200
+        assert faces.json() == {
+            key: {
+                "cost": "",
+                "colors": [color],
+                "type_line": "Token Creature — Monk",
+                "keywords": [],
+                "power": 1,
+                "toughness": 1,
+            }
+            for key, color in ((white, "W"), (red, "R"))
+        }
+        for key in keys:
+            image = client.get(f"/api/card-art/art/{key}.jpg", params={"of": "key"})
+            assert image.status_code == 200
+            assert image.headers["content-type"] == "image/jpeg"
+            assert image.content == JPEG + printings[key].encode()
+        credits = client.get("/api/card-art/credits", params={"keys": keys})
+        assert credits.status_code == 200
+        assert credits.headers["cache-control"] == "no-store"
+        assert {key: credit["artist"] for key, credit in credits.json().items()} == {
+            key: artists[identity] for key, identity in printings.items()
+        }
+
+
+def test_key_requests_skip_unprinted_and_unknown_art(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unexpected(url: str, accept: str) -> bytes:
+        pytest.fail("A key without a printing must never fetch art")
+
+    art = CardArt(tmp_path, fetch=unexpected)
+    monkeypatch.setattr(server, "card_art", lambda: art)
+    soldier = "token.soldier_haste"
+    unknown = art_slug(NAME)
+    malformed = r"..\unknown"
+    keys = [soldier, unknown, malformed]
+    with TestClient(server.app) as client:
+        faces = client.get("/api/card-faces", params={"names": keys, "of": "key"})
+        assert faces.json() == {
+            soldier: {
+                "cost": "",
+                "colors": ["R"],
+                "type_line": "Token Creature — Soldier",
+                "keywords": ["haste"],
+                "power": 1,
+                "toughness": 1,
+            }
+        }
+        for slug in (soldier, unknown, "..%5Cunknown"):
+            image = client.get(f"/api/card-art/art/{slug}.jpg", params={"of": "key"})
+            assert image.status_code == 204
+        assert client.get("/api/card-art/credits", params={"keys": keys}).json() == {}
 
 
 def _fetch(url: str, accept: str) -> bytes:
@@ -168,7 +283,9 @@ def test_source_launch_fetches_uncached_art(
     _without_installed_metadata(monkeypatch)
     requests: list[Request] = []
 
-    def scryfall(request: Request, timeout: float, context: object = None) -> io.BytesIO:
+    def scryfall(
+        request: Request, timeout: float, context: object = None
+    ) -> io.BytesIO:
         requests.append(request)
         if request.get_header("Accept") == "application/json":
             return io.BytesIO(json.dumps({"artist": "Test Artist"}).encode())

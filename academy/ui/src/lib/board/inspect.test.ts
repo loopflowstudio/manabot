@@ -144,4 +144,25 @@ describe('subjectInspection', () => {
     expect(subjectInspection("Ajani's Pridemate", of(11), at(), new Map([[11, card]])))
       .toEqual({ name: "Ajani's Pridemate", text: 'Whenever you gain life…', card });
   });
+
+  it('keeps a history line’s definition only while all its visible subjects agree', () => {
+    const white = permanent({ id: 81, name: 'Monk Token', definition_key: 'token.monk_1_1_w_prowess', text_box: 'Prowess' });
+    const second = { ...white, id: 82 };
+    const red = { ...second, definition_key: 'token.monk' };
+    const read = (...present: PermanentState[]) => subjectInspection('Monk Token', of(81, 82), at(...present), cards);
+    const ref = { of: 'key', target: white.definition_key };
+    expect(read(white, second)).toEqual({ name: 'Monk Token', text: 'Prowess', faceRef: ref, artRef: ref });
+    expect(read(white, red)).toEqual({ name: 'Monk Token', text: 'Prowess' });
+    expect(read(white)).toEqual({ name: 'Monk Token', text: null });
+    expect(read(white, { ...second, face_down: true }).faceRef).toBeUndefined();
+  });
+
+  it('keeps the name art for a history line about multiple named copies', () => {
+    const name = 'Superior Spider-Man';
+    const key = 'token.monk_1_1_w_prowess';
+    const first = permanent({ id: 81, name, definition_key: key, copy_of: { name: 'Monk Token' } });
+    expect(subjectInspection(name, of(81, 82), at(first, { ...first, id: 82 }), cards)).toEqual({
+      name, text: null, faceRef: { of: 'key', target: key }, artRef: { of: 'object', target: name },
+    });
+  });
 });

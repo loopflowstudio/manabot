@@ -354,7 +354,7 @@
                 aria-label={`${stackAccessibleName(item)}${referenced ? ` · #${item.entry.id}` : ''}${provenance.map(tag => `, ${tag}`).join('')}${item.targets.length ? `, targeting ${item.targets.join(' and ')}` : ''}${damageHistory ? `. ${damageHistory}` : ''}, ${mine(item.entry.controller) ? 'yours' : opponentName + "'s"}${item.offers.length ? ` — ${item.offers.map(placed => placed.offer.label).join('; ')}` : ''}`}
                 onclick={event => onstack(item, event.currentTarget)}
                 {...hover({ kind: 'stack', entry: item.entry.id })}>
-                <Thumb name={stackSubjectName(item)} />
+                <Thumb name={stackSubjectName(item)} object={item.card ?? item.source} />
                 <span class="entry-text">
                   <span class="entry-title">
                     <span class="truncate entry-name" title={stackName(item)}><ManaText text={stackName(item)} size={13} /></span>

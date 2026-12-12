@@ -722,9 +722,10 @@ the Moon** (if both apply, only `{T}: Add {C}` remains), whereas a stripped
 permanent with no surviving abilities shows `No abilities` and a basic
 **Forest** carries no extra chip;
 and **Ty Lee, Chi Blocker** shows `Prowess` on the board while leaving `Flash`
-to the inspection. Permanents with different effective abilities or status
-never share a pile, so a vanilla 1/1 Soldier token stays separate from a
-Firebending 1 Soldier token. Attacking and blocking do not take chip space: an
+to the inspection. Permanents with different definitions, effective abilities,
+or status never share a pile, so a vanilla 1/1 Soldier token stays separate
+from a Firebending 1 Soldier token, and a white prowess Monk Token stays
+separate from a red one. Attacking and blocking do not take chip space: an
 attacker steps toward the player it attacks and tilts a few degrees (one that
 tapped lies just past the quarter, a vigilant one stays upright), and a blocker
 is joined to its attacker by a line. Chips are placed whole and never clipped
@@ -1509,11 +1510,21 @@ happened.
 
 ### Card art
 
-Cards on the board, in replays and in the deck browser show their Scryfall
-art. There is nothing to run first: the first time a card is shown, the
-Academy server fetches its image and artist credit from Scryfall, saves them
-and serves them to the browser itself. Later views, and later launches, read
-the saved copy. The browser never contacts Scryfall.
+Cards, tokens and copies on the board, in replays and in the deck browser show
+their Scryfall art and printed frame details. There is nothing to run first:
+the first time an object is shown, the Academy server fetches its image and
+artist credit from Scryfall, saves them and serves them to the browser itself.
+Later views, and later launches, read the saved copy. The browser never
+contacts Scryfall.
+
+Face-up objects on the board, in hands, on the stack and in zones resolve art
+and printed frame color, type line, keywords and power/toughness by their
+catalog definition rather than display name alone. Distinct definitions that
+share a name — such as a white prowess Monk Token and a red prowess Monk Token,
+the different Beast Tokens, or a card and token both named Ajani's Pridemate —
+each show their own Scryfall art and colored frame. A copy whose own name
+replaces the copied card's name keeps art for its own name while showing the
+copied definition's printed face.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -1526,18 +1537,21 @@ ACADEMY_CARD_ART=off uv run --no-project managym academy
 
 A card is drawn with Academy's own procedural treatment until its image
 arrives, and keeps it when there is none: with art off, without a network
-connection, and for the few objects that have no printing (back faces and one
-token). A failed fetch is tried again after ten minutes. The first view of a
-new deck is therefore slower than later ones; requests to Scryfall are spaced
-100 ms apart.
+connection, on face-down permanents, for the few objects that have no printing
+(back faces and unprinted tokens), for ambiguous names in older recordings
+without definition keys, and for ambiguous history entries without a shared
+live definition. A failed fetch is tried again after ten minutes. The first
+view of a new deck is therefore slower than later ones; requests to Scryfall
+are spaced 100 ms apart.
 
-Art is requested only for cards your view already shows. An opponent's closed
-decklist causes no request, so the cache and its timing say nothing about
-cards you have not seen.
+Art is requested only for face-up objects and cards your view already shows.
+Face-down permanents and an opponent's closed decklist cause no request, so the
+cache and its timing say nothing about cards you have not seen.
 
 **Card art credits** in the Board's **Settings → View** and on the setup screen
-lists the artist, source and copyright of every image shown so far. The package
-itself contains no card images, and deleting the cache directory is safe.
+lists the artist and source, with separate credits for distinct printings even
+when two tokens share a display name. The package itself contains no card
+images, and deleting the cache directory is safe.
 
 ### Inspect a replay
 

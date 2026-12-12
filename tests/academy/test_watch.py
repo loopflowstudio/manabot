@@ -18,7 +18,7 @@ from managym.academy.watch import (
     create_watch,
     step_watch,
 )
-from managym.experience_projection import serialize_observation
+from managym.experience_projection import seat_hand_view
 from tests.academy.recordings import choice_at, recording_index
 
 
@@ -136,12 +136,7 @@ def test_watch_shows_both_hands_at_every_position(watch: WatchCreated) -> None:
     game = server._live_game_for_trace(trace_id).game
 
     def live_hands() -> dict[int, list[Any]]:
-        return {
-            seat: serialize_observation(game.env.observation_for_player(seat))["agent"][
-                "hand"
-            ]
-            for seat in (0, 1)
-        }
+        return {seat: seat_hand_view(game.env, seat) for seat in (0, 1)}
 
     # Before any step the only position is the board itself.
     opening = client.get(f"{url}/positions/latest?reveal=true").json()
