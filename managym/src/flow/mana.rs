@@ -8264,19 +8264,17 @@ impl Game {
                 .iter()
                 .filter_map(|source| {
                     let view = board.get(source.permanent)?;
-                    let basic = || {
-                        self.state[source.object]
-                            .supertypes
-                            .iter()
-                            .any(|supertype| supertype.eq_ignore_ascii_case("basic"))
-                    };
                     Some(if view.is_creature() {
                         Reluctance::Creature
                     } else if !view.is_land() {
                         Reluctance::Permanent
                     } else {
+                        let is_basic = self.state[source.object]
+                            .supertypes
+                            .iter()
+                            .any(|supertype| supertype.eq_ignore_ascii_case("basic"));
                         Reluctance::for_land(
-                            basic(),
+                            is_basic,
                             !view.mana_abilities.is_empty(),
                             view.activated_abilities
                                 .iter()

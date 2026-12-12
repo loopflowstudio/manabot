@@ -2132,20 +2132,19 @@ different follow-ups may need incompatible spending remainders: the score is
 not a count of playable cards or a global optimum. Single-use abilities with
 the paid cost are excluded, including another source's equal-cost ability.
 
-Further ties prefer basic lands, other lands, utility lands, other permanents,
-then creatures; within those tiers, colorless output is preferred. A noncreature
-land counts as a utility land when it has any non-plain battlefield activation
-(an extra cost, choice, restriction, side effect, or non-mana ability) or more
-than one way to tap for mana — for example, Secret Tunnel, a dual land, or a
-basic Forest that also gains Swamp. A lone plain unrestricted `{T}: Add` mana
-ability keeps the ordinary land tier. A nonbasic land made a Mountain by
-Magus of the Moon ranks as a nonbasic land, and a basic Mountain enchanted by
-Imprisoned in the Moon ranks as a basic land. The class search stops after
-1024 arithmetic checks and keeps a payable candidate. Payments with saved
-obligations only receive surplus pruning. If fixed sources cannot pay, the
-planner may also select the color of a simple tap activation such as Kyoshi
-Village and removes surplus taps
-(keeping creatures, utility lands and dual lands untapped ahead of basics).
+Ties among fixed sources favor basic lands, other lands, utility lands, other
+permanents, then creatures. Within each tier, colorless output comes first.
+A land whose only battlefield activation taps for fixed, unrestricted mana
+with no extra cost or effect keeps its basic or nonbasic tier. For example,
+Magus of the Moon puts Dark Depths in the ordinary nonbasic tier. A second
+mana option or any other battlefield activation puts a noncreature land in
+the utility tier.
+
+The class search stops after 1024 arithmetic checks and keeps a payable
+candidate. Payments with saved obligations only receive surplus pruning.
+If fixed sources cannot pay, the planner can choose the output of a simple
+tap activation such as Kyoshi Village and use the same tiers to prune
+surplus taps.
 The preview shows that source and its output. In manual payment mode, sacrifices, life payments and abilities with other
 effects remain explicit payment choices. Native spending choices determine
 the exact mana receipt. Source preference has no setting.
