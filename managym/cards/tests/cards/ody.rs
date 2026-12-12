@@ -797,3 +797,68 @@ fn seize_the_day_fizzles_without_extra_phases_when_its_target_is_illegal() {
     settle(&mut s);
     assert!(s.game().state.turn.additional_combats.is_empty());
 }
+
+/// Seize the Day cast through High Fae Trickster during the opponent's main
+/// phase adds a combat in which that opponent is the attacking player; cast
+/// in their upkeep, it only untaps the creature.
+#[test]
+fn seize_the_day_cast_on_an_opponents_turn_gives_that_opponent_the_extra_combat() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Seize the Day", "Gray Ogre", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_until(
+        |s| {
+            s.active_player() == 1
+                && s.current_step() == StepKind::Main
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "player 0 never got priority in the opponent's main phase".into(),
+    );
+    let seize = crate::support::game::force_new_card_in_hand(&mut s, 0, "Seize the Day");
+    s.set_player_mana_pool(0, "20RRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, seize);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+        "the extra combat never asked for attackers".into(),
+    );
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.active_player(), 1);
+    assert!(s.game().state.turn.additional_combats.is_empty());
+    assert!(s.game().state.turn.combat_followed_by_main);
+}
+
+/// Cast outside any main phase, Seize the Day untaps the target and adds
+/// nothing else.
+#[test]
+fn seize_the_day_cast_outside_a_main_phase_only_untaps() {
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Seize the Day", "Gray Ogre", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.advance_until(
+        |s| {
+            s.active_player() == 1
+                && s.current_step() == StepKind::Upkeep
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "player 0 never got priority in the opponent's upkeep".into(),
+    );
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    let seize = crate::support::game::force_new_card_in_hand(&mut s, 0, "Seize the Day");
+    s.set_player_mana_pool(0, "20RRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, seize);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[ogre].as_ref().unwrap().tapped);
+    assert!(s.game().state.turn.additional_combats.is_empty());
+}

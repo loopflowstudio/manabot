@@ -829,3 +829,100 @@ fn narsets_reversal_copies_a_spell_without_targets() {
     // The copy drew two and the original came back.
     assert_eq!(crate::support::inspect::hand(&s, 0).len(), hand_before + 3);
 }
+
+/// Narset's Reversal's copy of an X spell has the original's X, so a Crackle
+/// with Power cast for X=1 is copied for the same five damage.
+#[test]
+fn narsets_reversal_copy_keeps_the_original_x() {
+    use crate::support::{
+        inspect::now,
+        play::{cast, cast_owned, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Crackle with Power", "Narset's Reversal"]);
+    s.set_player_mana_pool(0, "RRRRR");
+    let crackle = cast_owned(&mut s, "Crackle with Power");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    s.set_player_mana_pool(0, "UUR");
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, crackle))));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+}
+
+/// A copy of a modal spell keeps the original's mode: Narset's Reversal's copy
+/// of Emerald Charm's third mode asks only for that mode's targets.
+#[test]
+fn narsets_reversal_copy_of_a_modal_spell_keeps_the_mode() {
+    use crate::support::{
+        inspect::now,
+        play::{cast, choose_mode, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, stack_object::StackObject},
+    };
+    let mut s = five_color_setup(&["Emerald Charm", "Narset's Reversal", "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+    s.set_player_mana_pool(0, "G");
+    let charm = cast(&mut s, "Emerald Charm");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(angel)));
+    s.set_player_mana_pool(0, "UUR");
+    cast(&mut s, "Narset's Reversal");
+    assert!(s.choose_target(Target::StackSpell(now(&s, charm))));
+    resolve_top(&mut s);
+    s.take_action_by_type(ActionType::DeclineChoice);
+    let copies: Vec<_> = s
+        .game()
+        .state
+        .stack_objects
+        .iter()
+        .filter_map(|object| match object {
+            StackObject::Spell(spell) => Some(spell.chosen_modes.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(copies, [vec![2]]);
+}
+
+/// CR 704.5e: a copy of a spell returned to its owner's hand ceases to exist
+/// instead of staying in the hand.
+#[test]
+fn narsets_reversal_returning_a_copy_makes_it_cease_to_exist() {
+    use crate::support::{
+        inspect::{hand, now, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::agent::action::ActionType;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        stack_object::StackObject,
+        zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Lightning Bolt", "Fork", "Narset's Reversal"]);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(bolt));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    let StackObject::Spell(fork_copy) = s.game().state.stack_objects.last().unwrap().clone() else {
+        panic!("expected Fork's copy on the stack");
+    };
+    cast(&mut s, "Narset's Reversal");
+    let hand_before = hand(&s, 0).len();
+    assert!(s.choose_target(Target::StackSpell(now(&s, fork_copy.object))));
+    resolve_top(&mut s);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    assert_eq!(hand(&s, 0).len(), hand_before);
+    assert_ne!(zone_of(&s, fork_copy.object), Some(ZoneType::Hand));
+}
