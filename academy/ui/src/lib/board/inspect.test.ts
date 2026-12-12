@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CardState, PermanentState } from '$lib/types';
 import type { CardFace } from '$lib/card-faces.svelte';
-import { counterTerms, inspected, labelText, offeredCards, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
+import { cardTurnTerms, counterTerms, inspected, labelText, offeredCards, permissionTerms, ptProvenance, signed, subjectInspection } from './inspect';
 
 const face: CardFace = { cost: '{G}{W}', colors: ['G', 'W'], type_line: 'Creature — Human Soldier Ally', keywords: ['trample'], power: 1, toughness: 1 };
 function permanent(extra: Partial<PermanentState>): PermanentState {
@@ -185,4 +185,22 @@ it('inspects an offered card by its catalog key when the board has no card row',
   expect(inspected({ kind: 'offered', id: 71, scope: 'game' }, {
     scope: 'game', historyScope: 'game', stack: [], permanents: new Map(), cards: new Map(), history: [], offered,
   })).toEqual({ name, text: null, artRef: ref, faceRef: ref });
+});
+
+it('reads at most one graveyard arrival for every flag combination', () => {
+  for (const arrival of [false, true]) {
+    for (const death of [false, true]) {
+      for (const discard of [false, true]) {
+        const terms = cardTurnTerms({
+          put_into_graveyard_this_turn: arrival,
+          from_battlefield_this_turn: death, discarded_this_turn: discard,
+        });
+        expect(terms).toEqual(
+          discard ? ['Discarded this turn']
+            : death ? ['Put into the graveyard from the battlefield this turn']
+            : arrival ? ['Put into the graveyard this turn'] : [],
+        );
+      }
+    }
+  }
 });

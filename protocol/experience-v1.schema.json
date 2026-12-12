@@ -1232,6 +1232,10 @@
             "null"
           ]
         },
+        "discarded_this_turn": {
+          "description": "This card was discarded into the graveyard this turn.",
+          "type": "boolean"
+        },
         "drawn_this_turn": {
           "description": "A recorded draw visible to this hand card's viewer.",
           "type": "boolean"
@@ -1245,6 +1249,10 @@
         },
         "face_down": {
           "description": "Foretold and face down in exile; only its owner's views list it.",
+          "type": "boolean"
+        },
+        "from_battlefield_this_turn": {
+          "description": "This card entered the graveyard from the battlefield this turn.",
           "type": "boolean"
         },
         "id": {
@@ -1274,6 +1282,10 @@
             "null"
           ],
           "format": "int32"
+        },
+        "put_into_graveyard_this_turn": {
+          "description": "This card entered the graveyard this turn.",
+          "type": "boolean"
         },
         "registry_key": {
           "type": "integer",

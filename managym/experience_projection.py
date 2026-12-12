@@ -145,6 +145,12 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["face_down"] = True
         if card.drawn_this_turn:
             details["drawn_this_turn"] = True
+        if card.put_into_graveyard_this_turn:
+            details["put_into_graveyard_this_turn"] = True
+        if card.from_battlefield_this_turn:
+            details["from_battlefield_this_turn"] = True
+        if card.discarded_this_turn:
+            details["discarded_this_turn"] = True
         permissions = [
             _serialize_cast_permission(grant) for grant in card.cast_permissions
         ]
