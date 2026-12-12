@@ -360,3 +360,29 @@ fn bramble_armor_attaches_as_it_enters() {
         "free, on the opponent's turn"
     );
 }
+
+/// Adeline's power counts every creature its controller has, itself included;
+/// "whenever you attack" fires for another attacker and makes a tapped, attacking Human.
+#[test]
+fn adeline_attack_trigger_makes_an_attacking_human_and_power_counts_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::tapped,
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&["Adeline, Resplendent Cathar", "Bear Cub"]);
+    let adeline = s.force_permanent_on_battlefield(0, "Adeline, Resplendent Cathar");
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    assert_eq!(s.game().characteristics(adeline).power, 2);
+    clear_summoning_sickness(&mut s, cub);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, cub);
+    resolve_top(&mut s);
+    let humans = s.battlefield_permanents_named(0, "Human Token");
+    assert_eq!(humans.len(), 1);
+    assert!(tapped(&s, humans[0]));
+    assert!(s.game().state.combat.as_ref().unwrap().defender(humans[0]).is_some());
+    assert_eq!(s.game().characteristics(adeline).power, 3);
+}
