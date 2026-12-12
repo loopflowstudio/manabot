@@ -1,0 +1,14 @@
+at: 5363cad170e2685f9763da430c8495381afaec91
+first:
+  - path: managym/src/flow/interchangeable.rs
+    why: chooser-scoped fold viewer
+  - path: managym/src/flow/identity.rs
+    why: action_space_chooser helper
+  - path: managym/src/flow/tick.rs
+  - path: managym/src/agent/decision_surface.rs
+  - path: managym/tests/interchangeable.rs
+    why: Duress regressions
+  - path: managym/src/scene/tests.rs
+  - path: managym/README.md
+    why: docs
+  - path: docs/engine.md
