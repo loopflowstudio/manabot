@@ -34,6 +34,82 @@
     "text_box": "You gain X life if {G} was spent to cast this spell and X life if {W} was spent to cast this spell. (Do both if {G}{W} was spent.)"
   },
   {
+    "key": "shm.devoted_druid",
+    "scryfall_id": "820e2f07-f637-4144-b45a-0e1430dcf55e",
+    "name": "Devoted Druid",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 0,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "AddCounters", "kind": "minus_one_minus_one", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Untap", "what": "This"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{G}"}],
+    "text_box": "{T}: Add {G}.\nPut a -1/-1 counter on this creature: Untap this creature."
+  },
+  {
+    "key": "shm.faerie_macabre",
+    "scryfall_id": "ead8befa-27dd-4ec4-b317-1c231407e0ac",
+    "name": "Faerie Macabre",
+    "mana_cost": "{1}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 2},
+            "effects": [{"effect": "Move", "what": "AllTargets", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nDiscard this card: Exile up to two target cards from graveyards."
+  },
+  {
+    "key": "shm.manamorphose",
+    "scryfall_id": "50283122-b8c4-4fb3-8eba-6252b72222f4",
+    "name": "Manamorphose",
+    "mana_cost": "{1}{R/G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "AddManaCombination",
+        "amount": 2,
+        "colors": ["White", "Blue", "Black", "Red", "Green"]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Add two mana in any combination of colors.\nDraw a card."
+  },
+  {
+    "key": "shm.painters_servant",
+    "scryfall_id": "be407a81-b25a-4e5d-845e-be0cc0d18db8",
+    "name": "Painter's Servant",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Scarecrow"],
+    "power": 1,
+    "toughness": 3,
+    "statics": [
+      {"static": "Continuous", "scope": "AllObjects", "modifications": ["AddChosenColor"]}
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Color"}],
+    "text_box": "As this creature enters, choose a color.\nAll cards that aren't on the battlefield, spells, and permanents are the chosen color in addition to their other colors."
+  },
+  {
     "key": "shm.plague_of_vermin",
     "scryfall_id": "231613d6-d3b8-4b41-bc93-4d5da3fec5d0",
     "name": "Plague of Vermin",

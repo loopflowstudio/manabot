@@ -366,6 +366,16 @@ fn vocabulary_words() -> Vec<Word> {
     words
 }
 
+fn effective_colors(game: &Game, id: ObjectId, added: u8) -> Option<Vec<Color>> {
+    let bits = game.color_override_bits(id, added);
+    (bits != 0).then(|| {
+        Color::COLORS
+            .into_iter()
+            .filter(|color| bits & color.bit() != 0)
+            .collect()
+    })
+}
+
 pub(crate) fn program(value: &impl Serialize) -> Result<Program, SceneReadError> {
     rules_tokens_unchecked(value, default_content_pack())
         .map_err(|error| SceneReadError::projection(error.to_string()))
@@ -902,6 +912,13 @@ impl Projection<'_> {
                 )?;
                 if let Some(name) = s.spent.creature_type() {
                     self.entry_answer(node, &ValueChoice::CreatureType(name.to_owned()))?;
+                }
+                if let Some(colors) =
+                    effective_colors(self.game, s.object, self.game.global_added_colors())
+                {
+                    self.nodes[node]
+                        .programs
+                        .push(fact(TextTerm::EffectiveColors, program(&colors)?));
                 }
                 if let Some(keywords) = granted {
                     self.nodes[node].programs.push(fact(

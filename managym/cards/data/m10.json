@@ -96,6 +96,31 @@
     "text_box": "Counter target creature spell."
   },
   {
+    "key": "m10.goblin_chieftain",
+    "scryfall_id": "f5c8a4a4-1611-4188-9c59-8aefb016b5ad",
+    "name": "Goblin Chieftain",
+    "mana_cost": "{1}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "subtype": "Goblin"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, {"AddKeywords": ["haste"]}]
+      }
+    ],
+    "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nOther Goblin creatures you control get +1/+1 and have haste."
+  },
+  {
     "key": "m10.honor_of_the_pure",
     "scryfall_id": "35a40f09-d16a-43c7-b4fd-244f45883a47",
     "name": "Honor of the Pure",

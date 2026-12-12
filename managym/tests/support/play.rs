@@ -658,6 +658,12 @@ pub fn castable(s: &mut Scenario, id: ObjectId) -> bool {
     can_cast(s, id)
 }
 
+/// Give player 0 exactly `pool` and report whether `id` can be cast.
+pub fn castable_with_pool(s: &mut Scenario, pool: &str, id: ObjectId) -> bool {
+    s.set_player_mana_pool(0, pool);
+    castable(s, id)
+}
+
 /// Play player 0's library copy of a land with the ordinary land action.
 pub fn play_land(s: &mut Scenario, name: &str) -> PermanentId {
     let id = move_to_hand(s, name);

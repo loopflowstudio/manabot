@@ -351,6 +351,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         }),
         permanent(Modification::SetColors([Color::Red].into_iter().collect())),
         permanent(Modification::SetChosenColor),
+        permanent(Modification::AddChosenColor),
         permanent(Modification::AddChosenCreatureType),
         permanent(Modification::AddColors([Color::Blue].into_iter().collect())),
         permanent(Modification::GrantActivated(Box::default())),
@@ -1684,6 +1685,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::WasCreated { .. } => "TriggerCondition::WasCreated",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::Exploits { .. } => "TriggerCondition::Exploits",
+        TriggerCondition::Championed { .. } => "TriggerCondition::Championed",
         TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
@@ -1942,6 +1944,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Exploits {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             sacrificed: CardPredicate::nontoken(),
+        },
+        TriggerCondition::Championed {
+            subject: this(),
+            exiled: CardPredicate::subtype("Faerie"),
         },
         TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
@@ -3473,6 +3479,7 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             with_counters: Vec::new(),
             entry_modifications: Vec::new(),
             linked: None,
+            optional: false,
             attacking_player: None,
             attach_to: None,
         };
@@ -3481,7 +3488,11 @@ fn every_object_and_player_selector_reaches_the_learning_tokens() {
             "{name}"
         );
     }
-    for linked in [LinkedExile::WithSource, LinkedExile::UntilSourceLeaves] {
+    for linked in [
+        LinkedExile::WithSource,
+        LinkedExile::UntilSourceLeaves,
+        LinkedExile::Champion,
+    ] {
         let effect = Effect::exile_linked(ObjectSelector::This, linked);
         let name = format!("LinkedExile::{linked:?}");
         assert!(tokens_of(&spell(vec![effect])).contains(&(TokenKind::Variant, name_value(&name))));
@@ -4614,6 +4625,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         discarded_this_turn => [Excluded("v11 policy inputs are frozen")],
         counters => [FactOccurrence(FactKind::Counter)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
+        colors => [FactOccurrence(FactKind::EffectiveColor)],
     }));
     fields.extend(encoding!(CastPermissionData {
         player_id => [Columns(Card, card::PERMISSION, 2)],
@@ -4839,6 +4851,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         from_prepared => [column(Stack, stack::FROM_PREPARED)],
         flashback => [column(Stack, stack::FLASHBACK)],
         chosen_creature_type => [FactOccurrence(FactKind::ChosenSubtype)],
+        colors => [FactOccurrence(FactKind::EffectiveColor)],
         spell => [Identity, Rows("SpellData below")],
     }));
     fields.extend(encoding!(SpellData {

@@ -464,6 +464,7 @@ impl TokenSource {
                         &row.printed,
                         ObjectKind::Token,
                         source.as_ref(),
+                        0,
                     )
                 }),
             Self::Copy { values, exceptions } => {
@@ -471,7 +472,7 @@ impl TokenSource {
                 for exception in exceptions {
                     exception.apply(face.to_mut());
                 }
-                predicate.matches_printed_spell(&face, ObjectKind::Token, source.as_ref())
+                predicate.matches_printed_spell(&face, ObjectKind::Token, source.as_ref(), 0)
             }
         }
     }
@@ -1415,7 +1416,10 @@ pub(crate) enum EventBinding {
     /// counter was placed.
     CountersPut,
     Moved {
-        linked: Option<(crate::state::ability::LinkedAbilitySource, bool)>,
+        linked: Option<(
+            crate::state::ability::LinkedAbilitySource,
+            crate::state::ability::LinkedExile,
+        )>,
         shuffle: bool,
         library_end: Option<crate::state::ability::LibraryEnd>,
         reveal: bool,
@@ -2571,6 +2575,44 @@ impl Game {
                 self.process_event_batch(&sources, &[]);
             }
         }
+        // CR 702.72c: a permanent exiled by a champion ability is championed
+        // by the ability's source, matched before it leaves the battlefield.
+        if let EventBinding::Moved {
+            linked: Some((champion, crate::state::ability::LinkedExile::Champion)),
+            ..
+        } = batch.binding
+        {
+            let controller = self
+                .lookup_current_permanent(champion.creator)
+                .ok()
+                .and_then(|id| self.state.permanents[id].as_ref())
+                .map(|permanent| permanent.controller);
+            let mut championed = false;
+            for pending in &batch.events {
+                if let (
+                    Some(controller),
+                    ProposedEvent::ZoneMove {
+                        object_id,
+                        from: Some(ZoneType::Battlefield),
+                        to: ZoneType::Exile,
+                        ..
+                    },
+                ) = (controller, &pending.event)
+                {
+                    if self.proposal_is_current(&pending.event) {
+                        self.emit(GameEvent::PermanentChampioned {
+                            champion: champion.creator,
+                            championed: *object_id,
+                            controller,
+                        });
+                        championed = true;
+                    }
+                }
+            }
+            if championed {
+                self.process_event_batch(&sources, &[]);
+            }
+        }
         // CR 704.8: deaths and opposing-counter removal are simultaneous.
         // Departure LKI and look-back sources still see both kinds of counters.
         if matches!(batch.binding, EventBinding::Deaths) {
@@ -2933,10 +2975,11 @@ impl Game {
         self.link_entry_exiles(batch, &results);
         self.record_created_tokens(batch, &results);
         if let EventBinding::Moved {
-            linked: Some((linked_source, returns)),
+            linked: Some((linked_source, linked_exile)),
             ..
         } = batch.binding
         {
+            let returns = linked_exile == crate::state::ability::LinkedExile::UntilSourceLeaves;
             for (pending, result) in batch.events.iter().zip(&results) {
                 let origin = match &pending.event {
                     ProposedEvent::ZoneMove { from, .. } => *from,
@@ -3365,7 +3408,7 @@ impl Game {
         }
         let player = self.entry_controller(object_id, entry);
         let enchant = face.enchant().filter(|_| !face.types.is_creature());
-        let aura = super::resolution::TargetingSource::printed(player, face);
+        let aura = self.face_targeting_source(player, face);
         let can_enchant = |id: PermanentId, spec: &crate::state::ability::TargetSpec| {
             spec.permanent_clause().is_some_and(|clause| {
                 self.permanent_matches_clause(id, clause, player, Asker::Source(object_id))
@@ -4092,7 +4135,7 @@ impl Game {
             .lookup_current_permanent(object)
             .ok()
             .and_then(|id| self.state.permanents[id].as_ref().map(|p| p.controller))
-            .or_else(|| self.spell_info(object).map(|spell| spell.controller))
+            .or_else(|| self.spell_controller(object))
             .unwrap_or(face.owner);
         move |source, controller, effect| match effect {
             ReplacementEffect::GraveyardInstead {
@@ -7864,6 +7907,98 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["Frog Token", "Hero Token"]);
+    }
+
+    #[test]
+    fn graveyard_replacements_follow_the_spell_controller_then_the_card_owner() {
+        use crate::state::{
+            ability::Whose,
+            card::{GraveyardMover, ReplacementZone},
+            game_object::Target,
+            mana::Color,
+            permanent::ValueChoice,
+            stack_object::TargetAnswers,
+        };
+
+        let owner = PlayerId(0);
+        let caster = PlayerId(1);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("owner", [("Lightning Bolt".into(), 40)].into()),
+                PlayerConfig::new("caster", [("Painter's Servant".into(), 40)].into()),
+            ],
+            614_901,
+            false,
+        );
+        let painter = game
+            .scenario_force_battlefield(caster, "Painter's Servant", true)
+            .unwrap();
+        game.state.permanents[painter].as_mut().unwrap().chosen =
+            Some(ValueChoice::Color(Color::Blue).into());
+        let source = game.permanent_object(painter).unwrap();
+        let effects = [Actor::AnyPlayer, Actor::You, Actor::Opponent].map(|actor| {
+            ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::cards(Whose::controlled_by(actor), Default::default()),
+                to: ReplacementZone::Exile,
+            }
+        });
+        game.state[source].replacement_effects = effects.to_vec();
+
+        let card = game.library_from_top(owner).next().unwrap();
+        let hand = game.move_object(card, ZoneType::Hand);
+        let spell = game
+            .push_spell_to_stack(
+                game.latest_appearance(hand).unwrap(),
+                caster,
+                TargetAnswers {
+                    chosen: vec![Target::Player(owner)],
+                    clauses: vec![0],
+                    ..Default::default()
+                },
+                Default::default(),
+            )
+            .unwrap()
+            .into_id();
+
+        let mut mover = spell;
+        for (chooser, scope) in [(caster, 1), (owner, 2)] {
+            let proposal =
+                game.zone_move_proposal(mover, ZoneType::Graveyard, ZoneEntry::default());
+            let mut batch = game.event_batch(EventBinding::None, [proposal]);
+            let super::BatchProgress::Decision(decision) =
+                game.advance_event_batch(&mut batch, None)
+            else {
+                panic!("expected competing graveyard replacements");
+            };
+            let Decision::OrderReplacement { player, candidates } = *decision else {
+                panic!("expected replacement order");
+            };
+            assert_eq!(player, chooser);
+            assert_eq!(
+                candidates,
+                [0, scope].map(|index| ReplacementCandidate::printed(
+                    source,
+                    index,
+                    effects[index].clone()
+                ))
+            );
+            game.choose_replacement(&mut batch, &candidates[1]);
+            let super::BatchProgress::Complete { results, .. } =
+                game.advance_event_batch(&mut batch, None)
+            else {
+                panic!("the chosen replacement should exile the card");
+            };
+            let exiled = results[0].arrivals().next().unwrap();
+            assert_eq!(game.state.zones.zone_of(exiled), Some(ZoneType::Exile));
+            mover = game.move_object(exiled, ZoneType::Hand);
+        }
+
+        game.move_object(source, ZoneType::Exile);
+        assert_eq!(game.spell_controller(mover), None);
+        assert_eq!(game.spell_controller(spell), Some(caster));
+        let lki = &game.state.spell_lki[&spell];
+        assert_eq!(lki.colors, [Color::Red, Color::Blue].into());
+        assert_eq!(lki.targets, [Target::Player(owner)]);
     }
 
     #[test]

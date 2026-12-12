@@ -359,6 +359,11 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             subject_description(subject, attached),
             predicate_description(sacrificed, "creature")
         ),
+        TriggerCondition::Championed { subject, exiled } => format!(
+            "When {} is championed with {}",
+            predicate_description(exiled, "permanent"),
+            subject_description(subject, attached)
+        ),
         TriggerCondition::Expend(amount) => format!("Whenever you expend {amount}"),
         TriggerCondition::YouCastThis => "When you cast this spell".into(),
         TriggerCondition::YouCycleThis => "When you cycle this card".into(),
@@ -1980,6 +1985,7 @@ fn bounded_return_description(
         with_counters,
         entry_modifications,
         linked: None,
+        optional: false,
         library_end: None,
         unrevealed: false,
         face_down: false,
@@ -2526,6 +2532,7 @@ fn move_description(
             let mut text = format!("Exile {what}");
             match linked {
                 Some(LinkedExile::WithSource) => text.push_str(" with this"),
+                Some(LinkedExile::Champion) => text.push_str(" with this (champion)"),
                 Some(LinkedExile::UntilSourceLeaves) => {
                     text.push_str(" until this leaves the battlefield")
                 }
@@ -3696,11 +3703,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             PlayerSelector::You => format!("{}{}acrifice {}", if *exploit { "Exploit: " } else { "" }, if *optional { "You may s" } else { "S" }, selector_description(triggering, what)),
             _ => format!("{} sacrifices {} they control", player_description(triggering, who), selector_description(triggering, what)),
         },
-        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, library_end, unrevealed, face_down: _, attach_to } => {
+        Move { what, to, tapped, transformed, attacking, attacking_player, under, with_counters, entry_modifications, linked, optional, library_end, unrevealed, face_down: _, attach_to } => {
             if let Some(end) = library_end { library_placement(&selector_description(triggering, what), *end) }
             else if *unrevealed && *to == ZoneType::Hand { format!("Put {} into its owner's hand without revealing it", selector_description(triggering, what)) }
             else {
                 let mut text = move_description(triggering, what, *to, *tapped, *transformed, attacking.then_some(attacking_player.as_ref()), under.as_ref(), with_counters, *linked);
+                if *optional { text.insert_str(0, "You may "); }
                 match attach_to {
                     Some(AttachHost::Player(player)) => text.push_str(&format!(" attached to {}", player_description(triggering, player))),
                     Some(AttachHost::Permanent(host)) => text.push_str(&format!(" attached to {}", selector_description(triggering, host))),
@@ -4636,6 +4644,9 @@ fn modification_sentence(
                 .join(" and ")
         ),
         Modification::SetChosenColor => format!("{subject} becomes the chosen color{until}"),
+        Modification::AddChosenColor => {
+            format!("{subject} becomes the chosen color in addition to its other colors{until}")
+        }
         Modification::GrantEmbalm => format!("{subject} gains embalm{until}"),
         Modification::AddChosenCreatureType => {
             format!("{subject} becomes the chosen creature type{until}")
@@ -6165,6 +6176,7 @@ mod tests {
                     with_counters: Vec::new(),
                     entry_modifications: Vec::new(),
                     linked: None,
+                    optional: false,
                     library_end: None,
                     attacking_player: None,
                     attach_to: None,
