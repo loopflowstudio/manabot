@@ -102,8 +102,6 @@ pub enum FactKind {
     /// A counter kind (id) its controller put on this permanent's current
     /// appearance this turn (CR 122.6); value: 1.
     CounterPutThisTurn = 24,
-    /// The number a permanent chose as it entered (CR 607.2d); value: 1.
-    ChosenNumber = 25,
 }
 
 impl FactKind {
@@ -115,7 +113,7 @@ impl FactKind {
         }
     }
 
-    pub const ALL: [FactKind; 24] = [
+    pub const ALL: [FactKind; 23] = [
         FactKind::Counter,
         FactKind::AddedSubtype,
         FactKind::SetName,
@@ -139,7 +137,6 @@ impl FactKind {
         FactKind::ChosenParity,
         FactKind::CombatDamageSource,
         FactKind::CounterPutThisTurn,
-        FactKind::ChosenNumber,
     ];
 }
 
@@ -1430,13 +1427,11 @@ fn facts(
                 ValueChoice::CardName(s) => default_content_pack()
                     .catalog_name(s)
                     .map(|name| (FactKind::ChosenName, name_value(name))),
-                ValueChoice::Number(number) => Some((
-                    FactKind::ChosenNumber,
-                    name_value_fmt(format_args!("Number::{number}")),
-                )),
                 // Chosen objects are relation rows (`chosen_permanents`).
-                // The frozen layout has no anchor-word fact.
-                ValueChoice::AnchorWord(_) | ValueChoice::Objects(_) => None,
+                // Numbers and anchor words have no fact in the frozen layout.
+                ValueChoice::AnchorWord(_) | ValueChoice::Number(_) | ValueChoice::Objects(_) => {
+                    None
+                }
             };
             if let Some((kind, id)) = fact {
                 push(object, kind, id, 1);

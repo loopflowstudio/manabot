@@ -123,18 +123,8 @@ fn earlier_archive_layout(
     layout: &ObservationLayout,
     writer_schema: &str,
 ) -> PyResult<ObservationLayout> {
+    // The newest writers appended the plays-outside-hand turn column.
     let mut layout = layout.clone();
-    // The newest writers appended chosen-number facts.
-    let facts = layout.arrays.get_mut("facts").unwrap();
-    facts.row_kinds.remove(&(FactKind::ChosenNumber as u8));
-    facts.row_kind_names.remove("chosen_number");
-    facts.columns[fact::KIND].value.kind = ValueKind::Category {
-        size: FactKind::CounterPutThisTurn as u16,
-    };
-    if writer_schema == schema(&layout) {
-        return Ok(layout);
-    }
-    // The next writers appended the plays-outside-hand turn column.
     truncate_columns(
         &mut layout,
         "player_turn_state",

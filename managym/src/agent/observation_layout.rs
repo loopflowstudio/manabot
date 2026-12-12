@@ -928,7 +928,6 @@ fn fact_row_kind(kind: FactKind) -> (&'static str, &'static str) {
         FactKind::ChosenName => ("chosen_name","id: chosen card name; value: 1"),
         FactKind::ChosenOpponent => ("chosen_opponent", "id: viewer-relative chosen opponent token; value: 1"),
         FactKind::ChosenParity => ("chosen_parity", "id: Parity::Odd or Parity::Even token; value: 1"),
-        FactKind::ChosenNumber => ("chosen_number", "id: Number::N token for the number the permanent chose as it entered; value: 1"),
         FactKind::CombatDamageSource => ("combat_damage_source", "object: the damaged player; source_definition: the source's shown definition as it dealt combat damage this turn (0 face down); value: 1 if it was legendary then"),
         FactKind::CounterPutThisTurn => ("counter_put_this_turn", "id: counter kind token its controller put on this permanent this turn; value: 1"),
         FactKind::SetName => ("set_name", "id: set-name token; value: 1"),
