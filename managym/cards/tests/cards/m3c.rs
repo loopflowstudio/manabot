@@ -131,3 +131,28 @@ fn cr_122_1_final_act_exiles_graveyards_and_strips_opponent_counters_only() {
     assert_eq!(permanent_named(&s, "Llanowar Elves"), elves);
     assert!(s.game().permanent_object(ogre).is_some());
 }
+
+/// Final Act performs chosen modes in the order written (CR 700.2): the
+/// creature destroyed by the first mode is in the graveyard the fourth exiles.
+#[test]
+fn final_act_performs_chosen_modes_in_written_order() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, settle},
+    };
+    let mut s = five_color_setup(&["Final Act", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "4BB");
+    cast(&mut s, "Final Act");
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    settle(&mut s);
+    let count = |zone| {
+        s.game()
+            .state
+            .zone_cards(zone, managym::state::game_object::PlayerId(1))
+            .count()
+    };
+    assert_eq!(count(ZoneType::Exile), 1);
+    assert_eq!(count(ZoneType::Graveyard), 0);
+}

@@ -1,1 +1,3 @@
 {"card":"m3c.disa_the_restless","published_at":"2024-06-07","ruling_hash":"b65f1c1f0127","status":"tested","test":"cards::m3c::cr_111_11_disa_creates_a_token_with_tarmogoyf_oracle_characteristics","summary":"Disa creates a Tarmogoyf token with the Oracle card's characteristics."}
+{"card":"m3c.final_act","published_at":"2024-06-07","ruling_hash":"d4b540585194","status":"tested","summary":"Chosen modes are performed in the order written.","test":"cards::m3c::final_act_performs_chosen_modes_in_written_order"}
+{"card":"m3c.final_act","published_at":"2024-06-07","ruling_hash":"ddb5c43ba381","status":"needs","summary":"Energy, experience, rad and ticket counters on players are also removed.","needs":["player-counters-energy-experience-rad-ticket"]}

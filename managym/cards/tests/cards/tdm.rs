@@ -9406,6 +9406,35 @@ fn elspeth_doubled_tokens_arrive_tapped_and_attacking_too() {
     }
 }
 
+/// Primal Vigor's extra tokens also arrive tapped and attacking when the
+/// original token creation says so (CR 614.1a, 111.1).
+#[test]
+fn primal_vigor_extra_tokens_are_tapped_and_attacking_too() {
+    let mut s = funded(&[
+        "Dalkovan Encampment",
+        "Gray Ogre",
+        "Elspeth, Storm Slayer",
+        "Primal Vigor",
+    ]);
+    field(&mut s, 0, "Mountain");
+    field(&mut s, 0, "Primal Vigor");
+    enter_and_settle(&mut s, "Elspeth, Storm Slayer");
+    let camp = field(&mut s, 0, "Dalkovan Encampment");
+    let ogre = field(&mut s, 0, "Gray Ogre");
+    activate(&mut s, camp, 0);
+    settle(&mut s);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, ogre);
+    resolve_top(&mut s);
+    // Elspeth's four Warriors (see the test above) double again.
+    let warriors = s.battlefield_permanents_named(0, "Warrior Token");
+    assert_eq!(warriors.len(), 8);
+    for warrior in warriors {
+        assert!(tapped(&s, warrior));
+        assert!(observed(&s, warrior).attacking);
+    }
+}
+
 /// Neriv: damage is divided before it is doubled.
 #[test]
 fn neriv_doubles_each_share_after_damage_is_divided() {
