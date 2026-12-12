@@ -1833,6 +1833,16 @@ impl Game {
                                 .count()
                                 >= usize::from(n)
                         }
+                        AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
+                            let defending = |id| match destination(id) {
+                                AttackTarget::Player(p) => p == source_controller,
+                                AttackTarget::Permanent(object) => {
+                                    self.source_controller(object) == Some(source_controller)
+                                }
+                            };
+                            attackers.iter().filter(|&&other| defending(other)).count()
+                                >= usize::from(n)
+                        }
                         AttackSize::WithGreaterPower => training_attackers
                             .get_or_insert_with(|| self.training_attackers(attackers))
                             .contains(&id),

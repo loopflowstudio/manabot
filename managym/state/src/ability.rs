@@ -2291,6 +2291,9 @@ pub enum AttackSize {
     /// At least this many declared creatures attack the same defender as the
     /// matching attacker ("attacks you with two or more creatures").
     AtLeastAtDefender(u8),
+    /// At least this many declared creatures attack the trigger controller and/or
+    /// planeswalkers they control (CR 508.1b; "attacks you and/or planeswalkers you control").
+    AtLeastAtPlayerAndPlaneswalkers(u8),
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
     /// At least this many declared attackers match the trigger's subject

@@ -474,6 +474,9 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 AttackSize::AtLeastAtDefender(n) => {
                     format!("{prefix} {attack} with at least {n} attackers at that defender")
                 }
+                AttackSize::AtLeastAtPlayerAndPlaneswalkers(n) => {
+                    format!("{prefix} {attack} with at least {n} attackers at that player and their planeswalkers")
+                }
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
                 }
