@@ -639,3 +639,6 @@ Remaining: #4 (landwalk: observation_encoder.rs:1570 emits detail "<X>walk" as u
 
 ## Pass 70
 Closed 10 rulings + sld zero-ruling card (18 missing left): arb Fight to the Death (4, new test), csp Fury (4, new timing test), lci d485, aer c642. Remaining 18: c13 9d3a994697f7; aer Mechanized Production x10 (0aa8,0ec0,399e,5d02,8513,9a1f,ae15,bc2a,c725,c757); lci 841b633cfe33; m21 Fiery Emancipation x3; m3c Final Act x2 (d4b5 order, ddb5 counter kinds); csp e81aaae2df9d. Then census/judge_qa/conformance, then #7.
+
+## Pass 71
+Closed 3 (c13 9d3a via tdm test, m3c d4b5 test, m3c ddb5 as `needs: player-counters-energy-experience-rad-ticket` — CounterKind has none of those). 15 remain: aer Mechanized Production x10, lci 841b633cfe33, m21 Fiery Emancipation x3, csp e81aaae2df9d. Notes: choose_mode is 0-indexed ascending; modal tests live in `--test m`, tdm in `--test tdm`. Then census/judge_qa/conformance/rules_tests, then #7.
