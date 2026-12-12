@@ -1046,8 +1046,8 @@
             "player": "TargetController",
             "effects": [
               {
-                "effect": "ChooseOne",
-                "options": [[{"effect": "Move", "what": "Target", "to": "Exile"}], []]
+                "effect": "May",
+                "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
               }
             ]
           },
@@ -1430,11 +1430,8 @@
                   "amount": 1
                 },
                 {
-                  "effect": "ChooseOne",
-                  "options": [
-                    [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}],
-                    []
-                  ]
+                  "effect": "May",
+                  "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Graveyard"}]
                 }
               ]
             }
@@ -7035,9 +7032,7 @@
             {
               "effect": "ForPlayer",
               "player": "TriggeringPlayer",
-              "effects": [
-                {"effect": "ChooseOne", "options": [[{"effect": "DrawCards", "count": 1}], []]}
-              ]
+              "effects": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
             },
             {
               "effect": "If",
