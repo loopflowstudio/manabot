@@ -73,3 +73,37 @@ fn primal_vigor_doubles_plus_one_counters_but_not_other_kinds() {
     assert_eq!(counters_of(&s, from, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(counters_of(&s, to, CounterKind::PlusOnePlusOne), 2);
 }
+
+/// Each Primal Vigor doubles again: two make four times the tokens (CR 616.1).
+#[test]
+fn primal_vigor_stacks_multiplicatively() {
+    use crate::support::{game::five_color_setup, play::play_and_settle};
+    let mut s = five_color_setup(&["Primal Vigor", "Dragon Fodder"]);
+    s.force_permanent_on_battlefield(1, "Primal Vigor");
+    s.force_permanent_on_battlefield(0, "Primal Vigor");
+    play_and_settle(&mut s, "Dragon Fodder");
+    crate::assert_creature_tokens(
+        &s,
+        "Goblin",
+        8,
+        (1, 1),
+        &[managym::state::mana::Color::Red],
+        &[],
+    );
+}
+
+/// A permanent that enters with +1/+1 counters enters with twice as many.
+#[test]
+fn primal_vigor_doubles_enters_with_counters() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::play_and_settle,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Primal Vigor", "Mossborn Hydra"]);
+    s.force_permanent_on_battlefield(1, "Primal Vigor");
+    play_and_settle(&mut s, "Mossborn Hydra");
+    let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 2);
+}
